@@ -24,7 +24,17 @@ export function encounterBrief(number,seed){
  if(Number.isFinite(seed)&&number>1){
   let draft=mixSeed((seed>>>0)^Math.imul(number,2246822519));
   const roll=()=>{draft=(Math.imul(draft,1664525)+1013904223)>>>0;return draft/4294967296;};
-  const roster=number<4?['bastion','pulse']:number<6?['bastion','pulse','fork']:cycle<2?['bastion','pulse','fork','rift']:['bastion','pulse','fork','rift','well'];
+  // CHUNK 5: the four new roles join the draft in the order their jobs are
+  // needed. Lobber first (it teaches "leave this spot"), then Snare (positional
+  // loss), then Mirror (punishes autopilot). Each appears a couple of levels
+  // after the base verb it answers, so a player meets the counter-question
+  // only once the question is familiar.
+  const roster=number<4?['bastion','pulse']
+    :number<6?['bastion','pulse','fork']
+    :number<8?['bastion','pulse','fork','rift','lobber']
+    :number<10?['bastion','pulse','fork','rift','lobber','snare']
+    :cycle<2?['bastion','pulse','fork','rift','lobber','snare','mirror']
+    :['bastion','pulse','fork','rift','well','lobber','snare','mirror'];
   const budget=1+Math.floor(roll()*Math.min(4,1+cycle+Math.floor(number/3)));
   for(let i=0;i<budget&&counts.fang>5;i++){const kind=roster[Math.floor(roll()*roster.length)];if((counts[kind]||0)>=4)continue;counts[kind]=(counts[kind]||0)+1;counts.fang--;}
  }

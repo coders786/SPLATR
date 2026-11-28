@@ -348,7 +348,11 @@ test('a run from the bench keeps going through every species and into the normal
   }
   assert.equal(s.phase, 'playing');
   assert.ok(s.band > 8);
-  assert.equal(kinds.size, 8);
+  // CHUNK 5: the stream gained lobber, snare and mirror in bands 2-4, so a run
+  // that climbs past band 8 meets eleven kinds. The two bosses (monolith,
+  // warden) are still excluded: neither is a stream body.
+  assert.equal(kinds.size, 11);
+  assert.ok(!kinds.has('monolith') && !kinds.has('warden'), 'bosses are not streamed');
   assert.ok(s.score > 100000);
   assert.equal(s.opening, null);
 });

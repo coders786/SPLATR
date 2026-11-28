@@ -18,3 +18,9 @@ docs/level-screenshots/level-*.png
 # manifest under docs/enemy-kit-evidence are committed as the evidence.
 docs/enemy-kit-evidence/tell-*.png
 docs/enemy-kit-evidence/recover-*.png
+# Chunk 5 evidence: the contact sheets, the written analysis and the trimmed
+# ledger are committed; the 29 raw frames and the full 36,000-sample ledger are
+# regenerable and would add ~37 MB, so they stay out of git exactly like the
+# per-verb enemy-kit frames.
+docs/chunk5-evidence/frames/
+docs/chunk5-evidence/session.json

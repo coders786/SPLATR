@@ -243,6 +243,7 @@ function exercise(seed, n) {
     kills: s.kills,
     band: s.band,
     kinds: seen.size,
+    kindNames: [...seen].sort(),
     maxCells,
     phase: s.phase,
     drive: log.includes('drive'),
@@ -250,9 +251,14 @@ function exercise(seed, n) {
   g.dispose();
   return result;
 }
-test('long score runs cross multiple biomes, meet all eight species and trigger Overdrive without expanding the live field', () => {
-  const a = exercise(42, 2400),
-    b = exercise(31415, 2400);
+test('long score runs cross multiple biomes, meet all thirteen species and trigger Overdrive without expanding the live field', () => {
+  // CHUNK 5 raised the roster from 9 to 13 kinds and pushed the two newest
+  // roles (snare, mirror) behind the late-lap roster gate. A 2,400-tick run
+  // tops out around wave 8, which cannot reach them by design -- so the
+  // coverage run had to get LONGER, not the assertion weaker. 9,000 ticks is
+  // ~3.7x the old depth and reaches the cycle-2 roster.
+  const a = exercise(42, 9000),
+    b = exercise(31415, 9000);
   for (const r of [a, b]) {
     // A LONG RUN, not an immortal one.
     //
@@ -268,14 +274,17 @@ test('long score runs cross multiple biomes, meet all eight species and trigger 
     // that ends early would still mean something is wrong.
     assert.ok(['playing', 'dying', 'over'].includes(r.phase));
     assert.ok(r.kills > 50 && r.band > 8, `only reached band ${r.band} / ${r.kills} kills`);
-    // Every kind the WAVE DIRECTOR fields is met; the one it never fields is
-    // the Monolith, which manifests only on a SHATTERED fifth-clear (Chunk 4),
-    // so a long ordinary run meets SPECIES.length - 1 kinds by design.
-    assert.equal(r.kinds, SPECIES.length - 1);
+    // Every kind the STREAM fields is met. Two are excluded by design and both
+    // are bosses rather than cells: the Monolith, which manifests only on a
+    // SHATTERED fifth-clear (Chunk 4), and the Warden, which is raised by the
+    // continuous director at level 12 (Chunk 5) and never appears in an
+    // ordinary rising stream. So a long stream run meets SPECIES.length - 2.
+    assert.deepEqual(r.kinds, SPECIES.length - 2,
+      `met ${r.kinds} of ${SPECIES.length - 2} streamed kinds`);
     assert.equal(r.maxCells, 9);
   }
   // Both seeds must complete a substantial run rather than dying on contact.
-  assert.ok(a.kills > 120 && b.kills > 120, 'a scripted run ended early');
+  assert.ok(a.kills > 400 && b.kills > 400, 'a scripted run ended early');
   // OVERDRIVE IS EARNED, NOT INCIDENTAL.
   //
   // This used to assert both seeds logged 'drive'. It passed because the chain

@@ -2,18 +2,20 @@ import test from 'node:test';import assert from 'node:assert/strict';import {cre
 import {ITEMS,normalizeEquipment,equipmentRules} from '../src/equipment.js';import {UPGRADE_CATALOG} from '../src/upgrades.js';import {TYPES} from '../src/shapes.js';
 import {LIVE_OBJECT_IDENTITIES,drawLiveObjectSignature,createLiveObjectJuice,drawLiveEnemyMaterial,drawLiveWorldWeather} from '../src/art/splatr-art-engine.js';
 const hash=cv=>createHash('sha256').update(cv.toBuffer('image/png')).digest('hex');const paint=fn=>{const cv=createCanvas(360,280);fn(cv.getContext('2d'));return hash(cv);};const blank=paint(()=>{});
-test('full audited coverage: 67 equipment + 6 scenes + 40 run cards + 9 enemy species, with 122 immutable unique shapes',()=>{
+test('full audited coverage: 67 equipment + 6 scenes + 40 run cards + 13 enemy species, with 126 immutable unique shapes',()=>{
  // Scenes are no longer gear, but their six signatures still exist under a
  // `scene:` namespace, so the audited total is unchanged: 67 items + 6 scenes
  // where 73 items used to be.
  const SCENES=['twilight','tokyo','foundry','manga','synth','void'];
- const expected=[...ITEMS.map(x=>'gear:'+x.id),...SCENES.map(x=>'scene:'+x),...UPGRADE_CATALOG.map(x=>'upgrade:'+x.id),...Object.keys(TYPES).map(x=>'enemy:'+x)];assert.equal(expected.length,122);assert.deepEqual(Object.keys(LIVE_OBJECT_IDENTITIES).sort(),expected.sort());const paths=new Set();for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.path)&&d.path.every(Object.isFrozen));assert.ok(d.life>=90);paths.add(JSON.stringify(d.path));}assert.equal(paths.size,122);
+ const expected=[...ITEMS.map(x=>'gear:'+x.id),...SCENES.map(x=>'scene:'+x),...UPGRADE_CATALOG.map(x=>'upgrade:'+x.id),...Object.keys(TYPES).map(x=>'enemy:'+x)];
+ // CHUNK 5 pins the census at 126: 67 gear + 6 scenes + 40 upgrades + 13 species.
+ assert.equal(expected.length,126,'identity census moved');assert.deepEqual(Object.keys(LIVE_OBJECT_IDENTITIES).sort(),expected.sort());const paths=new Set();for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.path)&&d.path.every(Object.isFrozen));assert.ok(d.life>=90);paths.add(JSON.stringify(d.path));}assert.equal(paths.size,126,'two identities share a shape');
 });
-test('all 122 object signatures animate, remain visible after one second, and expire at their finite lifetime',()=>{
+test('all 126 object signatures animate, remain visible after one second, and expire at their finite lifetime',()=>{
  for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){const image=age=>paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age,scale:.6}));assert.notEqual(image(10),image(50),d.key+' moves');assert.notEqual(image(80),blank,d.key+' visible beyond 1s');assert.equal(image(d.life),blank,d.key+' expires');assert.equal(paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age:10,motion:false})),paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age:10,motion:false})),d.key+' deterministic');}
 });
 const fake=(equipment=normalizeEquipment(),upgrades=[])=>({state:{phase:'playing',equipment,upgrades,shots:1},world:{player:{position:{x:180,y:140},velocity:{x:25,y:0}}}});
-test('122 identities are reachable from production state/event projections, not just an unused table',()=>{
+test('126 identities are reachable from production state/event projections, not just an unused table',()=>{
  for(const it of ITEMS){const j=createLiveObjectJuice();j.tick(fake(normalizeEquipment({[it.slot]:it.id})),true);j.event('dash',{},true);assert.ok(j.snapshot().gear.includes('gear:'+it.id));assert.notEqual(paint(c=>j.drawPlayer(c,{x:180,y:140,scale:1,motion:true})),blank,it.id);}
  for(const it of UPGRADE_CATALOG){const j=createLiveObjectJuice();j.tick(fake(normalizeEquipment(),[it]),true);j.event('upgradeApplied',{id:it.id,x:180,y:140},true);assert.ok(j.snapshot().upgrades.includes(it.id));assert.equal(j.snapshot().echoes[0].key,'upgrade:'+it.id);assert.notEqual(paint(c=>j.drawUnder(c,{scale:1,motion:true})),blank,it.id);}
  for(const id of Object.keys(TYPES)){const j=createLiveObjectJuice();j.event('cut',{kind:id,x:180,y:140,r:25},true);assert.equal(j.snapshot().echoes[0].key,'enemy:'+id);assert.notEqual(paint(c=>j.drawUnder(c,{scale:1,motion:true})),blank,id);}

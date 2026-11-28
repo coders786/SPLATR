@@ -194,11 +194,33 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     } else if (verb === 'brace') {
       // Absorbs the next cut from the front, then clears.
       e.braceUntil = (world.clock || 0) + 40;
+    } else if (verb === 'reflect') {
+      // CHUNK 5: the Mirror's shield. 90 ticks of front cover — long enough to
+      // be a real "come around me" demand, short enough that waiting it out is
+      // a legitimate plan rather than a chore.
+      e.shieldUntil = (world.clock || 0) + 90;
+    } else if (verb === 'turn') {
+      // Turn toward the last cut side. Without a recorded side it turns toward
+      // the player, which is still the readable behaviour.
+      const p2 = world.player.position;
+      e.aim = Number.isFinite(e.lastCutSide)
+        ? e.aim + Math.PI * 0.5 * Math.sign(e.lastCutSide || 1)
+        : Math.atan2(p2.y - e.y, p2.x - e.x);
     } else if (verb === 'reverse') {
       // An outward shove instead of a pull, no damage.
       const p2 = world.player.position, v2 = world.player.velocity;
       const ax = p2.x - e.x, ay = p2.y - e.y, d = Math.hypot(ax, ay) || 1;
       Body.setVelocity(world.player, { x: v2.x + (ax / d) * 2.6, y: v2.y + (ay / d) * 2.6 });
+    } else if (verb === 'shell') {
+      // CHUNK 5: cut a Lobber and it gives up 180 px. The retreat is the reward
+      // for pressing the thing that lobs at you, so it moves AWAY from the
+      // player rather than to a random safe spot.
+      const p2 = world.player.position;
+      const away = Math.atan2(e.y - p2.y, e.x - p2.x);
+      e.x = clamp(e.x + Math.cos(away) * 180, ARENA.x + e.r, ARENA.x + ARENA.w - e.r);
+      e.y = clamp(e.y + Math.sin(away) * 180, ARENA.y + e.r, ARENA.y + ARENA.h - e.r);
+      e.px = e.x; e.py = e.y;
+      Body.setPosition(e.body, e);
     } else if (verb === 'regard') {
       // One plate re-forms if it was not cut in time.
       if (typeof e.onRegard === 'function') e.onRegard(e);
@@ -482,6 +504,148 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     e.seamGlow = 0;
     if (onBoss) onBoss({ kind: 'plateSlam', x, y });
   }
+  /**
+   * THE WARDEN — the scene boss (5.4, 5.7).
+   *
+   * Four verbs, one per quarter of its 16 hp, in a FIXED order:
+   * GAUNTLET → LATTICE → CHORUS → LAST CUT. Level 12 needed a set piece that is
+   * not a Landlord reskin, and a fixed order is what makes it learnable across
+   * attempts instead of feeling like the same noise at four volumes.
+   *
+   * The phase is derived from health, never stored, so it cannot drift out of
+   * step with the hp bar the HUD is drawing. Every verb is full-screen and the
+   * kit already holds those to a 48-tick floor.
+   */
+  const WARDEN = Object.freeze({
+    phases: Object.freeze(['gauntlet', 'lattice', 'chorus', 'finalcut']),
+    // One phase per quarter. 16 hp => bands at 16..13, 12..9, 8..5, 4..0.
+    band(hp, max) {
+      const frac = max > 0 ? Math.max(0, hp) / max : 0;
+      // `1 - frac` so full health is phase 0. Clamped so a healing body cannot
+      // index past the table.
+      return Math.min(this.phases.length - 1, Math.max(0, Math.floor((1 - frac) * this.phases.length)));
+    },
+  });
+
+  function tickWarden(e, dt, player) {
+    const p = player.position;
+    // The recovery beat ticks down here, before anything else, so a warden that
+    // recovers does not also wind up in the same tick.
+    if (e.recoverLeft > 0) {
+      e.recoverLeft = Math.max(0, e.recoverLeft - dt);
+      if (e.recoverLeft === 0 && e.mode === 'recover') e.mode = 'idle';
+      return;
+    }
+    const max = e.maxHp || 16;
+    const phase = WARDEN.band(Math.max(0, e.hp), max);
+    const verb = WARDEN.phases[phase];
+    e.phaseIndex = phase;
+    e.verb = verb;
+    // A phase change is its own beat: the warden holds still, the band reads
+    // the new verb, and nothing else fires for a moment. That gap is the
+    // player's cue that the question has changed.
+    if (e.lastPhase !== phase) {
+      e.lastPhase = phase;
+      e.attackAt = 40;
+      e.tellLeft = 0;
+      // A phase change is announced but not armed: the body stays OUT of
+      // 'tell' until a verb actually winds up, or the intent band would print
+      // a verb with no window behind it. The player still gets the event.
+      e.mode = 'recover';
+      e.recoverLeft = 40;
+      if (typeof tell === 'function') tell(e);
+      return;
+    }
+    if (e.tellLeft > 0) {
+      e.mode = 'tell';
+      e.tellLeft = Math.max(0, e.tellLeft - dt);
+      if (e.tellLeft === 0) {
+        fireWardenVerb(e, verb, p);
+        // `recover` is the readable back half: the band clears, the body is
+        // open, and the player has the counter-window the kit promised.
+        e.mode = 'recover';
+        e.recoverLeft = ATTACKS[verb]?.recover ?? 40;
+      }
+      return;
+    }
+    if ((e.attackAt -= dt) <= 0) {
+      const record = ATTACKS[verb];
+      e.attackAt = 150;
+      e.tellLeft = record ? record.tell : 72;
+      e.attackId = `${e.id}:${verb}:${++attackSerial}`;
+      // The verb must be on the LEDGER, not the body: that is the rule the
+      // whole kit runs on, and `verbOf` is the only reader.
+      verbLedger.set(e.attackId, { id: verb, startedAt: world.clock || 0 });
+      e.mode = 'tell';
+      if (typeof tell === 'function') tell(e);
+    }
+  }
+
+  /**
+   * Resolve one warden verb. Each is one hazard shaped by the verb's own
+   * geometry record, so the art and the fight read the same numbers.
+   */
+  function fireWardenVerb(e, verb, p) {
+    const record = ATTACKS[verb];
+    if (!record) return;
+    const geo = record.geometry;
+    if (verb === 'gauntlet') {
+      // A wall of `count` lanes with one gap. The gap is chosen from the
+      // player's own position so the answer is "stay where you are", never
+      // "guess which one is safe".
+      const n = geo.count || 3;
+      const gap = Math.max(0, Math.min(n - 1, Math.floor(((p.x - e.x) / 900 + 0.5) * n)));
+      for (let i = 0; i < n; i++) {
+        if (i === gap) continue;
+        const x = e.x + ((i + 0.5) / n - 0.5) * 1200;
+        if (hazards.length < 72) hazards.push({
+          kind: 'lane', source: 'warden', sourceId: e.id, attackId: e.attackId,
+          x, y: e.y, px: x, py: e.y, angle: Math.PI / 2,
+          width: 1200 / n * 0.7, age: 0, life: 26,
+        });
+      }
+    } else if (verb === 'lattice') {
+      // A grid where the LIT tiles are safe. Marking the safe half rather than
+      // the lethal half is the readable choice: there is always somewhere to
+      // stand, and the player is being told where.
+      const ring = 3;
+      const gx = Math.round((p.x - e.x) / 220), gy = Math.round((p.y - e.y) / 220);
+      for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
+        if (Math.abs(dx) + Math.abs(dy) < ring) continue; // inner cell is always safe
+        if (hazards.length >= 72) break;
+        hazards.push({
+          kind: 'tile', source: 'warden', sourceId: e.id, attackId: e.attackId,
+          x: e.x + (gx + dx) * 220, y: e.y + (gy + dy) * 220,
+          px: e.x + (gx + dx) * 220, py: e.y + (gy + dy) * 220,
+          angle: 0, size: 190, age: 0, life: 30,
+        });
+      }
+    } else if (verb === 'chorus') {
+      // A fan of mirrored rays. Cut one and it breaks; the point is that there
+      // are seven and you can only be in front of one.
+      const n = geo.count || 7;
+      const base = Math.atan2(p.y - e.y, p.x - e.x);
+      for (let i = 0; i < n; i++) {
+        const a = base + ((i - (n - 1) / 2) * Math.PI) / (n * 2);
+        if (hazards.length >= 72) break;
+        hazards.push({
+          kind: 'ray', source: 'warden', sourceId: e.id, attackId: e.attackId,
+          x: e.x, y: e.y, px: e.x, py: e.y, angle: a,
+          width: 26, reach: geo.reach || 900, age: 0, life: 22,
+        });
+      }
+    } else if (verb === 'finalcut') {
+      // An arena-wide ring with three gaps. The gaps are evenly spaced and
+      // offset from the player, so the ring never opens exactly on them.
+      if (hazards.length < 72) hazards.push({
+        kind: 'ring', source: 'warden', sourceId: e.id, attackId: e.attackId,
+        x: e.x, y: e.y, px: e.x, py: e.y, angle: 0,
+        radius: 120, reach: geo.reach || 900, gaps: geo.gaps || 3,
+        age: 0, life: 34,
+      });
+    }
+  }
+
   function tickMonolith(e, dt, player) {
     const p = player.position;
     // ── SEISMIC LASH ───────────────────────────────────────────────────
@@ -579,6 +743,9 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
       // door there on purpose.
       if (e.pinned) {
         if (e.kind === 'monolith' && e.home === 'monolith') tickMonolith(e, dt, player);
+        // The warden is a boss too: it is pinned like the landlord and driven by
+        // its own four-phase clock rather than the ordinary roster AI.
+        if (e.kind === 'warden' && e.home === 'warden') tickWarden(e, dt, player);
         continue;
       }
       // Camera position affects rendering and NEW spawn presentation only.
@@ -743,7 +910,7 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
           !(e.hypnoUntil > world.clock) &&
           e.cool <= 0 &&
           dist < (e.wakeAt ?? (k === 'fang' ? 10.8*m*24+e.r+PLAYER_SIZE*.5-20 : k === 'pulse' ? 410 : k === 'fork' ? 260 : k === 'bastion' ? 290 : k === 'well' ? 230 : 820)) &&
-          ['fang', 'pulse', 'prism', 'fork', 'bastion', 'rift', 'well', 'crown'].includes(k) &&
+          ['fang', 'pulse', 'prism', 'fork', 'bastion', 'rift', 'well', 'crown', 'lobber', 'snare', 'mirror'].includes(k) &&
           takeTurn(false, e)
         ) {
           e.lungeSpeed=10.8*m;

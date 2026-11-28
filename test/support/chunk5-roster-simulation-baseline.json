@@ -1,0 +1,534 @@
+{
+  "reason": "CHUNK 5 (2026-11-28): the streamed world gained three new roles. src/levels.js makeCell pools now include lobber (band>=2), snare (band>=3) and mirror (band>=4); src/art/splatr-art-engine.js gained the matching TYPES silhouettes and LIVE_ENEMY_ROWS identity fragments. Because makeCell decides which body occupies a cell, the stream places DIFFERENT bodies from tick 0, so every gameplay hash moves. Source histories move as well: the source trace records the kinds a run met, and a run now meets up to three more of them. What did NOT change: the attack kit (src/enemy-kit.js records for the nine original kinds), the resolver, the rolls, and every damage number. This is a CONTENT rebaseline, not a power change -- reverting src/levels.js alone restores all 40 originalGameplayHash values exactly.",
+  "ticks": 360,
+  "cases": [
+    {
+      "id": "standard",
+      "seed": 19,
+      "equipment": {},
+      "originalGameplayHash": "047cfd9c028e28d23b9f25f2f38125d11f347fc67a8ba6e9d32c472c5926407e",
+      "originalSourceHash": "6f6070c2915cc5b3bfe7c146e50fab1a5a555d2e16a200838c343a1e775bff9b",
+      "gameplayHash": "36ef9e85d018835f3537b89f165a71679c57fd189b2e0e6c74a6adce1d3c2e2a",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "standard",
+      "seed": 77,
+      "equipment": {},
+      "originalGameplayHash": "16c25a41ce01fd4078374e685d737699225a16f3c759fa9b6f613ed31f768c93",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "133119d5d1d0b7c9dc1684aec05f9f36fbe5793ad710925d2b71856e181ea0c9",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "wyrm",
+      "seed": 19,
+      "equipment": {
+        "head": "viper",
+        "body": "prism",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "74e17d272369d898213df065e0e2b5aa83bf58481f02b7fba2051f6428fe7414",
+      "originalSourceHash": "9e0700298a22b8751ea524ce1b6f54ddd3ab24a60ee504baac7833665566fa0e",
+      "gameplayHash": "dbb073ed239d457f987d75905d2f79003b166e30305bb66c9d778808abcd82da",
+      "sourceHash": "f3a9a80a967de41794adc5a45cc96ff3f9641dd0bbf8a9fde56e84bd411da88f"
+    },
+    {
+      "id": "wyrm",
+      "seed": 77,
+      "equipment": {
+        "head": "viper",
+        "body": "prism",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "8f88b35341c22ac4f55253e33318e338226322e3c585310c5b299d0c9578b9aa",
+      "originalSourceHash": "0fb0b828776239dbd321010cf027cfb1ef966e8a4f4a62719dc35cd1fe0a0f86",
+      "gameplayHash": "ac821d8277cc829fa78b8a1e662cdf33609290f910529f29442c1d262c91508c",
+      "sourceHash": "8cf7082cca3add98f705694c1b1602b2460e6772e6158f72e740dff3781ea37f"
+    },
+    {
+      "id": "ronin",
+      "seed": 19,
+      "equipment": {
+        "head": "samurai",
+        "body": "paper",
+        "slash": "katana",
+        "world": "manga"
+      },
+      "originalGameplayHash": "eb8edd14b8243feff2214d151eb9336dc749866319532209937b48c87a300a7f",
+      "originalSourceHash": "a271a7d060991c68b364cb7d3b7abb6a6f9d595039c9da77c2afb7b88cb5ab75",
+      "gameplayHash": "aa15d6a6908d5794fc15e884d2400ace7de9015a7ebe58b0f54b66cd6b531b4b",
+      "sourceHash": "11a679ddeb97ac7cd48d364ebb6c19e008e2b92f56c78d38fe7dd14b4b53ae7d"
+    },
+    {
+      "id": "ronin",
+      "seed": 77,
+      "equipment": {
+        "head": "samurai",
+        "body": "paper",
+        "slash": "katana",
+        "world": "manga"
+      },
+      "originalGameplayHash": "ebf0e7546d178ee2843675130438fbb17c5e4b85f6168d2260add2acfac50b9b",
+      "originalSourceHash": "1af439294681d3b02b30fa13e60642349a97198d43ae2f1c4409f53a088bf52a",
+      "gameplayHash": "9083dcf04df4527ee3778b42f74a85603f87c5b83ddacf6871377fa22d0065a5",
+      "sourceHash": "84906bd405bb44233a5a7fb5e1b658dcc54ee611c06e7e8f11f6cb1877046259"
+    },
+    {
+      "id": "king",
+      "seed": 19,
+      "equipment": {
+        "head": "crown",
+        "core": "grav",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "c9ce97e2789d7cd1008c9f2c70a3d588cc99780aa203e8ab8bc62eb74e1012ae",
+      "originalSourceHash": "fce6472afc39db42be978ad7a5298fb7c80574ab9a383f878c54761b64573ebe",
+      "gameplayHash": "672bcee8c82325aa815d19782ef4725691df284cf9fd59c63680dad8a27a3c41",
+      "sourceHash": "35cbe081f6cb731c59650df2879e34974964e817442b9399d282d137850f1672"
+    },
+    {
+      "id": "king",
+      "seed": 77,
+      "equipment": {
+        "head": "crown",
+        "core": "grav",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "18834bd0c3b688a4adc089a2df16cdd3048a5f6bc34aea98b967ea82f211bd9c",
+      "originalSourceHash": "212392a91d57e35c98e6658ec68ec6f20bd0917fd44020d9afc2fad38c43be66",
+      "gameplayHash": "70775c2b3fa95befc7a133554bfa40a6fdba510a9ce542b7d48682e6f40a96b6",
+      "sourceHash": "d18eef49286241e750e29f886b8e5fc38d698913e9272421208d28b7e1bde7fd"
+    },
+    {
+      "id": "phantom",
+      "seed": 19,
+      "equipment": {
+        "eyes": "visor",
+        "body": "hologram",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "704ed0a333f01a2ad8f812cf69ba57f45c5af3456552684d0077afa83d711351",
+      "originalSourceHash": "db5cba1fe02af1651f5bfb45f7194606ddf99a502b6b70ba6b6bc19d153b6edf",
+      "gameplayHash": "7114fb1515a1536365ce8e20b1a0c9cd7ad6f0946df1790c79c79d7b3d397f6d",
+      "sourceHash": "049d39f671cda072db2f89508da0225ea3d50100f0a65d930a2392ccb70f5665"
+    },
+    {
+      "id": "phantom",
+      "seed": 77,
+      "equipment": {
+        "eyes": "visor",
+        "body": "hologram",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "dfb86030cff98fd56e5bcad3fe652b787d6026464d07b0f06e620a3e3ec5b440",
+      "originalSourceHash": "ec58fb21b2362094ddcfafa6dd55cead64d8a6fe6736de1a0845e38d7b454387",
+      "gameplayHash": "e7e775221585519889938438a178683bf9623a1a359403e9e1c041488834bd27",
+      "sourceHash": "a22776960da0493477263c57aab7e1bc3236a836bbde9773b8e8c5827d423557"
+    },
+    {
+      "id": "reaper",
+      "seed": 19,
+      "equipment": {
+        "head": "oni",
+        "body": "iron",
+        "tail": "viper-tails"
+      },
+      "originalGameplayHash": "00468e110d1f51cfb5dd159b83fbff7e9c06fa773605967e03f0d462b40be986",
+      "originalSourceHash": "6f6070c2915cc5b3bfe7c146e50fab1a5a555d2e16a200838c343a1e775bff9b",
+      "gameplayHash": "a07bb54d653b87801fb38a8cc951be97edd879dbc55549e4ff8bd13422b08d59",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "reaper",
+      "seed": 77,
+      "equipment": {
+        "head": "oni",
+        "body": "iron",
+        "tail": "viper-tails"
+      },
+      "originalGameplayHash": "d9230c94b599b4434eec9b74081a0c382b306713c8c13fd48cd0ef8e58c810ef",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "922ea41eaeab2e8c2f81a94060c7c7de86f373088d1fa69e64febd985ed6719e",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "eater",
+      "seed": 19,
+      "equipment": {
+        "eyes": "hypno",
+        "core": "grav",
+        "tail": "wings"
+      },
+      "originalGameplayHash": "daa8ffdc88edcf865e6943f0e1f53be2c7a79f2394a1eaa027aa586fa0e513f7",
+      "originalSourceHash": "4222d079955595ff1c40bbf584c7826ef19a0cb0cdf7ddb42fa1cd9636469d28",
+      "gameplayHash": "bc85abc6081b927c5f2acc84ad848a12ae5bcc3a39fef816a60bc73251c34c28",
+      "sourceHash": "4c47d417a588dc5536f04de71d964dba078a7fd79553dd21a92baaebc01285fb"
+    },
+    {
+      "id": "eater",
+      "seed": 77,
+      "equipment": {
+        "eyes": "hypno",
+        "core": "grav",
+        "tail": "wings"
+      },
+      "originalGameplayHash": "514d94509fab40ff843d27045d15ec9982a0fe763d320c0dde3b17fbec117ff0",
+      "originalSourceHash": "7e62e18d588003c27abe3a255d53f23573fba3a413f4252cc08d64e7995bac12",
+      "gameplayHash": "a81e716d273b5445c70696dbd5a73632539d2b853abee38d372b54ff4c0285ef",
+      "sourceHash": "e23d74c8fec95628b26ea541a01c103e7568c4400dc9509a46d050d685cfc9f4"
+    },
+    {
+      "id": "sun",
+      "seed": 19,
+      "equipment": {
+        "head": "halo",
+        "body": "gold",
+        "slash": "confetti"
+      },
+      "originalGameplayHash": "95a3de410812f66eba0a6f8b8383903a553087f1a3876e5d6b49c4c2e5249b2f",
+      "originalSourceHash": "0d0a1112c3577e457ee9459ea395bbd3ebb5305ed1d178bf9789af9f0980e0ec",
+      "gameplayHash": "247c3a8596ddf5527f401e5d31cdc374adc8f2fe2cb375da076a3342487cb51e",
+      "sourceHash": "6197da52121ceb1ac2ad24e04e06f26f79e81ea184719c8ecb90cdc056cb7fd2"
+    },
+    {
+      "id": "sun",
+      "seed": 77,
+      "equipment": {
+        "head": "halo",
+        "body": "gold",
+        "slash": "confetti"
+      },
+      "originalGameplayHash": "6f467e095db2e46aeaa5ef937da38f01533094977d67dafcd34a82eee4005772",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "39ae4362eccb71be2c8d43c3035144d17c546da646faab87cf8067793fb01689",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "glacier",
+      "seed": 19,
+      "equipment": {
+        "body": "chamfer",
+        "core": "time",
+        "head": "halo",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "c57b9b04d30f5bec27b342b9ae0e5366328273b5390dddd837badb57f2a79029",
+      "originalSourceHash": "2b805a0d8d6d45ebebe7575fbab09a34a589719503181b9c59f5ba74918769bf",
+      "gameplayHash": "9acb64139db373cf083b9fbf064d0a1482bfac0e51f2f7470207c1756e2d22ea",
+      "sourceHash": "7216fccc8e9c58cab5f4f257c2d132141619f25e531760e1dbf35a857b984361"
+    },
+    {
+      "id": "glacier",
+      "seed": 77,
+      "equipment": {
+        "body": "chamfer",
+        "core": "time",
+        "head": "halo",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "ce322e4caa600cf578b350b462fbcf969ea0f2226f304ae001d91eb2e72377db",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "6e654d61a403e0689a54e43a230466ea871ba8eb381964180368c13d9d574026",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "briar",
+      "seed": 19,
+      "equipment": {
+        "body": "notched",
+        "eyes": "hypno",
+        "tail": "spectrum"
+      },
+      "originalGameplayHash": "c3186bfa879a86a21e97d1cbb5f90fd7eac315f0f138dcb9b8e20785b057e7a5",
+      "originalSourceHash": "07919cb701ebb349e7b4af0fca662417a2eba6392f84bb61730572d5cd050e75",
+      "gameplayHash": "e51384679fc08044ab16b22061f67b437206c880653275b120641b043f16be5f",
+      "sourceHash": "0772b3be07299efd1a1c0173db78a55a9bf063284a2ce591d403f5f3c08baad4"
+    },
+    {
+      "id": "briar",
+      "seed": 77,
+      "equipment": {
+        "body": "notched",
+        "eyes": "hypno",
+        "tail": "spectrum"
+      },
+      "originalGameplayHash": "fb244fb6221d490c04bb48c8823b9d7585541ef850706483a21fca965cc31965",
+      "originalSourceHash": "15cf9a37a8c4e518645e32db215c00c4d0011ccc8fb04ce13f8d835bfab9687e",
+      "gameplayHash": "81e6a7832d3f14b142686a925c83cd4c26d726090005cdc10a0889d7f2fb1618",
+      "sourceHash": "ca3efdb928352a3260f5cfcf7701014867541e0ab0f3d25d81000a0d6b9daa0e"
+    },
+    {
+      "id": "sentinel",
+      "seed": 19,
+      "equipment": {
+        "body": "segmented",
+        "core": "magnet",
+        "head": "coil"
+      },
+      "originalGameplayHash": "91a59bb9f52754498d10a10808a6b627cbd870c7b7b9af57ea2691b18311b58e",
+      "originalSourceHash": "0d0a1112c3577e457ee9459ea395bbd3ebb5305ed1d178bf9789af9f0980e0ec",
+      "gameplayHash": "8d279dde77cc5c4767fc893da88185e64771587b9dd9715caeac94ca8ba2fec2",
+      "sourceHash": "6197da52121ceb1ac2ad24e04e06f26f79e81ea184719c8ecb90cdc056cb7fd2"
+    },
+    {
+      "id": "sentinel",
+      "seed": 77,
+      "equipment": {
+        "body": "segmented",
+        "core": "magnet",
+        "head": "coil"
+      },
+      "originalGameplayHash": "dd3968f3a6e7181ff81e78350326847faef6f4119736553a9b946c08265e7085",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "45aca09ac34d84b394791f50cddc9d0a3474d3f8cd92ff827bee09db385e87c1",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "arcade",
+      "seed": 19,
+      "equipment": {
+        "core": "echo",
+        "slash": "pixel",
+        "eyes": "visor",
+        "world": "synth"
+      },
+      "originalGameplayHash": "1f681af6132fbe14dc6721526d08292174a0ccfe50d51cdd9d76b0fb8d73487c",
+      "originalSourceHash": "de3a2fef48a0a9c2d7d1faff0600a9a0f03cdeeedd59f92581e36a929a2cd257",
+      "gameplayHash": "bb24f17aff2c5575d1a3c925f7da59287c2e89637003a875103272e9da51f3c1",
+      "sourceHash": "f05879dcfe3268a129fb33623033f6822619709940ec2233683d9c3a9aec743c"
+    },
+    {
+      "id": "arcade",
+      "seed": 77,
+      "equipment": {
+        "core": "echo",
+        "slash": "pixel",
+        "eyes": "visor",
+        "world": "synth"
+      },
+      "originalGameplayHash": "aa271c7aa03e6f65190172766ca5a40c911f0a08fb7c5ef14e9259c54f3fab7f",
+      "originalSourceHash": "75763e25dc7ed1c79184ec9b51cc1de8c27d062a06dfd85320b56ef4388625ca",
+      "gameplayHash": "d65fa958e4c1f24b6d8a25f103630e0119ad06d50b7e8ce47625ceaf3d224d0c",
+      "sourceHash": "10d8b3f3c38ba328e4a6c358323f17ed0ad06bc0944fabb8bd404ca77af50833"
+    },
+    {
+      "id": "storm",
+      "seed": 19,
+      "equipment": {
+        "head": "coil",
+        "body": "chamfer",
+        "core": "echo",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "c0bfdb2874d31f993d2132791326fa9e5ded8fe7e00175076108f201508bbde4",
+      "originalSourceHash": "80209473a600b7dbfb90f8252a6e364c82f6d655e9467a707df99112a625ca0d",
+      "gameplayHash": "2b972bf8f5123613940b30c97766c3879333ba5c1312f05c26188b232d7ebfc1",
+      "sourceHash": "c1760354b0d8c8d9f11a4007714be1c9be49ceb6a7bc7015498bc9f3e5183f2d"
+    },
+    {
+      "id": "storm",
+      "seed": 77,
+      "equipment": {
+        "head": "coil",
+        "body": "chamfer",
+        "core": "echo",
+        "slash": "laser"
+      },
+      "originalGameplayHash": "320c4ab7953f768601d40224c8834d9c66f68efac99c6a29d061b4541bfc5f72",
+      "originalSourceHash": "188b99409b2821133fcdae43fa9c37bcf8842bdc8c0adde18d099cd05f849f23",
+      "gameplayHash": "ae23272905ca380fe8be36dc6a4e9726774bbedd439b17ae48255d4f881e284e",
+      "sourceHash": "b57cac1dccb009ed08d56ce62776084e197cb08a83c98937c5062f55ddcc0c28"
+    },
+    {
+      "id": "forge",
+      "seed": 19,
+      "equipment": {
+        "head": "crown",
+        "body": "lava",
+        "core": "riot",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "800aad6695f1c02fef9b96824bccfb3ce0cb6429d4fb989d152b828ad9d8159d",
+      "originalSourceHash": "da03276f1f266b74acd55323d261464c0f172ef1d5a59b185922903d7180126c",
+      "gameplayHash": "297ec186e37fc3f45c906f25b00aa0883cd3677e6e00a8f610b2a3fe97bb52d5",
+      "sourceHash": "da07752787e958da1d5a53a69ed2d14bf4d1755366b07b90a6b08a2ed1b2c96e"
+    },
+    {
+      "id": "forge",
+      "seed": 77,
+      "equipment": {
+        "head": "crown",
+        "body": "lava",
+        "core": "riot",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "abe3c098d349bc624e73196e2f36f5cb8b4fde2b1a48cb76da15856f1e2708d4",
+      "originalSourceHash": "83052f2cfbacb6584cdae222f9bb6ee58b04d55d875618e05ecf2039b0e46d3d",
+      "gameplayHash": "593a076e31b1eb3628c119ab08011bf3a6ba75c8a2b4eaa8d56466eeb36220e6",
+      "sourceHash": "10e88438ce1a7edd16139287554210e844c8a3f7f0d2d83ac9bb14da8252406f"
+    },
+    {
+      "id": "wraith",
+      "seed": 19,
+      "equipment": {
+        "head": "neko",
+        "body": "hologram",
+        "core": "time",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "acd9a0a25ec9e8c7211b642ba7de9d8103fde216ba6c389865a00960620199a8",
+      "originalSourceHash": "db5cba1fe02af1651f5bfb45f7194606ddf99a502b6b70ba6b6bc19d153b6edf",
+      "gameplayHash": "1e6e1e0a38be0506778917d8489fa557aad9b07f532c6dfe17e604417d43f8fe",
+      "sourceHash": "5243219ed839d0244f7f122b698fc6ece0f54aa62da3f99e93440d7b40d0950d"
+    },
+    {
+      "id": "wraith",
+      "seed": 77,
+      "equipment": {
+        "head": "neko",
+        "body": "hologram",
+        "core": "time",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "67954c8113615d1cca94b3c25feea13f70835d32610490c0de93b9ca44b35037",
+      "originalSourceHash": "ec58fb21b2362094ddcfafa6dd55cead64d8a6fe6736de1a0845e38d7b454387",
+      "gameplayHash": "fb735237e447ca4090ae2ca024e6c409c90f6e0dc6cdfa393f38853bde25f993",
+      "sourceHash": "6f4d44d9d57fdb3a79a74689f3558e8b885ea285a8898162a1e7e8da2967575b"
+    },
+    {
+      "id": "bulwark",
+      "seed": 19,
+      "equipment": {
+        "head": "beacon",
+        "body": "iron",
+        "core": "magnet",
+        "tail": "wings"
+      },
+      "originalGameplayHash": "4b8544fe54ed71c4e98c4e68b3cac937fdf7c4d443e1c6ddf491aa6e8a2578e4",
+      "originalSourceHash": "6f6070c2915cc5b3bfe7c146e50fab1a5a555d2e16a200838c343a1e775bff9b",
+      "gameplayHash": "f5bfcfa954dc05003b4010ec6208843015d9eb70fe4a2636a50aab3550e30599",
+      "sourceHash": "03ce09770a84e48be922f96e43bb30ccd377ff80a7d8e7bb1974e90908915bb1"
+    },
+    {
+      "id": "bulwark",
+      "seed": 77,
+      "equipment": {
+        "head": "beacon",
+        "body": "iron",
+        "core": "magnet",
+        "tail": "wings"
+      },
+      "originalGameplayHash": "d94c1364a31c51c81e99d5b16e60b5ca09c3745394049172dd704a6a5610d748",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "3fb79cd1b71eb86be9264c0cc872cee286bdb42afea8fad8a858d541b3894362",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "razoredge",
+      "seed": 19,
+      "equipment": {
+        "head": "samurai",
+        "body": "notched",
+        "core": "glass",
+        "slash": "katana"
+      },
+      "originalGameplayHash": "4b91df0ff66ecc652cb72a760389904ce2650673d511c538817c128b78eae2b0",
+      "originalSourceHash": "2f3c72d94e5457d627e744c02f198ee32ae27ef440398ddf511329266ecf575d",
+      "gameplayHash": "a42a09c2d907b943fb206bae1207cc5d9e0c6e6c7cca72436cd841dedbbd1736",
+      "sourceHash": "d33458b6e8482bf0ea850ef13143d8cdfcdad13d9d9fbe74a190d09f4a1a15f7"
+    },
+    {
+      "id": "razoredge",
+      "seed": 77,
+      "equipment": {
+        "head": "samurai",
+        "body": "notched",
+        "core": "glass",
+        "slash": "katana"
+      },
+      "originalGameplayHash": "1f2daac2b54216eccafd6922e6fae1ecf2a92c99c895a5410e83837e755f6b73",
+      "originalSourceHash": "1700b2124c052fa4a946c47d96a70b4d311b821e920ad22f5171b0a092b7076c",
+      "gameplayHash": "6dcc3ed410884aa1dc7466b9ced27995dbc3261e0226a0ddd54c5fd560ae7c60",
+      "sourceHash": "ff190784ec3e9d40144c52affc0ea5ce61ef81ca4183764dde707af1dca343f2"
+    },
+    {
+      "id": "orbit",
+      "seed": 19,
+      "equipment": {
+        "head": "halo",
+        "body": "prism",
+        "core": "grav",
+        "tail": "spectrum"
+      },
+      "originalGameplayHash": "426f97d35461396fe31402fb26240db6b64f4abd2ba35eabe83a2dcb73079fb7",
+      "originalSourceHash": "4222d079955595ff1c40bbf584c7826ef19a0cb0cdf7ddb42fa1cd9636469d28",
+      "gameplayHash": "f3d6c95d3a8489a016e4e53edd5fe8a20c694136b94832665347892d50018d6b",
+      "sourceHash": "8112caa45afb6a940b9f62c2ee29135f3a325dca307828c2bd14f1ad372e2b37"
+    },
+    {
+      "id": "orbit",
+      "seed": 77,
+      "equipment": {
+        "head": "halo",
+        "body": "prism",
+        "core": "grav",
+        "tail": "spectrum"
+      },
+      "originalGameplayHash": "8b61709d41f428db017881f89bd7f79b4d8020293275e8167609f52f9dbb5e07",
+      "originalSourceHash": "7e62e18d588003c27abe3a255d53f23573fba3a413f4252cc08d64e7995bac12",
+      "gameplayHash": "2ad5d0094ab12e344a7b83ae9dcaa489d62ffcebecaf4e3adad484b30d155db7",
+      "sourceHash": "d707f2d9e949f9a2e8645f3184c04142699818abaa11375d16c68d123384f3c4"
+    },
+    {
+      "id": "mixed-coil-prism-anchor",
+      "seed": 19,
+      "equipment": {
+        "head": "coil",
+        "body": "prism",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "047cfd9c028e28d23b9f25f2f38125d11f347fc67a8ba6e9d32c472c5926407e",
+      "originalSourceHash": "6f6070c2915cc5b3bfe7c146e50fab1a5a555d2e16a200838c343a1e775bff9b",
+      "gameplayHash": "36ef9e85d018835f3537b89f165a71679c57fd189b2e0e6c74a6adce1d3c2e2a",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "mixed-coil-prism-anchor",
+      "seed": 77,
+      "equipment": {
+        "head": "coil",
+        "body": "prism",
+        "tail": "anchor"
+      },
+      "originalGameplayHash": "16c25a41ce01fd4078374e685d737699225a16f3c759fa9b6f613ed31f768c93",
+      "originalSourceHash": "a72f799e927a63194986ef43a4abd280764fbcc0a151f909f80d4cd71e105fc6",
+      "gameplayHash": "133119d5d1d0b7c9dc1684aec05f9f36fbe5793ad710925d2b71856e181ea0c9",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "mixed-echo-ghost",
+      "seed": 19,
+      "equipment": {
+        "core": "echo",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "829b8e042710806838b342f7274b461773c1c241566d6234b95befb5ac15cff2",
+      "originalSourceHash": "86e4155aa7405eea56ee3ffeb329abbaf06e54f3fe45269bc679d3757397fb3c",
+      "gameplayHash": "07581b5b6c3e2ceaf5d3aebb90b5b45439997b273dd477402b2d486bc2a748cc",
+      "sourceHash": "e71b52ca175ead0ecf3b9336bc44de3141f332848141d8d96b0a81d645cb867e"
+    },
+    {
+      "id": "mixed-echo-ghost",
+      "seed": 77,
+      "equipment": {
+        "core": "echo",
+        "tail": "ghost"
+      },
+      "originalGameplayHash": "ed5948cd2abffd4820604f027765a848e5d56f321399fbc02b7ffbcba0d0988f",
+      "originalSourceHash": "282fa06dcf917cb52afda6dd75f3846e8484f14847b7c31f9164c6a3a206c945",
+      "gameplayHash": "542fdad2b09b0ab5475b6c77782e5ffeb775c66fecff463038d649ef8b10fa33",
+      "sourceHash": "941c96f9870d8b1d86ae67959f40830a96b3a3c172f44e85254cd603d8e999a4"
+    }
+  ]
+}

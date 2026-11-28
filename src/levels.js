@@ -189,10 +189,19 @@ export function makeCell(seed, cx, cy, staged = false) {
     scatter=pattern<=1?16:48,
     ox = (rng() - 0.5) * 75,
     oy = (rng() - 0.5) * 78;
+  // CHUNK 5: the four new roles join the band table in the same teaching order
+  // the wave roster uses. Band 1 is unchanged -- it is the tutorial and must
+  // still hold only the six shapes the opening lesson names. Band 2+ gains the
+  // Lobber (it lobs over furniture, which is the first thing a climbing player
+  // meets), band 3 the Snare, band 4 the Mirror, band 6 the Warden's escort of
+  // Wardens is NOT here: the Warden is a boss and is raised by the director.
   const pools =
     band === 1
       ? ['fang', 'fang', 'pulse', 'prism', 'fork', 'bastion']
-      : ['fang', 'pulse', 'prism', 'fork', 'bastion', 'rift', 'well'];
+      : ['fang', 'pulse', 'prism', 'fork', 'bastion', 'rift', 'well']
+          .concat(band >= 2 ? ['lobber'] : [])
+          .concat(band >= 3 ? ['snare'] : [])
+          .concat(band >= 4 ? ['mirror'] : []);
   const theme = districtIndex(seed, band);
   if (band > 1)
     pools.push(

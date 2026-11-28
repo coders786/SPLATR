@@ -19,9 +19,11 @@ test('the kit is well formed: every record passes the constitution', () => {
   const problems = validateKit();
   assert.deepEqual(problems, [], problems.join('\n'));
   // The table must cover the roster, or the validator is proving nothing:
-  // nine kinds, at least two verbs each (the boss has three), 19 records.
+  // CHUNK 5: thirteen kinds (the 9 originals + lobber, snare, mirror, warden),
+  // at least two verbs each (the warden has four), 29 records.
   const kinds = Object.keys(ROTATION).length;
-  assert.equal(kinds, 9, 'the roster is nine kinds');
+  assert.equal(kinds, 13, 'the roster is thirteen kinds');
+  assert.equal(Object.keys(ATTACKS).length, 29, 'the kit is 29 records');
   assert.ok(Object.keys(ATTACKS).length >= kinds * 2, `only ${Object.keys(ATTACKS).length} attacks`);
   // Every kind must have a second verb available, even where the base rotation
   // does not use it yet.

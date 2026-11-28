@@ -144,6 +144,70 @@ export const ATTACKS = Object.freeze({
     damaging: false, counter: ['cut'], refs: ['one plate re-forms if not cut in 200 ticks'],
   }),
 
+  // ── Lobber: forces movement (5.4) ─────────────────────────────────────────
+  //
+  // The roster had no "leave this spot" attack that was not a circle around a
+  // body. ARC is a lobbed mortar: the disc lands where it lands, 48 ticks after
+  // the throw, so the answer is to walk out of a place rather than away from a
+  // creature.
+  arc: A('arc', 'lobber', 'ARC', T(40, 0, 48, 34), { kind: 'circle', reach: 72 }, {
+    counter: ['dodge', 'cut'], refs: ['lobbed mortar, ground disc 72 px', 'lands 48 ticks after the throw'],
+  }),
+  // SHELL is the retreat: cut a Lobber and it gives up 180 px. Harmless, and it
+  // is the readable reward for pressing the thing that lobs at you.
+  shell: A('shell', 'lobber', 'SHELL', T(26, 0, 0, 24), { kind: 'self', reach: 90 }, {
+    damaging: false, counter: ['cut'], refs: ['retreats 180 px when cut'],
+  }),
+
+  // ── Snare: punishes passivity (5.4) ───────────────────────────────────────
+  //
+  // LINE is a positional loss, not a health one: the harpoon pulls the player
+  // 160 px toward the snare and deals no damage on the pull. That is a cost a
+  // hit can charge without starting a death spiral.
+  line: A('line', 'snare', 'LINE', T(44, 0, 20, 30), { kind: 'beam', reach: 420, half: 12 }, {
+    counter: ['dodge', 'cut'], refs: ['harpoon lane pulls 160 px, no damage on the pull'],
+  }),
+  reel: A('reel', 'snare', 'REEL', T(20, 0, 20, 26), { kind: 'beam', reach: 420, half: 12 }, {
+    counter: ['cut'], refs: ['the retract can be cut, which frees the line'],
+  }),
+
+  // ── Mirror: punishes autopilot (5.4) ──────────────────────────────────────
+  //
+  // The only body that can hurt the player WITHOUT attacking. REFLECT is a
+  // 30-tick front shield; a cut that lands inside it comes back as a 1-damage
+  // ray. It is a stance, so it is exempt from the tell floor — but its arc is
+  // drawn for the whole duration, which is what makes it fair.
+  reflect: A('reflect', 'mirror', 'REFLECT', T(30, 0, 0, 24), { kind: 'self', reach: 90 }, {
+    // It cannot hurt on its own: only a cut that arrives while it is up is
+    // returned, and that is the player's own blade coming back.
+    damaging: false, counter: ['leave'], refs: ['front shield returns a cut as a 1-damage ray'],
+  }),
+  turn: A('turn', 'mirror', 'TURN', T(24, 0, 0, 20), { kind: 'self', reach: 90 }, {
+    damaging: false, counter: ['dodge'], refs: ['turns toward the last cut side in 24 ticks'],
+  }),
+
+  // ── Warden: the scene boss (5.4, 5.7) ─────────────────────────────────────
+  //
+  // Four verbs, one per quarter of its 16 hp. Level 12 needs a set piece that is
+  // not a Landlord reskin, so each phase asks a different question: a wall of
+  // lanes, a grid of safe tiles, a mirror fan, then an arena-wide ring with
+  // three gaps. Every one is full-screen, so every one is held to the 48-tick
+  // floor rather than the ordinary 20.
+  gauntlet: A('gauntlet', 'warden', 'GAUNTLET', T(72, 8, 40, 40), { kind: 'lanes', count: 3, reach: 900 }, {
+    fullScreen: true, counter: ['leave'], refs: ['a wall of three lanes with one gap'],
+  }),
+  lattice: A('lattice', 'warden', 'LATTICE', T(76, 10, 44, 40), { kind: 'grid', count: 9, reach: 900 }, {
+    fullScreen: true, counter: ['dodge'], refs: ['grid of safe tiles; the lit ones are safe'],
+  }),
+  chorus: A('chorus', 'warden', 'CHORUS', T(70, 8, 36, 38), { kind: 'fan', count: 7, reach: 900 }, {
+    fullScreen: true, counter: ['dodge', 'cut'], refs: ['a fan of mirrored rays'],
+  }),
+  // "FINAL CUT" is nine characters and the band's budget is eight — the
+  // validator refused it. "LAST CUT" says the same thing in eight.
+  finalcut: A('finalcut', 'warden', 'LAST CUT', T(80, 12, 46, 44), { kind: 'annulus', inner: 60, reach: 900, gaps: 3 }, {
+    fullScreen: true, counter: ['dodge'], refs: ['arena-wide ring with three gaps'],
+  }),
+
   // ── Monolith: the three-verb boss ─────────────────────────────────────────
   lash: A('lash', 'monolith', 'LASH', T(90, 0, 30, 54), { kind: 'circle', reach: 360 }, {
     fullScreen: true, counter: ['dodge', 'cut'],
@@ -175,6 +239,15 @@ export const ROTATION = Object.freeze({
   rift: Object.freeze(['blink']),
   well: Object.freeze(['crush']),
   crown: Object.freeze(['volley']),
+  // The new roles have no "base" form to teach: they are introduced whole, so
+  // their rotation is their full one.
+  lobber: Object.freeze(['arc', 'shell']),
+  snare: Object.freeze(['line', 'reel']),
+  mirror: Object.freeze(['reflect', 'turn']),
+  // The warden's four phases ARE the fight: one verb per quarter of its health,
+  // in order, never repeating. A rotation rather than a random pick means the
+  // player can learn the sequence across attempts.
+  warden: Object.freeze(['gauntlet', 'lattice', 'chorus', 'finalcut']),
   monolith: Object.freeze(['lash', 'quake', 'lens']),
 });
 
@@ -194,6 +267,10 @@ export const FULL_ROTATION = Object.freeze({
   rift: Object.freeze(['blink', 'echo']),
   well: Object.freeze(['crush', 'reverse']),
   crown: Object.freeze(['volley', 'regard']),
+  lobber: Object.freeze(['arc', 'shell']),
+  snare: Object.freeze(['line', 'reel']),
+  mirror: Object.freeze(['reflect', 'turn']),
+  warden: Object.freeze(['gauntlet', 'lattice', 'chorus', 'finalcut']),
   monolith: Object.freeze(['lash', 'quake', 'lens']),
 });
 

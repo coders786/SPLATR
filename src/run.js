@@ -1401,8 +1401,43 @@ export function createRun(
       sourceObserver.finish(observation,e.hp,combat.enemies.has(e.id),failed);
     }
   }
+  /**
+   * CHUNK 5 — THE MIRROR'S SHIELD.
+   *
+   * The roster's one body that can hurt the player WITHOUT attacking (Part 5.4).
+   * A Front shield that is up returns the cut as a 1-damage ray instead of
+   * taking it. It is a stance, so it is exempt from the tell floor, but the arc
+   * is drawn for its whole duration — which is what keeps it fair rather than
+   * cheap. Cut it from behind and it takes damage like anything else.
+   */
+  function mirrorReflects(e) {
+    if (e.kind !== 'mirror' || !(e.shieldUntil > world.clock)) return false;
+    // The shield only covers the FRONT. `e.aim` is the facing the Mirror turned
+    // to with TURN; a cut arriving within 100 degrees of that facing is on the
+    // shield, anything wider is around it.
+    const p = world.player.position;
+    const toPlayer = Math.atan2(p.y - e.y, p.x - e.x);
+    const diff = Math.abs(Math.atan2(Math.sin(toPlayer - e.aim), Math.cos(toPlayer - e.aim)));
+    return diff < (Math.PI * 100) / 180;
+  }
+
   function resolveCut(e, fromShear = false, secondary = false, swordSource = null, observation = null) {
     if(!combat.enemies.has(e.id)){if(observation)observation.rejection='target-absent';return;}
+    if (mirrorReflects(e)) {
+      // The cut is spent; the player wears their own blade. One damage, and the
+      // shield stays up (it is a state the player has to wait out, not a
+      // one-shot parry), so hacking at the front is a losing line rather than a
+      // coin flip.
+      if(observation)observation.rejection='mirror-reflect';
+      const p = world.player.position;
+      combat.hazards.push({
+        kind: 'reflect-ray', source: 'mirror', sourceId: e.id,
+        x: e.x, y: e.y, px: e.x, py: e.y,
+        angle: Math.atan2(p.y - e.y, p.x - e.x), width: 14, reach: 900, age: 0, life: 14,
+      });
+      hurt('Mirror', e, Object.freeze({kind:'mirror-reflect',sourceId:e.id}));
+      return;
+    }
     // The isolated Rift remains intact until its real warning is escaped.
     // The Fang appears only afterward, when the player can cut both targets.
     if(s.visualTutorial?.stage===2&&!s.visualTutorial.dodged&&e.id==='tutorial/rift'){

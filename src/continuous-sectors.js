@@ -283,6 +283,7 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   if(ended.due)state.sceneBreak=Object.freeze({...ended,at:state.elapsed||0,breach:breachBefore});
 
   state.band=++wave.number;arcade.sector=wave.number;
+  state.wardenFought=false;
   state.scene=sceneFor(wave.number).id;
   emit('sector',{band:wave.number,name:cadenceLabel(wave.number),scene:state.scene,local:levelLocal(wave.number)});
 
@@ -321,7 +322,18 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // Real enemies, including spawned fragments, must all be defeated. Bosses
   // arrive as an arcade encounter, not as a door or staged transition.
   if(directorActive&&wave.remaining===0){
-   if(!state.monolith && (landlordDue(wave.number)||state.arenaMode==='SHATTERED')){
+   // CHUNK 5: level 12 raises the WARDEN, not the landlord. `landlordDue`
+   // already skips the break level, and `bossFor` already names the warden
+   // there — this is the body that fills that slot.
+   if(!state.monolith && bossFor(wave.number)==='warden' && !state.wardenFought){
+    state.wardenFought=true;
+    const wx=Math.max(arena.x+320,Math.min(arena.x+arena.w-320,p.x));
+    const wy=Math.max(arena.y+320,Math.min(arena.y+arena.h-320,p.y-520));
+    combat.add({id:'warden/core',kind:'warden',x:wx,y:wy,home:'warden',pinned:true,wavePlaced:true,delay:0,hp:16,maxHp:16});
+    wave.remaining=combat.enemies.size;
+    state.edge=state.edgeMax;state.focus=1;state.invul=Math.max(state.invul,120);
+    emit('wardenRise',{x:wx,y:wy,scene:sceneFor(wave.number).id});
+   }else if(!state.monolith && (landlordDue(wave.number)||state.arenaMode==='SHATTERED')){
     state.monolith=true;
     const mx=Math.max(arena.x+200,Math.min(arena.x+arena.w-200,p.x));
     const my=Math.max(arena.y+200,Math.min(arena.y+arena.h-200,p.y-520));

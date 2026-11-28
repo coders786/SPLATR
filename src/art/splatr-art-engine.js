@@ -318,6 +318,10 @@ function species(name, form, color, outline, r, points, ability, counter, extra 
  */
 export var ART_ATTACK_LETHAL = Object.freeze({
   rush: true, feint: false,
+  arc: true, shell: false,
+  line: true, reel: true,
+  reflect: false, turn: false,
+  gauntlet: true, lattice: true, chorus: true, finalcut: true,
   ring: true, drum: true,
   shot: true, refocus: false,
   swipe: true, shed: false,
@@ -429,6 +433,62 @@ var TYPES = {
     "Pulls airborne cubes inward, then marks a close compression strike.",
     "Leave the inner marked circle or cut the core before it strikes.",
     { hazard: true }
+  ),
+  // ── CHUNK 5: the new roles ──────────────────────────────────────────────
+  //
+  // Four silhouettes that must stay distinct at 14/30/48 px, because the whole
+  // point of the roles is that a player can name what is on the field. Each
+  // form is a different FAMILY of shape, not a different colour of the same
+  // one: a lobbed dome, a hooked barb, a flat pane, and a crown of pillars.
+  lobber: species(
+    "Lobber",
+    "Dome",
+    "#ffb454",
+    [[-0.92, 0.72], [-0.66, -0.2], [0, -1.0], [0.66, -0.2], [0.92, 0.72], [0, 0.4]],
+    30,
+    220,
+    "Lobs a mortar that lands where it lands. The disc is the danger, not the body.",
+    "Walk out of the disc. Cut it while it winds up and it retreats.",
+    // The dome's base notch is concave; the fan keeps its silhouette in physics.
+    { concave: true }
+  ),
+  snare: species(
+    "Snare",
+    "Barb",
+    "#7ee0c8",
+    [[-0.9, 0.6], [-0.2, 0.1], [0.1, -0.9], [0.45, -0.1], [0.95, 0.5], [0.2, 0.8]],
+    28,
+    250,
+    "Fires a harpoon lane that drags you toward it. The pull costs position, not health.",
+    "Leave the lane. The retract can be cut to free yourself.",
+    // The barb's notch between the shaft and the hook is CONCAVE. Marking it
+    // is not cosmetic: without the flag the body is handed to Matter's convex
+    // decomposition, which is not a dependency here, and every build logs a
+    // poly-decomp warning. The fan in slasher.js:36 is the supported path.
+    { concave: true }
+  ),
+  mirror: species(
+    "Mirror",
+    "Pane",
+    "#a9c7ff",
+    [[-0.7, -1.0], [0.7, -1.0], [0.7, 1.0], [-0.7, 1.0]],
+    31,
+    300,
+    "Holds a front shield. A cut into the shield comes back at you.",
+    "Do not cut the front. Come around it, or wait for the shield to drop."
+  ),
+  warden: species(
+    "Warden",
+    "Crown",
+    "#f0e6ff",
+    [[-1.0, 0.9], [-0.72, -0.5], [-0.3, 0.35], [0, -1.0], [0.3, 0.35], [0.72, -0.5], [1.0, 0.9]],
+    96,
+    1600,
+    "The scene's keeper. Four phases, one per quarter of its health, in a fixed order.",
+    "Learn the four verbs in order. Each phase gives you the previous one's answer.",
+    // The crown descends between its pillars: concave, so it is fanned into
+    // convex pieces rather than handed to poly-decomp (which is not a dependency).
+    { concave: true }
   ),
   monolith: species(
     "Monolith",
@@ -2796,7 +2856,13 @@ export function resolveEnemyMechanism(kind,opts={},angle=0){
  const progress=charging&&Number.isFinite(opts.clock)&&Number.isFinite(opts.span)&&opts.span>0?clamp(1-opts.clock/opts.span,0,1):0;
  const aim=Number.isFinite(opts.aim)?opts.aim-angle:0;
  const plates=Number.isFinite(opts.hp)?clamp(Math.floor(opts.hp),0,t.hp):t.hp;
- return {charging,active,progress,aim,plates,ports:kind==='crown'?10:kind==='prism'?1:0};
+ // CHUNK 5: `hp`/`maxHp`/`shield` are passed through for the roles whose art
+ // IS their state — the Warden's four pillars light from its health quarter and
+ // the Mirror's shield arc only exists while the stance is up. Without these
+ // three the new mechanisms would render a default that never changes.
+ const maxHp=Number.isFinite(opts.maxHp)&&opts.maxHp>0?opts.maxHp:t.hp;
+ const shield=!!opts.shield;
+ return {charging,active,progress,aim,plates,hp:Number.isFinite(opts.hp)?opts.hp:maxHp,maxHp,shield,ports:kind==='crown'?10:kind==='prism'?1:0};
 }
 // The same broken gate is used in Rift's body and its real landing zone.
 function drawRiftGlyph(c,col='#e0123a'){
@@ -2912,7 +2978,7 @@ function foe(c, kind, x, y, r, angle = 0, opts = {}) {
   // Mechanisms are clipped to the actual collision silhouette. Normalized
   // geometry scales with the same radius as the sensor, not decorative spikes.
   c.save();c.beginPath();trace(c,t.outline);c.clip();
-  const {charging,active,progress,aim,plates}=resolveEnemyMechanism(kind,opts,angle);
+  const {charging,active,progress,aim,plates,hp:mechHp,maxHp:mechMaxHp,shield:mechShield}=resolveEnemyMechanism(kind,opts,angle);
   const metal='#fff3df', dark='#1b1624';
   switch(kind){
     case 'fang': {
@@ -2991,6 +3057,82 @@ function foe(c, kind, x, y, r, angle = 0, opts = {}) {
       disk(c,col,0,0,.43);arc(c,metal,.065,0,0,.43);
       poly2(c,dark,[[-.35,-.11],[-.19,-.27],[0,-.14],[.19,-.27],[.35,-.11],[.25,.12],[-.25,.12]]);
       for(let i=0;i<3;i++){const xx=(i-1)*.23;c.fillStyle=i<hp?metal:'#6a3543';c.fillRect(xx-.085,.17,.17,.12);}
+      break;
+    }
+    // ── CHUNK 5 ROLES ────────────────────────────────────────────────────
+    // Each of these was rendering as a FLAT FILLED SILHOUETTE because the
+    // mechanism switch had no case for it: `poly2(c, col, t.outline, ...)` ran,
+    // and nothing was drawn inside. On screen the Warden read as a white UI
+    // glyph sitting on the floor rather than an enemy. These four cases give
+    // every new role the same internal machinery the nine originals have.
+    case 'lobber': {
+      // A mortar bowl with a visible shell in the tube. The shell RISES while
+      // the body is winding up, so ARC's cost is legible before it lands.
+      disk(c,dark,0,.06,.62);
+      // the bowl: an open arc, mouth up
+      arc(c,metal,.10,0,.10,.50,-Math.PI*0.86,-Math.PI*0.14);
+      poly2(c,dark,[[-.30,-.20],[.30,-.20],[.20,.10],[-.20,.10]]);
+      const lift=charging?progress*.34:0;
+      poly2(c,active?'#ffd7a0':metal,[[-.09,-.24-lift],[.09,-.24-lift],[.13,-.06-lift],[-.13,-.06-lift]],dark,.05);
+      // three stance legs, so it reads as planted rather than floating
+      for(let i=-1;i<=1;i++){line(c,metal,.05,i*.28,.34,i*.36,.62);}
+      break;
+    }
+    case 'snare': {
+      // A barb on a spool. The line RUNS OUT while charging, which is the
+      // whole promise of the role: a lane is about to exist.
+      disk(c,dark,0,0,.62);
+      arc(c,metal,.085,0,0,.42);
+      // the spool
+      for(let i=0;i<3;i++)disk(c,metal,0,-.10+i*.16,.11);
+      // the barb points along the aim; the tether is drawn to the edge
+      c.save();c.rotate(aim||0);
+      poly2(c,active?'#ffd0b0':metal,[[.30,0],[.86,-.17],[.70,0],[.86,.17]],dark,.045);
+      if(charging){line(c,'#ffb08a',.035,.28,0,.28+progress*.42,0);}
+      c.restore();
+      break;
+    }
+    case 'mirror': {
+      // A pane with a bright front face. The SHIELD is drawn as a quarter arc
+      // on the facing side and only while the stance is up, so "do not cut the
+      // front" is a picture, not a sentence.
+      poly2(c,dark,[[-.62,-.86],[.62,-.86],[.62,.86],[-.62,.86]]);
+      // inner facet: the reflected half
+      poly2(c,col,[[-.44,-.68],[.10,-.68],[.10,.68],[-.44,.68]]);
+      poly2(c,metal,[[.14,-.68],[.46,-.68],[.46,.68],[.14,.68]],dark,.03);
+      // the glint travels with the aim so the FRONT is never ambiguous
+      c.save();c.rotate(aim||0);
+      if(mechShield||opts.shield){
+        arc(c,'#dff0ff',.09,0,0,.92,-Math.PI*0.42,Math.PI*0.42);
+        c.globalAlpha=.5;arc(c,'#9fc6ea',.30,0,0,.92,-Math.PI*0.38,Math.PI*0.38);c.globalAlpha=1;
+      }
+      poly2(c,charging?'#e8f6ff':metal,[[.72,-.10],[.92,0],[.72,.10]],dark,.03);
+      c.restore();
+      break;
+    }
+    case 'warden': {
+      // THE WARDEN — four pillars, one per phase, going out as health falls.
+      // The core is dark so the near-white body does not read as a UI glyph;
+      // the lit count IS the phase, which is the one thing the player needs.
+      const maxHp=Math.max(1,mechMaxHp||16);
+      const phase=Math.min(3,Math.max(0,Math.floor((1-Math.max(0,mechHp)/maxHp)*4)));
+      disk(c,dark,0,.10,.60);
+      // the base plinth
+      poly2(c,metal,[[-.46,.30],[.46,.30],[.36,.52],[-.36,.52]],dark,.05);
+      // four pillars, lit up to and including the current phase
+      for(let i=0;i<4;i++){
+        const xx=(i-1.5)*.26, lit=i<=phase;
+        poly2(c,lit?col:'#3a3348',[[xx-.085,-.62],[xx+.085,-.62],[xx+.085,.26],[xx-.085,.26]],dark,.035);
+        if(lit&&i===phase&&charging){c.globalAlpha=.55+Math.sin((opts.time||0)*.16)*.35;
+          poly2(c,'#fff6d8',[[xx-.05,-.58],[xx+.05,-.58],[xx+.05,.22],[xx-.05,.22]]);c.globalAlpha=1;}
+      }
+      // the crown band across the top
+      poly2(c,charging?'#fff3d0':metal,[[-.50,-.62],[-.34,-.86],[0,-.64],[.34,-.86],[.50,-.62],[.36,-.50],[-.36,-.50]],dark,.04);
+      // the eye: it looks at the player, always
+      c.save();c.rotate(aim||0);
+      disk(c,'#2a1f33',.22,-.10,.13);
+      disk(c,col,.245,-.10,.065);
+      c.restore();
       break;
     }
     case 'monolith': {
@@ -9391,6 +9533,11 @@ function createRenderer(c, viewport) {
       foe(c, e.kind, q.x, q.y, e.r, q.angle, {
         wake: e.wakeAt,
         hp: e.hp,
+        // CHUNK 5: the Warden's four pillars light from its health quarter and
+        // the Mirror's shield arc exists only while the stance is up, so both
+        // need state the painter cannot derive from `hp` alone.
+        maxHp: e.maxHp,
+        shield: e.shieldUntil > (world.clock || 0),
         paper: e.paper,
         // Eased hit flash. `e.flash` counts DOWN from ANIM.flash.life, so the
         // amount rises as it decays, which is exactly the attack the eye
@@ -13077,7 +13224,13 @@ const LIVE_ENEMY_ROWS=[
  ['rift','#c9a9e6','phase','-1,-.8 -.4,-1 -.1,-.4 -.5,.1 -.4,.9 -1,.5 -1,-.8 .4,-.9 1,-.5 1,.8 .4,1 .1,.4 .5,-.1 .4,-.9'],
  ['well','#b5a4e8','inward','-1,-.1 -.6,-.8 .3,-1 1,-.4 .7,.5 0,1 -.7,.6 -.6,-.1 0,-.4 .4,0 .1,.4 -.2,.1'],
  ['monolith','#ceb9d0','drop','-.9,1 -.9,-.6 -.4,-.6 -.4,-1 .6,-1 .6,-.6 1,-.6 1,1 .3,1 .3,.4 -.2,.4 -.2,1 -.9,1'],
- ['crown','#e7c78c','burst','-1,-.8 -.5,.2 0,-1 .5,.2 1,-.8 .7,1 -.7,1 -1,-.8 -.4,.6 .4,.6']
+ ['crown','#e7c78c','burst','-1,-.8 -.5,.2 0,-1 .5,.2 1,-.8 .7,1 -.7,1 -1,-.8 -.4,.6 .4,.6'],
+ // CHUNK 5 species. Each gets its own colour and its own fragment, so a cut
+ // echo names the role that died without reading the sprite.
+ ['lobber','#c9d98a','arc','-1,.4 -.5,-.7 .2,-.9 .9,-.3 .6,.5 -.1,.7 -.6,.2 .2,-.2'],
+ ['snare','#c88f6e','reel','-1,-.9 -.7,-.4 -.2,-.4 -.2,.7 .2,.7 .2,-.4 .7,-.4 1,-.9'],
+ ['mirror','#a9c6d8','glint','-1,.6 -1,-.7 .1,-.7 .1,.2 .9,.2 .9,-1 .3,-1 .6,-.5'],
+ ['warden','#e0b96a','regal','-1,.8 -1,-.3 -.5,-.3 -.5,-.8 0,-.8 0,-1 .7,-.6 1,-.2 1,.8 -.4,.8 -.4,.2 -.7,.2 -.7,.8']
 ];
 const liveIdentity=(key,source,slot,id,color,route,points,index)=>Object.freeze({key,source,slot,id,color,route,index,path:Object.freeze(points.map(p=>Object.freeze([...p]))),life:source==='enemy'?180:source==='upgrade'?150:120});
 export const LIVE_OBJECT_IDENTITIES=Object.freeze(Object.fromEntries([

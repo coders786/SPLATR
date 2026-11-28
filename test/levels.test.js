@@ -46,7 +46,11 @@ test('encounters draw from all non-boss species in bounded, addressed formations
       }
     }
   }
-  assert.equal(kinds.size, 7);
+  // CHUNK 5: bands 2+ now draw lobber, band 3+ snare, band 4+ mirror, so a
+  // 75-row sweep meets ten kinds rather than seven. The bosses (monolith,
+  // warden) are still absent by design: neither is a cell spawn.
+  assert.equal(kinds.size, 10);
+  for (const boss of ['monolith', 'warden']) assert.ok(!kinds.has(boss), `${boss} must not be a cell spawn`);
   assert.equal(forms.size, 5);
   assert.equal(names.size, 6);
   assert.ok(links > 10);
