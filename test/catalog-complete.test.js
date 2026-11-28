@@ -10,8 +10,17 @@ import {drawEquipmentWorld,drawEquipmentSlash,drawEquipmentEffects} from '../src
 import Matter from 'matter-js';
 
 test('complete catalog has exact expanded slot counts and every hybrid part is real',()=>{
- assert.equal(ITEMS.length,73);assert.deepEqual(SLOTS.map(slot=>ITEMS.filter(x=>x.slot===slot).length),[9,7,10,7,7,7,8,4,4,4,6]);
- for(const recipe of HYBRIDS){for(const [slot,id] of Object.entries(recipe.parts))assert.ok(ITEMS.some(x=>x.slot===slot&&x.id===id));assert.equal(activeHybrid(normalizeEquipment(recipe.parts))?.id,recipe.id);}
+ assert.equal(ITEMS.length,67);assert.deepEqual(SLOTS.map(slot=>ITEMS.filter(x=>x.slot===slot).length),[9,7,10,7,7,7,8,4,4,4]);
+ // Every recipe part must be a REAL catalogue item — except the retired `world`
+ // slot, whose six paintings are no longer purchasable items. The two hybrids
+ // that name a world (`ronin`, `arcade`) still describe it so their art and
+ // history stay intact; the recipe is judged on the parts a player can equip.
+ const RETIRED=new Set(['world']);
+ for(const recipe of HYBRIDS){
+  for(const [slot,id] of Object.entries(recipe.parts))if(!RETIRED.has(slot))assert.ok(ITEMS.some(x=>x.slot===slot&&x.id===id),`${recipe.id}.${slot}=${id}`);
+  const equipable=Object.fromEntries(Object.entries(recipe.parts).filter(([slot])=>!RETIRED.has(slot)));
+  assert.equal(activeHybrid(normalizeEquipment(equipable))?.id,recipe.id,recipe.id);
+ }
 });
 test('aim pull is bounded, forward-only and never moves big Fangs or other species',()=>{
  const p={x:0,y:0},small={kind:'fang',small:true,x:100,y:20};const q=aimPull(small,p,0);assert.ok(q.y<20);assert.ok(Math.abs(Math.hypot(q.x-small.x,q.y-small.y)-.35)<1e-9);

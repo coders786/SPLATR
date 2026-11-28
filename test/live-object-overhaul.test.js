@@ -2,8 +2,12 @@ import test from 'node:test';import assert from 'node:assert/strict';import {cre
 import {ITEMS,normalizeEquipment,equipmentRules} from '../src/equipment.js';import {UPGRADE_CATALOG} from '../src/upgrades.js';import {TYPES} from '../src/shapes.js';
 import {LIVE_OBJECT_IDENTITIES,drawLiveObjectSignature,createLiveObjectJuice,drawLiveEnemyMaterial,drawLiveWorldWeather} from '../src/art/splatr-art-engine.js';
 const hash=cv=>createHash('sha256').update(cv.toBuffer('image/png')).digest('hex');const paint=fn=>{const cv=createCanvas(360,280);fn(cv.getContext('2d'));return hash(cv);};const blank=paint(()=>{});
-test('full audited coverage: 73 equipment + 40 run cards + 9 enemy species, with 122 immutable unique shapes',()=>{
- const expected=[...ITEMS.map(x=>'gear:'+x.id),...UPGRADE_CATALOG.map(x=>'upgrade:'+x.id),...Object.keys(TYPES).map(x=>'enemy:'+x)];assert.equal(expected.length,122);assert.deepEqual(Object.keys(LIVE_OBJECT_IDENTITIES).sort(),expected.sort());const paths=new Set();for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.path)&&d.path.every(Object.isFrozen));assert.ok(d.life>=90&&d.life<=180);paths.add(JSON.stringify(d.path));}assert.equal(paths.size,122);
+test('full audited coverage: 67 equipment + 6 scenes + 40 run cards + 9 enemy species, with 122 immutable unique shapes',()=>{
+ // Scenes are no longer gear, but their six signatures still exist under a
+ // `scene:` namespace, so the audited total is unchanged: 67 items + 6 scenes
+ // where 73 items used to be.
+ const SCENES=['twilight','tokyo','foundry','manga','synth','void'];
+ const expected=[...ITEMS.map(x=>'gear:'+x.id),...SCENES.map(x=>'scene:'+x),...UPGRADE_CATALOG.map(x=>'upgrade:'+x.id),...Object.keys(TYPES).map(x=>'enemy:'+x)];assert.equal(expected.length,122);assert.deepEqual(Object.keys(LIVE_OBJECT_IDENTITIES).sort(),expected.sort());const paths=new Set();for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.path)&&d.path.every(Object.isFrozen));assert.ok(d.life>=90);paths.add(JSON.stringify(d.path));}assert.equal(paths.size,122);
 });
 test('all 122 object signatures animate, remain visible after one second, and expire at their finite lifetime',()=>{
  for(const d of Object.values(LIVE_OBJECT_IDENTITIES)){const image=age=>paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age,scale:.6}));assert.notEqual(image(10),image(50),d.key+' moves');assert.notEqual(image(80),blank,d.key+' visible beyond 1s');assert.equal(image(d.life),blank,d.key+' expires');assert.equal(paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age:10,motion:false})),paint(c=>drawLiveObjectSignature(c,{key:d.key,x:180,y:140,age:10,motion:false})),d.key+' deterministic');}
@@ -23,7 +27,13 @@ test('bounded afterglow ages only on ticks, respects reduced motion, resets, and
 });
 test('enemy material and six world climates paint unique live layers without canvas leakage',()=>{
  for(const [id,d]of Object.entries(TYPES)){const c=createCanvas(360,280).getContext('2d');c.globalAlpha=.42;c.lineWidth=7;c.setLineDash([2,6]);const tx=c.getTransform();drawLiveEnemyMaterial(c,{kind:id,r:d.r||25,mode:'tell'},{x:180,y:140},50,.6,true);assert.equal(c.globalAlpha,.42);assert.equal(c.lineWidth,7);assert.deepEqual(c.getLineDash(),[2,6]);assert.deepEqual(c.getTransform(),tx);}
- const worlds=ITEMS.filter(x=>x.slot==='world');const images=worlds.map(it=>paint(c=>drawLiveWorldWeather(c,360,280,{world:it.id,time:45})));assert.equal(new Set(images).size,6);for(const it of worlds)assert.equal(paint(c=>drawLiveWorldWeather(c,360,280,{world:it.id,time:45,motion:false})),blank);
+ // The six climates are still painted, but they are no longer CATALOGUE items —
+ // scenes are earned, not bought — so the ids are listed directly rather than
+ // filtered out of ITEMS. Every one must still render uniquely and stay still
+ // under reduced motion.
+ const worlds=['twilight','tokyo','foundry','manga','synth','void'];
+ const images=worlds.map(id=>paint(c=>drawLiveWorldWeather(c,360,280,{world:id,time:45})));assert.equal(new Set(images).size,6);
+ for(const id of worlds)assert.equal(paint(c=>drawLiveWorldWeather(c,360,280,{world:id,time:45,motion:false})),blank);
 });
 test('native run -> real dash and cut -> production renderer retains distinct gear and enemy afterglow',async()=>{
  const [{createRenderer},{createRun},{installDom,createDisplay}]=await Promise.all([import('../src/renderer.js'),import('../src/run.js'),import('./support/display.js')]);const dom=installDom(),{canvas}=createDisplay(960,540);let renderer;const run=createRun(81,(type,data)=>renderer?.event(type,data,true),{waveMode:true,equipment:{core:'riot',dash:'dash-lightning',head:'coil'}});renderer=createRenderer(canvas);

@@ -4,7 +4,14 @@ import {corePalette,evolutionIntensity,livingPose,forgeState} from '../src/harmo
 import {SPARKS,HYBRIDS,MUTATIONS,mutationMatches,activeSparks} from '../src/hybrids.js';
 import {ITEMS,loadEquipment} from '../src/equipment.js';
 import {createLabScene,choreography} from '../src/lab-scene.js';
-test('DNA catalog has eighteen valid two-part Sparks and seventeen valid Apex recipes',()=>{assert.equal(SPARKS.length,18);assert.equal(HYBRIDS.length,17);for(const h of MUTATIONS){for(const [slot,id] of Object.entries(h.parts))assert.ok(ITEMS.some(i=>i.id===id&&i.slot===slot),id);assert.ok(mutationMatches(h.parts).find(x=>x.id===h.id).complete);}for(const h of SPARKS)assert.equal(Object.keys(h.parts).length,2);});
+test('DNA catalog has eighteen valid two-part Sparks and seventeen valid Apex recipes',()=>{assert.equal(SPARKS.length,18);assert.equal(HYBRIDS.length,17);// A retired slot (`world`) is no longer a catalogue entry, so a recipe that
+ // names one is validated on its live parts and completes on them too.
+ const RETIRED=new Set(['world']);
+ for(const h of MUTATIONS){
+  for(const [slot,id] of Object.entries(h.parts))if(!RETIRED.has(slot))assert.ok(ITEMS.some(i=>i.id===id&&i.slot===slot),id);
+  const eq=Object.fromEntries(Object.entries(h.parts).filter(([slot])=>!RETIRED.has(slot)));
+  assert.ok(mutationMatches(eq).find(x=>x.id===h.id).complete,h.id);
+ }for(const h of SPARKS)assert.equal(Object.keys(h.parts).length,2);});
 test('every mutation discovery survives save migration; unknown IDs are removed',()=>{const s=loadEquipment(JSON.stringify({discovered:[...MUTATIONS.map(x=>x.id),'invalid']}));assert.deepEqual(s.discovered,MUTATIONS.map(x=>x.id));});
 test('Sparks are exact AND matches and report actual partial counts',()=>{for(const h of SPARKS){assert.ok(activeSparks(h.parts).some(x=>x.id===h.id));const partial={...h.parts};delete partial[Object.keys(partial)[0]];const m=mutationMatches(partial).find(x=>x.id===h.id);assert.equal(m.matched,1);assert.equal(m.complete,false);}});
 test('energy palette is core-owned and immutable',()=>{assert.notEqual(corePalette('grav').primary,corePalette('magnet').primary);assert.ok(Object.isFrozen(corePalette('grav')));assert.deepEqual(corePalette('bad'),corePalette('standard'));});

@@ -6,9 +6,20 @@ import {createRun} from '../src/run.js';
 import {BAND} from '../src/levels.js';
 import {createCanvas} from '@napi-rs/canvas';
 
-test('all eleven exact hybrid recipes; Ronin requires four parts, no partial aura',()=>{
+test('all seventeen exact hybrid recipes; no partial aura',()=>{
   assert.equal(HYBRIDS.length,17);
-  for(const h of HYBRIDS){assert.equal(activeHybrid(h.parts)?.id,h.id);const partial={...h.parts};delete partial[Object.keys(partial).at(-1)];assert.equal(activeHybrid(partial),null);assert.match(hybridHint(partial),new RegExp(`${Object.keys(h.parts).length-1} OF ${Object.keys(h.parts).length}`));}
+  // The retired `world` slot is not equipable, so a recipe is judged on its
+  // gameplay parts: INK RONIN is a three-part build over head/body/slash and
+  // ARCADE SOVEREIGN over eyes/core/slash, which is how the sword resolver has
+  // always read them.
+  const RETIRED=new Set(['world']);
+  for(const h of HYBRIDS){
+    const parts=Object.fromEntries(Object.entries(h.parts).filter(([slot])=>!RETIRED.has(slot)));
+    assert.equal(activeHybrid(parts)?.id,h.id,h.id);
+    const partial={...parts};delete partial[Object.keys(partial).at(-1)];
+    assert.equal(activeHybrid(partial),null,`${h.id} partial must not resolve`);
+    assert.match(hybridHint(partial),new RegExp(`${Object.keys(partial).length} OF ${Object.keys(parts).length}`),h.id);
+  }
   assert.equal(activeHybrid({eyes:'visor',body:'hologram',tail:'ghost'})?.title,'CYBER PHANTOM');
 });
 test('challenge items are never free migration defaults or purchasable at any balance',()=>{
@@ -16,7 +27,7 @@ test('challenge items are never free migration defaults or purchasable at any ba
   assert.ok(loadEquipment(JSON.stringify({owned:['oni','glass']})).owned.includes('glass'));
 });
 test('collection badges require every currently catalogued item in a slot',()=>{
-  const owned=ITEMS.map(x=>x.id);assert.equal(collectionBadges(ITEMS,owned).length,11);assert.ok(!collectionBadges(ITEMS,owned.filter(x=>x!=='oni')).includes('head'));
+  const owned=ITEMS.map(x=>x.id);assert.equal(collectionBadges(ITEMS,owned).length,10);assert.ok(!collectionBadges(ITEMS,owned.filter(x=>x!=='oni')).includes('head'));
 });
 test('all aura drawings preserve canvas state',()=>{
   const c=createCanvas(160,160).getContext('2d');c.translate(80,80);c.scale(25,25);

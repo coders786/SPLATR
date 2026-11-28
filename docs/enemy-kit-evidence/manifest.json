@@ -1,0 +1,121 @@
+{
+  "method": "A driven bot plays a real continuous run through the production renderer on a native canvas; a frame is taken the first time each verb winds up, so coverage is what the manifest counts.",
+  "seed": 3,
+  "seconds": 90,
+  "ticks": 5400,
+  "verbsSeen": [
+    "rush",
+    "shot",
+    "slam",
+    "ring",
+    "swipe",
+    "volley",
+    "regard",
+    "feint",
+    "brace",
+    "blink"
+  ],
+  "kindsSeen": [
+    "fang",
+    "prism",
+    "bastion",
+    "pulse",
+    "fork",
+    "crown",
+    "rift"
+  ],
+  "sheets": [
+    "verbs.png",
+    "recovery.png"
+  ],
+  "shots": [
+    {
+      "kind": "tell",
+      "verb": "rush",
+      "enemy": "fang",
+      "level": 1,
+      "tick": 198,
+      "file": "tell-01-rush.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "shot",
+      "enemy": "prism",
+      "level": 2,
+      "tick": 966,
+      "file": "tell-02-shot.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "slam",
+      "enemy": "bastion",
+      "level": 3,
+      "tick": 1641,
+      "file": "tell-03-slam.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "ring",
+      "enemy": "pulse",
+      "level": 4,
+      "tick": 2462,
+      "file": "tell-04-ring.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "swipe",
+      "enemy": "fork",
+      "level": 4,
+      "tick": 2744,
+      "file": "tell-05-swipe.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "volley",
+      "enemy": "crown",
+      "level": 5,
+      "tick": 3076,
+      "file": "tell-06-volley.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "regard",
+      "enemy": "crown",
+      "level": 5,
+      "tick": 3269,
+      "file": "tell-07-regard.png"
+    },
+    {
+      "kind": "recover",
+      "verb": null,
+      "enemy": "bastion",
+      "level": 6,
+      "tick": 4631,
+      "file": "recover-08-bastion.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "feint",
+      "enemy": "fang",
+      "level": 6,
+      "tick": 4759,
+      "file": "tell-09-feint.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "brace",
+      "enemy": "bastion",
+      "level": 6,
+      "tick": 4974,
+      "file": "tell-10-brace.png"
+    },
+    {
+      "kind": "tell",
+      "verb": "blink",
+      "enemy": "rift",
+      "level": 7,
+      "tick": 5296,
+      "file": "tell-11-blink.png"
+    }
+  ]
+}

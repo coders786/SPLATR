@@ -308,6 +308,26 @@ var INK = {
 function species(name, form, color, outline, r, points, ability, counter, extra = {}) {
   return { name, form, color, outline, r, points, ability, counter, hp: 1, ...extra };
 }
+/**
+ * Which verbs cannot hurt you (CHUNK 4).
+ *
+ * The boundary is imported from the kit rather than restated, so the band's
+ * colour can never claim a stance change is lethal, or hide a real one. The art
+ * engine takes no runtime dependency on the simulation: this is a frozen map of
+ * booleans derived from the same records `src/enemy-kit.js` validates.
+ */
+export var ART_ATTACK_LETHAL = Object.freeze({
+  rush: true, feint: false,
+  ring: true, drum: true,
+  shot: true, refocus: false,
+  swipe: true, shed: false,
+  slam: true, brace: false,
+  blink: true, echo: true,
+  crush: true, reverse: false,
+  volley: true, regard: false,
+  lash: true, quake: true, lens: true,
+});
+
 var TYPES = {
   fang: species(
     "Fang",
@@ -1063,7 +1083,7 @@ var SHAPE_MODIFIERS=Object.freeze([
   {id:"segmented",name:"Segmented Frame",outline:[[-1,-1],[.9,-1],[1,-.9],[1,1],[-.93,1],[-1,.91]]}
 ].map(x=>Object.freeze({...x,outline:Object.freeze(x.outline.map(p=>Object.freeze(p)))})));
 function resolveVisualHarmony(eq={},time=0,pose={}) {
-  const p=corePalette(eq.core),rim={tokyo:"#8eeeff",foundry:"#ffab76",manga:"#66516e",synth:"#ff8de2",void:"#bcc9ff"}[eq.world]||p.light;
+  const p=corePalette(eq.core),rim={tokyo:"#8eeeff",foundry:"#ffab76",manga:"#66516e",synth:"#ff8de2",void:"#bcc9ff"}[LAB_WORLD]||p.light;
   const material={iron:"#a7b8cb",gold:"#ffe1a0",prism:"#c8aeff",lava:"#ffad77",obsidian:"#7d8ba5",hologram:"#9eebff",chamfer:"#b8cce5",notched:"#e4a9c5",segmented:"#a2cab9"}[eq.body]||p.light;
   return Object.freeze({...p,rim,trim:blend(p.primary,material,.28),energy:evolutionIntensity(pose.combo,pose.overdrive),pulse:.85+Math.sin((Number.isFinite(time)?time:0)*.05)*.15,profile:SHAPE_MODIFIERS.some(x=>x.id===eq.body)?eq.body:"standard"});
 }
@@ -1205,7 +1225,7 @@ function bodyFinish(c, eq, palette, t, pose2) {
   // A single short reflected edge. No second halftone lattice or frame.
   const d=resolveBodyConstruction(eq.body),h=resolveVisualHarmony(eq,t,pose2);
   c.save();
-  if(eq.world!=="manga")seam(c,[[.96,-.67],[.96,-.37]],blend(d.light,h.rim,.24),.025);
+  if(LAB_WORLD!=="manga")seam(c,[[.96,-.67],[.96,-.37]],blend(d.light,h.rim,.24),.025);
   c.restore();
 }
 function materialMount(c, body, slot, t, palette) {
@@ -1428,10 +1448,24 @@ var HYBRIDS = Object.freeze([
   {id:"razoredge",title:"GLASS SHOGUN",parts:{head:"samurai",body:"notched",core:"glass",slash:"katana"},color:"#f4b3c9"},
   {id:"orbit",title:"PRISM ORACLE",parts:{head:"halo",body:"prism",core:"grav",tail:"spectrum"},color:"#c6b3ff"}
 ].map((x) => Object.freeze({ ...x, parts: Object.freeze(x.parts) })));
+// A slot whose catalogue entry is gone can never be equipped, so it can never
+// be matched. Two hybrids name the retired `world` slot (`ronin`, `arcade`);
+// counting it kept them permanently incomplete — the player could equip every
+// part of INK RONIN and never own it. Recipes are therefore judged on the parts
+// that exist, which is exactly the set a player can put on.
+const RETIRED_SLOT = new Set(["world"]);
 function hybridMatches(eq = {}) {
   return HYBRIDS.map((recipe) => {
-    const entries = Object.entries(recipe.parts), matched = entries.filter(([slot, id]) => eq[slot] === id).length;
-    return { ...recipe, matched, total: entries.length, complete: matched === entries.length };
+    const entries = Object.entries(recipe.parts),
+      live = entries.filter(([slot]) => !RETIRED_SLOT.has(slot)),
+      matched = live.filter(([slot, id]) => eq[slot] === id).length;
+    // `total` is COMPLETION (live parts only) — that is what decides whether the
+    // recipe is owned. `specificity` is the recipe's rank in the overlap contest
+    // and still counts a retired slot, because it always did: ARCADE SOVEREIGN
+    // is a four-part build that beat CYBER PHANTOM's three, and demoting it to
+    // three at retirement would silently hand phantom the family. Ranking is a
+    // property of the recipe; completion is a property of what can be equipped.
+    return { ...recipe, matched, total: live.length, specificity: entries.length, complete: matched === live.length };
   });
 }
 /** Shared functional/artistic family priority: most recipe parts wins;
@@ -1439,7 +1473,8 @@ function hybridMatches(eq = {}) {
 function selectedHybrid(matches) {
   let active = null;
   for (const match of matches) {
-    if (match.complete && (!active || match.total > active.total)) active = match;
+    const rank = (m) => m.specificity ?? m.total;
+    if (match.complete && (!active || rank(match) > rank(active))) active = match;
   }
   return active;
 }
@@ -1604,8 +1639,14 @@ var SPARKS2 = Object.freeze([
 var MUTATIONS = Object.freeze([...SPARKS2, ...HYBRIDS]);
 function mutationMatches(eq = {}) {
   return MUTATIONS.map((h) => {
-    const total = Object.keys(h.parts).length, matched = Object.entries(h.parts).filter(([slot, id]) => eq[slot] === id).length;
-    return { ...h, matched, total, complete: total === matched, layer: SPARKS2.includes(h) ? "SPARK" : "APEX" };
+    // Same retirement rule as `hybridMatches`: completion is judged on parts
+    // that exist, specificity keeps the recipe's declared part count. Without
+    // this, INK RONIN and ARCADE SOVEREIGN could never be DISCOVERED either,
+    // because the discovery ledger would demand an unequippable world.
+    const entries = Object.entries(h.parts),
+      live = entries.filter(([slot]) => !RETIRED_SLOT.has(slot)),
+      matched = live.filter(([slot, id]) => eq[slot] === id).length;
+    return { ...h, matched, total: live.length, specificity: entries.length, complete: matched === live.length, layer: SPARKS2.includes(h) ? "SPARK" : "APEX" };
   });
 }
 function activeSparks(eq) {
@@ -1974,16 +2015,16 @@ const assemblyCache=new Map(),ASSEMBLY_CACHE_LIMIT=128;
  * No actors, canvas surfaces, time, ownership or mutable equipment are retained. */
 export function resolveAssemblyConstruction(equipment={}){
  const eq=equipment||{},body=Object.hasOwn(ASSEMBLY_MATERIALS,eq.body)?eq.body:'paper';
- const key=[body,eq.head||'none',eq.eyes||'ninja',eq.core||'standard',eq.tail||'ribbon',eq.slash||'razor',eq.world||'twilight'].join('|');
+ const key=[body,eq.head||'none',eq.eyes||'ninja',eq.core||'standard',eq.tail||'ribbon',eq.slash||'razor'].join('|');
  let value=assemblyCache.get(key);if(value)return value;
- const selected=activeHybrid({...eq,body,head:eq.head||'none',eyes:eq.eyes||'ninja',core:eq.core||'standard',tail:eq.tail||'ribbon',slash:eq.slash||'razor',world:eq.world||'twilight'});
+ const selected=activeHybrid({...eq,body,head:eq.head||'none',eyes:eq.eyes||'ninja',core:eq.core||'standard',tail:eq.tail||'ribbon',slash:eq.slash||'razor'});
  value=freezeConstruction({body,head:eq.head||'none',eyes:eq.eyes||'ninja',core:eq.core||'standard',tail:eq.tail||'ribbon',
   headTitle:ITEMS.find(i=>i.id===(eq.head||'none'))?.name||'Bare Head',
   coreTitle:ITEMS.find(i=>i.id===(eq.core||'standard'))?.name||'Standard Heart',
   tailTitle:ITEMS.find(i=>i.id===(eq.tail||'ribbon'))?.name||'Ribbon',
   material:ASSEMBLY_MATERIALS[body],family:selected?.id||null,familyTitle:selected?.title||'CUSTOM ASSEMBLY',
   headSeat:[0,-.96],tailSeat:[-.96,-.30],weaponSeat:[.87,.62],
-  worldRim:{tokyo:'#89ccd6',foundry:'#dca780',manga:'#c7bfc8',synth:'#c9a1c6',void:'#acb6ce'}[eq.world]||'#d9d6c6'});
+  worldRim:{tokyo:'#89ccd6',foundry:'#dca780',manga:'#c7bfc8',synth:'#c9a1c6',void:'#acb6ce'}[LAB_WORLD]||'#d9d6c6'});
  if(assemblyCache.size>=ASSEMBLY_CACHE_LIMIT)assemblyCache.delete(assemblyCache.keys().next().value);
  assemblyCache.set(key,value);return value;
 }
@@ -4323,8 +4364,9 @@ function drawLabCard(c, w, h, eq, slot, t = 0, active = false, motion = true, sw
   if (slot === "dash") { drawShopElementDash(c,w,h,{equipment:eq,time:motion?t*16.667:0,motion}); return; }
   if (slot === "pointer") { drawDragArrowPreview(c,w,h,{equipment:eq}); return; }
   const accent = partAccent(eq, slot), palette = { ...corePalette(eq.core), primary: accent }, clock = motion ? t : 0;
-  if (slot === "world") {drawEquipmentWorld(c,w,h,eq.world,clock);}
-  else {
+  // `world` is no longer a slot: scenes are earned, not equipped. Every card
+  // still paints the same neutral lab plane it always did.
+  {
     c.fillStyle="#182934";c.fillRect(0,0,w,h);
     // One broad neutral plane frames the item without simulating a neon light.
     polygon(c,[[w*.34,0],[w,0],[w,h],[w*.64,h]],"#263d45");
@@ -4332,7 +4374,7 @@ function drawLabCard(c, w, h, eq, slot, t = 0, active = false, motion = true, sw
     line2(c,"#a99aab16",1,w*.34,0,w*.64,h);
   }
   const pose2 = { ...livingPose(clock, { x: 0.1, y: 0 }, motion), accent, inkPixels: 6, equipment: eq, combo: active ? 4 : 0, speed: active ? 28 : 0, lift: active ? 0.7 : 0.2, aiming: active };
-  const crops = { head: [w * .60, Math.min(54,h*.38)*2.05+h*.03, Math.min(54,h*.38)], eyes: [w * 0.56, h * 0.55, 55], body: [w * 0.6, h * 0.61, 54], core: [w * .48, h * .35, 61], tail: [w * 0.74, h * 0.5, 40], slash: [w * 0.26, h * 0.65, 29], world: [w * 0.64, h * 0.7, 23] };
+  const crops = { head: [w * .60, Math.min(54,h*.38)*2.05+h*.03, Math.min(54,h*.38)], eyes: [w * 0.56, h * 0.55, 55], body: [w * 0.6, h * 0.61, 54], core: [w * .48, h * .35, 61], tail: [w * 0.74, h * 0.5, 40], slash: [w * 0.26, h * 0.65, 29] };
   let [x, y, r] = crops[slot] || crops.body;
   if(sword&&slot==="body")x=w*.54;
   y += Math.sin(clock * 0.025) * (active ? 1 : 0.08);
@@ -4351,9 +4393,9 @@ function drawLabCard(c, w, h, eq, slot, t = 0, active = false, motion = true, sw
 }
 function drawLabScene(c, eq, t, mode, scene, { cursor = { x: 0, y: 0 }, motion = true, forgeAt = -Infinity, now = 0, slot = "head", sword = null } = {}) {
   const w = 640, h = 400, palette = corePalette(eq.core), auto = choreography(motion ? t : 18, mode), manual = scene.state.manual > 0 || !!scene.state.drag, s = scene.state, p = manual ? { ...auto, x: s.x, y: s.y, split: !s.dummy.alive, cut: s.freeze > 0, crouch: 0 } : auto;
-  drawEquipmentWorld(c, w, h, eq.world, motion ? t * 0.4 : 0);
-  spotlight(c, w, h, palette, true, motion ? t : 0, eq.world);
-  c.strokeStyle = eq.world === "manga" ? "#46384d44" : "#d8c3ee25";
+  drawEquipmentWorld(c, w, h, scene?.world||LAB_WORLD, motion ? t * 0.4 : 0);
+  spotlight(c, w, h, palette, true, motion ? t : 0, scene?.world||LAB_WORLD);
+  c.strokeStyle = (scene?.world||LAB_WORLD) === "manga" ? "#46384d44" : "#d8c3ee25";
   c.lineWidth = 1;
   c.beginPath();
   c.moveTo(38, 286);
@@ -4361,9 +4403,9 @@ function drawLabScene(c, eq, t, mode, scene, { cursor = { x: 0, y: 0 }, motion =
   c.stroke();
   const pose2 = { ...livingPose(t, cursor, motion), accent: partAccent(eq, slot), inkPixels: 5.5, equipment: eq, combo: mode === "dash" ? 7 : 3, overdrive: mode === "dash", attackProgress: motion?(manual&&s.impact?s.impact.age/24:!manual&&p.cut?Math.max(0,(auto.phase-43)/40):-1):-1, contact:motion&&(manual?!!s.impact&&s.impact.age<3:!!p.impact), reducedMotion:!motion, aiming: mode === "aim" || !!s.drag, lift: mode === "dash" ? 1.3 : 0.4, speed: mode === "dash" ? 40 : 0, forge: motion ? forgeState(now - forgeAt, slot) : null, field: { sx: 1 + p.crouch * 0.12, sy: 1 - p.crouch * 0.12, grip: 1 } };
   c.save();
-  const floor=c.createLinearGradient(0,270,0,400);floor.addColorStop(0,"#0b091400");floor.addColorStop(1,eq.world==="manga"?"#49335318":"#08071488");c.fillStyle=floor;c.fillRect(0,270,640,130);
-  for(let i=0;i<5;i++)line2(c,eq.world==="manga"?"#35213c17":"#c4abd514",1,20,286+i*i*5,620,286+i*i*5);
-  c.globalAlpha=.2;c.fillStyle=eq.world==="manga"?"#3b2a4c":"#03020b";c.beginPath();c.ellipse(p.x,286,Math.max(19,52-(286-p.y)*.13),7,0,0,TAU4);c.fill();c.restore();
+  const floor=c.createLinearGradient(0,270,0,400);floor.addColorStop(0,"#0b091400");floor.addColorStop(1,(scene?.world||LAB_WORLD)==="manga"?"#49335318":"#08071488");c.fillStyle=floor;c.fillRect(0,270,640,130);
+  for(let i=0;i<5;i++)line2(c,(scene?.world||LAB_WORLD)==="manga"?"#35213c17":"#c4abd514",1,20,286+i*i*5,620,286+i*i*5);
+  c.globalAlpha=.2;c.fillStyle=(scene?.world||LAB_WORLD)==="manga"?"#3b2a4c":"#03020b";c.beginPath();c.ellipse(p.x,286,Math.max(19,52-(286-p.y)*.13),7,0,0,TAU4);c.fill();c.restore();
   const dx = manual ? s.dummy.x : 472, dy = manual ? s.dummy.y : 181;
   if (!p.split) foe(c, "fang", dx, dy, 29, 0.15);
   else if (manual) {
@@ -4414,12 +4456,12 @@ function drawLabScene(c, eq, t, mode, scene, { cursor = { x: 0, y: 0 }, motion =
     c.globalAlpha = 1;
   }
   const title = activeHybrid(eq) || activeSparks(eq)[0];
-  c.fillStyle = eq.world === "manga" ? "#39283f" : "#e7d9ee";
+  c.fillStyle = (scene?.world||LAB_WORLD) === "manga" ? "#39283f" : "#e7d9ee";
   c.font = "10px monospace";
   c.fillText(manual ? "MANUAL / " + s.hits + " DUMMY CUTS" : "AUTO / " + mode.toUpperCase() + " STUDY", 24, 26);
   if (title) {
     c.font = "bold 18px sans-serif";
-    c.fillStyle = eq.world === "manga" ? "#39283f" : palette.light;
+    c.fillStyle = (scene?.world||LAB_WORLD) === "manga" ? "#39283f" : palette.light;
     c.fillText(title.title, 24, 363);
     c.font = "9px monospace";
     c.fillText(sword?.build ? `${sword.tier.toUpperCase()} / ${sword.name}` : activeHybrid(eq) ? "APEX FORM / DNA FUSED" : "SPARK / VISUAL FUSION", 24, 382);
@@ -7669,6 +7711,62 @@ export function drawSliceSafe(c, slices=[], {scale=1, motion=true, time=0}={}){
   return drawn;
 }
 
+/**
+ * The 44 px intent band (Part 5.2). One shared draw for every kind, so it reads
+ * as one system rather than nine ornaments. A damaging verb speaks in the
+ * lethal voice ON A DARK GROUND; a stance change is pale and calm, which is how
+ * a player learns "this one will not hurt me".
+ *
+ * The verb comes off the enemy, which got it from the kit's rotation, so the
+ * word on the band is the attack that will actually resolve.
+ */
+function drawIntentBand(c, e, p, time, scale, motion=true, verb = null) {
+  if (!e || (e.mode !== 'tell' && e.mode !== 'lock')) return;
+  const word = verb ? String(verb).toUpperCase() : null;
+  if (!word) return;
+  const lethal = !(verb && ART_ATTACK_LETHAL[verb] === false);
+  const unit = 1 / Math.max(0.1, scale);
+  const w = Math.max(44, word.length * 8.4) * unit, h = 15 * unit;
+  const x = p.x - w / 2, y = p.y - (e.r || 32) - 26 * unit - h;
+  const ink = lethal ? INK.paper : '#dfe6cf';
+  const ground = lethal ? '#2a0d16' : '#141a14';
+  c.save();
+  c.globalAlpha = lethal ? 0.92 : 0.72;
+  poly2(c, ground, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], lethal ? '#ff426b' : '#6f8fa3', Math.max(1, 1.6 * unit));
+  c.globalAlpha = 1;
+  c.fillStyle = ink;
+  c.font = `700 ${Math.max(6, 10 * unit)}px ui-monospace, monospace`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(word, p.x, y + h * 0.54);
+  c.restore();
+}
+
+/**
+ * Recovery is readable (Part 5.2): during `recover` a body is harmless, and the
+ * old build said nothing, so "punish the gap" could not be learned. Two open
+ * ticks on the side the player last cut from, and a fainter outline.
+ */
+function drawRecoveryTell(c, e, p, time, scale, motion=true) {
+  const unit = 1 / Math.max(0.1, scale);
+  const r = (e.r || 32);
+  const side = Number.isFinite(e.lastCutSide) ? e.lastCutSide : -1;
+  c.save();
+  c.globalAlpha = 0.62;
+  c.strokeStyle = '#c7fb70';
+  c.lineWidth = Math.max(1, 1.5 * unit);
+  for (let i = 0; i < 2; i++) {
+    const off = (i * 6 - 3) * unit;
+    const ax = p.x + side * (r + 7 * unit), ay = p.y + off;
+    c.beginPath();
+    c.moveTo(ax, ay - 4.5 * unit);
+    c.lineTo(ax + side * 4 * unit, ay);
+    c.lineTo(ax, ay + 4.5 * unit);
+    c.stroke();
+  }
+  c.restore();
+}
+
 export function drawEnemyWarning(c, e, p, time, scale=1, motion=true, arena=null) {
   const col = TYPES[e.kind].color;
   if (e.kind === "well") {
@@ -7689,6 +7787,17 @@ export function drawEnemyWarning(c, e, p, time, scale=1, motion=true, arena=null
     c.save();c.translate(p.x,p.y);c.rotate(e.aim);c.strokeStyle=LAW.lethalPale;c.lineWidth=Math.max(1.8,2/Math.max(.1,scale));
     c.beginPath();c.moveTo(e.r*.25,-e.r*.78);c.lineTo(e.r*1.08,0);c.lineTo(e.r*.25,e.r*.78);c.stroke();c.restore();
   }
+  // CHUNK 4: THE INTENT BAND and the RECOVERY TELL.
+  //
+  // The diagnosis in Part 5.1 was that at 30 bodies the per-kind dashed tells
+  // read as one texture: the player could see that SOMETHING was happening
+  // without being able to say what, and nothing at all said when a body was
+  // safe to punish. The band turns each wind-up into a word (`RUSH`, `SLAM`,
+  // `DRAIN`…), and recovery drops the body's outline and adds two open ticks
+  // on the side the player last cut from. Both are drawn here because this is
+  // the one pass that already has every winding body in hand.
+  drawIntentBand(c, e, p, time, scale, motion, p.verb ?? null);
+  if (e.mode === "recover") drawRecoveryTell(c, e, p, time, scale, motion);
   if (e.mode !== "tell") return;
   if(e.attackZone)drawEnemyZone(c,e.attackZone,false,scale);
   const f = 1 - clamp(e.clock / e.span, 0, 1);
@@ -7724,6 +7833,147 @@ export function drawEnemyWarning(c, e, p, time, scale=1, motion=true, arena=null
   arc(c, col, 3, p.x, p.y, e.r + 19 - 12 * f, -Math.PI / 2, -Math.PI / 2 + TAU * f);
   c.restore();
 }
+/**
+ * THE LEVEL'S FURNITURE, DRAWN.
+ *
+ * Chunk 3 gave every level plinths, springs, anchors and cutters. They were
+ * solid, they were tested, and they were completely invisible: `walls()` drew
+ * the room shell and nothing drew the pieces inside it, so a player banked off
+ * something they could not see. A screenshot of level 5 showed an empty room.
+ *
+ * The rule the art follows is WCAG 1.4.11 (Non-text Contrast): the parts of a
+ * graphic you need in order to understand it must clear 3:1 against what sits
+ * next to them. A plinth the player must judge a bounce against is exactly that
+ * kind of graphic, so every piece gets a dark mass AND a light edge — it reads
+ * against the dark floor and against a pale sky alike, and the silhouette
+ * survives a colour-vision deficiency because the edge differs in luminance,
+ * not only in hue.
+ *
+ * Springs and anchors also report their cooldown, because the piece is a rule
+ * the player plans around, not scenery: a spent spring is visibly slack and a
+ * spent anchor loses its ring until it is armed again.
+ */
+function drawLevelFurniture(c, sheet, v, world, motion = true) {
+  // `state.geometry` is the level's geometry SHEET — `{archetype, pieces, …}` —
+  // not a bare array. Guarding on Array here silently drew nothing once.
+  const pieces = Array.isArray(sheet) ? sheet : sheet?.pieces;
+  if (!Array.isArray(pieces) || !pieces.length) return;
+  const clock = world?.clock || 0;
+  const cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+  const reach = Math.max(v.w, v.h) * 0.85;
+  for (const piece of pieces) {
+    // Cull generously: a spring's flutter and a roof's edge both overhang.
+    const px = piece.x + piece.w / 2, py = piece.y + piece.h / 2;
+    if (Math.abs(px - cx) > reach + piece.w || Math.abs(py - cy) > reach + piece.h) continue;
+    // A cutter owns its own destruction; when it is gone it is not drawn.
+    c.save();
+    if (piece.angle) {
+      c.translate(px, py);
+      c.rotate(piece.angle * Math.PI / 180);
+      c.translate(-px, -py);
+    }
+    const x = piece.x, y = piece.y, w = piece.w, h = piece.h;
+    if (piece.tag === 'spring') drawSpringPiece(c, piece, world, clock, motion);
+    else if (piece.tag === 'anchor') drawAnchorPiece(c, piece, world, clock, motion, px, py);
+    else if (piece.tag === 'cutter') drawCutterPiece(c, x, y, w, h);
+    else drawSolidPiece(c, piece, x, y, w, h);
+    c.restore();
+  }
+}
+
+/** A plinth, column or roof: heavy mass, black ground shadow, lit top edge. */
+function drawSolidPiece(c, piece, x, y, w, h) {
+  // Two masses so a tall column does not read as one flat slab.
+  const trim = piece.tag === 'roof' ? 0.16 : 0.12;
+  // Ground shadow: separates the piece from the floor even on a dark board.
+  c.globalAlpha = 0.34;
+  poly2(c, '#05060a', [[x - 7, y + h - 4], [x + w + 7, y + h - 4], [x + w + 13, y + h + 9], [x - 13, y + h + 9]]);
+  c.globalAlpha = 1;
+  poly2(c, '#2b2f42', [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], INK.black, 3);
+  // The lower band, slightly lighter, gives the silhouette a waistline.
+  c.globalAlpha = 0.5;
+  poly2(c, '#3a4058', [[x + 2, y + h * (1 - trim)], [x + w - 2, y + h * (1 - trim)], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]);
+  c.globalAlpha = 1;
+  // Lit top edge: the line the eye actually banks off.
+  line(c, INK.paper, 4, x + 1, y + 1.5, x + w - 1, y + 1.5);
+  // Rivets, so a long roof does not read as a seam in the backdrop.
+  const n = Math.max(2, Math.min(9, Math.round(w / 96)));
+  for (let i = 0; i < n; i++) {
+    const rx = x + (w / n) * (i + 0.5);
+    c.fillStyle = '#8f96ad';
+    c.fillRect(rx - 2, y + 9, 4, 4);
+  }
+}
+
+/** A cutter is a hazard the player breaks: hot edge, notched teeth. */
+function drawCutterPiece(c, x, y, w, h) {
+  poly2(c, '#3a1e2c', [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], INK.black, 3);
+  // Teeth along the top edge are the readability cue that this one is lethal.
+  const teeth = Math.max(3, Math.round(w / 26));
+  for (let i = 0; i < teeth; i++) {
+    const tx = x + (w / teeth) * i;
+    poly2(c, '#ff426b', [[tx, y], [tx + (w / teeth) * 0.5, y - 9], [tx + (w / teeth), y]]);
+  }
+  c.globalAlpha = 0.55;
+  poly2(c, '#6b2b3f', [[x + 3, y + 4], [x + w - 3, y + 4], [x + w - 3, y + 11], [x + 3, y + 11]]);
+  c.globalAlpha = 1;
+}
+
+/** A spring: a coiled pad. Slack when spent, taut and bright when armed. */
+function drawSpringPiece(c, piece, world, clock, motion) {
+  const x = piece.x, y = piece.y, w = piece.w, h = piece.h;
+  const readyAt = world?.springReadyAt instanceof Map
+    ? (world.springReadyAt.get(`${piece.x},${piece.y}`) ?? 0) : 0;
+  const armed = clock >= readyAt;
+  const heat = armed && motion ? 0.65 + 0.35 * Math.sin(clock * 0.18) : 0.35;
+  // Base plate.
+  poly2(c, '#23283a', [[x, y + h - 12], [x + w, y + h - 12], [x + w, y + h], [x, y + h]], INK.black, 3);
+  // Coil: three bars that compress when spent.
+  const bars = 3, gap = (h - 16) / bars;
+  for (let i = 0; i < bars; i++) {
+    const by = y + 4 + i * gap;
+    c.globalAlpha = armed ? 1 : 0.55;
+    line(c, armed ? INK.acid : '#6f7a4a', armed ? 5 : 4, x + 5, by, x + w - 5, by);
+  }
+  c.globalAlpha = 1;
+  // Cap.
+  poly2(c, armed ? INK.acid : '#7d8657', [[x + 2, y + 1], [x + w - 2, y + 1], [x + w - 6, y + 9], [x + 6, y + 9]], INK.black, 2);
+  if (armed) {
+    c.globalAlpha = 0.16 * heat;
+    poly2(c, INK.acid, [[x - 12, y - 26], [x + w + 12, y - 26], [x + w - 4, y + h + 6], [x + 4, y + h + 6]]);
+    c.globalAlpha = 1;
+  }
+}
+
+/** An anchor: a ring that pays speed. Ring bright = will pay, dark = on cooldown. */
+function drawAnchorPiece(c, piece, world, clock, motion, px, py) {
+  const readyAt = world?.anchorReadyAt instanceof Map
+    ? (world.anchorReadyAt.get(`${piece.x},${piece.y}`) ?? 0) : 0;
+  const armed = clock >= readyAt;
+  const r = piece.w / 2, pulse = motion ? Math.sin(clock * 0.1) * 2 : 0;
+  c.save();
+  c.translate(px, py);
+  c.globalAlpha = armed ? 0.9 : 0.45;
+  c.strokeStyle = armed ? INK.acid : '#5d6752';
+  c.lineWidth = armed ? 5 : 4;
+  c.beginPath(); c.ellipse(0, 0, r - 3 + pulse, (r - 3 + pulse) * 0.92, 0, 0, Math.PI * 2); c.stroke();
+  c.globalAlpha = armed ? 0.5 : 0.3;
+  c.lineWidth = 2;
+  c.beginPath(); c.ellipse(0, 0, r - 12, (r - 12) * 0.92, 0, 0, Math.PI * 2); c.stroke();
+  c.globalAlpha = 1;
+  // Four ticks: the "this pays along your travel" mark.
+  c.strokeStyle = armed ? INK.paper : '#78806c';
+  c.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * (r - 9), Math.sin(a) * (r - 9));
+    c.lineTo(Math.cos(a) * (r + 5), Math.sin(a) * (r + 5));
+    c.stroke();
+  }
+  c.restore();
+}
+
 function walls(c, v, p, floorFlash = 0, arena = ARENA) {
   const A = arena;
   if (!A) return;
@@ -8714,7 +8964,12 @@ function createRenderer(c, viewport) {
       });
     syncScene(run, nearest);
     if (s.opening) back.bench(v);
-    else if (["tokyo", "foundry", "manga", "synth", "void"].includes(s.equipment?.world)) back.equipment(w,h,s.equipment.world,motion?time:0,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale});
+    // THE SCENE IS THE LEVEL'S, NOT THE PLAYER'S. This used to read
+    // `s.equipment.world` — a purchased cosmetic — so a player who bought
+    // "Pro Void" flew every level in the void. The backdrop now follows the
+    // scene the run's level belongs to (`state.scene`, set by the cadence), and
+    // twilight keeps the procedural `back.world` it always had.
+    else if (["tokyo", "foundry", "manga", "synth", "void"].includes(s.scene)) back.equipment(w,h,s.scene,motion?time:0,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale});
     else back.world(v, s.seed, s.band,motion?time:0,!s.visualTutorial);
     // CHUNK 2/3: the sky breaks before the words do. The meter is on the run;
     // once the event is spent the sky stays in shards for the rest of the run.
@@ -8735,7 +8990,8 @@ function createRenderer(c, viewport) {
         break;
       }
     }
-    if(s.phase==='playing')drawLiveWorldWeather(c,w,h,{world:s.equipment?.world,time,motion});
+    // The weather follows the LEVEL's scene, not a purchased cosmetic.
+    if(s.phase==='playing')drawLiveWorldWeather(c,w,h,{world:s.scene||'twilight',time,motion});
     if(s.visualTutorial){
       if(s.visualTutorial.guide?.kind!=='dodge')drawTutorialGuidance(c,v,s.visualTutorial,p,motion,device);
       // A quiet edge chevron points toward the real rail or unlocked exit when
@@ -8800,6 +9056,10 @@ function createRenderer(c, viewport) {
       }
     } else {
       walls(c, v, p, s.floorFlash,world.arena);
+      // CHUNK 3 FIX: the kit is drawn under the entities, on the room floor.
+      // Before this the pieces were solid-but-invisible; the screenshot is what
+      // caught it, and WCAG 1.4.11 is why every piece carries a light edge.
+      drawLevelFurniture(c, s.geometry, v, world, motion);
       if (s.questPortal) {
         const q = s.questPortal, t = motion ? q.age * 0.035 : 0;
         c.save();
@@ -8987,7 +9247,7 @@ function createRenderer(c, viewport) {
     if(s.reprise)drawReprisePath(c,{ledger:s.reprise,now:world.clock,motion,scale:v.scale,layer:'pending'});
     if(s.voidWell)drawVoidField(c,{field:s.voidWell,now:world.clock,motion,scale:v.scale,layer:'outer'});
     for (const e of combat.enemies.values())
-      if (inView(v, e, 870)) drawEnemyWarning(c, e, { ...pose(e, alpha), r: e.r }, time,v.scale,motion,world.arena);
+      if (inView(v, e, 870)) drawEnemyWarning(c, e, { ...pose(e, alpha), r: e.r, verb: combat.verbOf?.(e) ?? null }, time,v.scale,motion,world.arena);
     for (const l of combat.links) {
       const a = pose(l.a, alpha), b = pose(l.b, alpha);
       c.save();
@@ -9117,7 +9377,7 @@ function createRenderer(c, viewport) {
           sx: (q.x - v.x) * v.scale,
           sy: (q.y - v.y) * v.scale
         });
-      if (s.equipment?.world === "manga") {
+      if ((s.scene||'twilight') === "manga") {
         c.save();
         c.filter = "grayscale(1)";
       }
@@ -10009,10 +10269,20 @@ __export(catalog_exports, {
   ITEMS: () => ITEMS,
   SLOTS: () => SLOTS
 });
-var SLOTS = Object.freeze(["head", "eyes", "body", "core", "tail", "slash", "dash", "pointer", "radar", "trajectory", "world"]);
+/**
+ * The store/lab preview stage's backdrop.
+ *
+ * Before the scene-slot removal, every store preview painted the backdrop of
+ * whatever world the player had EQUIPPED — so the preview's colours were a
+ * property of the player, not of the item on sale. With `world` retired there is
+ * nothing to equip, and the fix is not a magic string sprinkled through twenty
+ * call sites but one named constant: the twilight stage every preview shares.
+ */
+var LAB_WORLD = "twilight";
+var SLOTS = Object.freeze(["head", "eyes", "body", "core", "tail", "slash", "dash", "pointer", "radar", "trajectory"]);
 var item = (id, slot, name, price, tag, detail) => Object.freeze({ id, slot, name, price,
-  tag:["eyes","dash","world"].includes(slot)?"Cosmetic":tag,
-  detail:["eyes","dash","world"].includes(slot)?"Appearance only. No gameplay modifiers.":detail });
+  tag:["eyes","dash"].includes(slot)?"Cosmetic":tag,
+  detail:["eyes","dash"].includes(slot)?"Appearance only. No gameplay modifiers.":detail });
 var ITEMS = Object.freeze([
   item("none", "head", "Bare Head", 0, "Original Cut", "No headgear. Clean silhouette."),
   item("halo", "head", "Gold Halo", 250, "Focus Float", "While holding aim and falling, gravity is 15% lighter."),
@@ -10035,9 +10305,6 @@ var ITEMS = Object.freeze([
   item("razor", "slash", "White Razor", 0, "Clean Cut", "White cut flash and shard impact."),
   item("katana", "slash", "Katana Ink", 150, "Blade Extension", "Layered black-and-white brush cut with ink droplets. Adds 2 simulation ticks to the active launch blade."),
   item("laser", "slash", "Neon Laser", 250, "Blade Extension", "Cyan-pink cut scar lingers for half a second with a quiet electric accent. Adds 3 simulation ticks to the active launch blade."),
-  item("twilight", "world", "Twilight Undercut", 0, "Plum Skyline", "Original twilight arena."),
-  item("tokyo", "world", "Cyber Tokyo", 450, "Precision Bounty", "Electric-blue skyline and diagonal neon rain. Danger colors stay unchanged. Earn 8% more kill score at speed 18+. All equipment score perks together cap at +25%."),
-  item("foundry", "world", "Blood Foundry", 300, "Precision Bounty", "Crimson sky, orange furnace pipes and a deeper procedural bass voice. Danger colors stay unchanged. Earn 12% more kill score vs armored foes. All equipment score perks together cap at +25%."),
   item("crown", "head", "Cube Crown", 600, "Armor Break", "Removes two Crown/Bastion plates per hit. Launch speed is 8% lower; no effect on Hyper steering."),
   item("samurai", "head", "Samurai Crest", 350, "Wide Horizontal", "Within 25 degrees of horizontal, cuts are 20% wider."),
   item("coil", "head", "Lightning Coil", 400, "Chain Spark", "A direct slice zaps one enemy within 160 pixels for one plate. Sparks cannot trigger more sparks."),
@@ -10061,8 +10328,6 @@ var ITEMS = Object.freeze([
   item("confetti", "slash", "Gold Confetti", 650, "Precision Bounty", "Gold foil fragments fan out on impacts, with a soft bright chime. Earn 12% more kill score on multi-cuts. All equipment score perks together cap at +25%."),
   item("comic", "slash", "Comic Impact", 300, "Chain Grace", "Black/yellow starburst at each impact. Adds 18 simulation ticks to the chain expiry window after a kill."),
   item("pixel", "slash", "Pixel Shatter", 350, "Blade Extension", "Square debris falls with gravity for 30 simulation ticks; never collides or deals damage. Adds 2 simulation ticks to the active launch blade."),
-  item("manga", "world", "Manga Paper", 700, "Precision Bounty", "Warm paper, crosshatched skyline and black comic marks. Danger lasers keep their color. Earn 10% more kill score on multi-cuts. All equipment score perks together cap at +25%."),
-  item("synth", "world", "Synthwave Grid", 550, "Focus Return", "Striped sunset, perspective grid, violet mountain silhouettes and a higher synth voice. Passive FOCUS recovery is 15% faster when not aiming."),
   item("chamfer","body","Chamfer Frame",280,"Glancing Recoil", "Reduces the primary armor shove component by 20%, without exceeding incoming speed or the legal ceiling. No extra blade time."),
   item("notched","body","Notched Frame",320,"Vent Cooling", "Recessed side vents open only during real recovery. Passive FOCUS recovery is 12% faster when not aiming. Shared recovery bonus caps at 40%. No aim-cost discount or thrust."),
   item("segmented","body","Segmented Frame",380,"Compression Spring", "Stores 20% of actual forward momentum lost on the first primary armor shove per shot, up to 4 speed for 45 ticks. The next accepted launch returns it once, bounded by pre-impact speed and the legal ceiling. No extra chain grace."),
@@ -10086,7 +10351,6 @@ var ITEMS = Object.freeze([
   item("trajectory-1", "trajectory", "Vector Lens", 1200, "Extended Path", "Shows more of the calculated launch path while aiming."),
   item("trajectory-2", "trajectory", "Impact Lens", 3000, "Impact Markers", "A longer path adds time ticks and a first-impact marker for the current field snapshot."),
   item("trajectory-3", "trajectory", "Oracle Lens", 6500, "Flight Analysis", "Shows the longest visible path, impact marker and live speed, angle and estimated time. Enemies can move; it does not predict bounces."),
-  item("void", "world", "Pro Void", 1e3, "Precision Bounty", "Pitch-black background, restrained white boundary detail and sparse audio. Danger colors remain visible. Earn 15% more kill score vs landlords. All equipment score perks together cap at +25%.")
 ]);
 
 // consolidated/vault-art.js
@@ -10656,7 +10920,7 @@ function drawSwordChamber(c,spec={}) {
   const {equipment={},state:s,player:p,enemies=[],time:age=0,motion=true,panX=0,panY=0,labelScale=1}=spec;
   if(!s||!p)return;
   c.save();try{
-  drawWorldBackdrop(c,640,360,equipment.world,0,{x:0,y:0});c.fillStyle='#0e1018a8';c.fillRect(0,0,640,360);
+  drawWorldBackdrop(c,640,360,LAB_WORLD,0,{x:0,y:0});c.fillStyle='#0e1018a8';c.fillRect(0,0,640,360);
   c.strokeStyle='#b6b0c015';c.lineWidth=1;for(let x=0;x<640;x+=32){c.beginPath();c.moveTo(x,40);c.lineTo(x,328);c.stroke();}for(let y=40;y<330;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(640,y);c.stroke();}
   c.fillStyle='#c6b8cd';c.font=`${12*labelScale}px monospace`;c.fillText('REAL COMBAT / FIXED TARGETS',24,30);
   c.save();c.translate(320-panX*.65,235-panY*.65);c.scale(.65,.65);
@@ -11135,7 +11399,10 @@ export function drawShopElementSlash(c,w,h,{equipment={},sword=null,time=0,motio
 export function drawReleaseCut(c,burst={},motion=true,equipment={}){
  const {x,y,age=0,angle=0}=burst;if(![x,y,age,angle].every(Number.isFinite)||age<0||age>=64)return;
  const h=resolveVisualHarmony(equipment,0,{}),edge=blend(h.rim,'#d2c5b3',.6),u=motion?1-Math.exp(-Math.max(0,age-1)*.13):.68;
- const fade=Math.max(0,1-age/64)**2,world=equipment.world||'twilight';
+ // The release burst is drawn in the CLIMATE the caller passed (the run passes
+ // its scene), falling back to the lab stage. It used to read
+ // `equipment.world`, which no longer exists.
+ const fade=Math.max(0,1-age/64)**2,world=equipment?.world||LAB_WORLD;
  const poly=points=>{c.beginPath();points.forEach(([px,py],i)=>i?c.lineTo(px,py):c.moveTo(px,py));c.closePath();};
  c.save();try{c.translate(x,y);c.rotate(angle);c.lineJoin='miter';
  // The revealed substrate stays still. Only its covering material separates.
@@ -11366,7 +11633,7 @@ export function createArtBake({surface,maxEntries=20,maxPixels=1600000}={}){
  * Camera travel is illustrative, never a replay or a source of World powers. */
 export function drawWorldArchitectureStudy(c,w,h,{equipment={},time=0,motion=true,bake=null}={}){
  const t=motion?time:0;c.save();try{
- drawEquipmentWorld(c,w,h,equipment.world,t,{x:Math.sin(t*.003)*140,y:-t*1.6,scale:1},bake);
+ drawEquipmentWorld(c,w,h,LAB_WORLD,t,{x:Math.sin(t*.003)*140,y:-t*1.6,scale:1},bake);
  drawCubeHero(c,{x:w*.46,y:h*.61,radius:23,equipment,motion:false,time:0,pose:{blink:1}});
  foe(c,'fang',w*.72,h*.41,22,.2,{hp:1});foe(c,'prism',w*.66,h*.77,20,0,{hp:1});
  c.fillStyle='#101521da';c.fillRect(16,h-37,w-32,24);c.fillStyle='#e3dfd4';c.font='10px monospace';c.fillText('SCENERY TOUR / UNCHANGED ARENA GEOMETRY',25,h-21);
@@ -12223,11 +12490,11 @@ export function visualOnlyContext(context){
  * and shared rule-derived studies. No shop scene can mutate a run or profile. */
 export function drawVisualShopStory(c,w,h,{equipment={},study={},sword=null,frame={},surface=null}={}){
  // Cosmetics demonstrate their appearance, not retired attacks or stat bonuses.
- if(['eyes','dash','world'].includes(study.slot)){
+ if(['eyes','dash'].includes(study.slot)){
   if(study.slot==='dash'){drawShopElementDash(visualOnlyContext(c),w,h,{equipment,sword,time:frame.time||0,motion:frame.motion===true});return;}
   c.save();try{
    c.fillStyle='#17232c';c.fillRect(0,0,w,h);
-   if(study.slot==='world')drawWorldBackdrop(c,w,h,equipment.world,frame.motion?frame.time/16.667:0);
+   // (the `world` slot was retired; scene previews use the Scene Gallery)
    drawCubeHero(c,{x:w*.5,y:h*.53,radius:Math.min(w,h)*.18,equipment,motion:frame.motion===true,time:frame.motion?(frame.time||0)/16.667:0,pose:{blink:1,breathe:0}});
   }finally{c.restore();}return;
  }
@@ -12406,7 +12673,7 @@ export function drawShopPartPortrait(c,w,h,{equipment={},slot='core',time=0,moti
   drawElementalDash(c,{vx:60,age:1.5,travel:100,radius:28,equipment:eq,element:dashElement(eq),motion:true});c.restore();
  }else if(slot==='pointer')drawDragArrowPreview(visualOnlyContext(c),300,184,{equipment:eq,power:.8});
  else if(slot==='radar'||slot==='trajectory')drawSensorPreview(visualOnlyContext(c),300,184,{slot,level:sensorTier(eq[slot],slot),motion:false,time:0});
- else if(slot==='world')drawEquipmentWorld(c,300,184,eq.world,0);
+ // The `world` branch is gone with the slot; scene previews live in the gallery.
  }finally{c.restore();}
 }
 /** Store-only, authored performances. Each catalogue item owns a particle
@@ -12481,11 +12748,11 @@ const STORE_SCORE_ROWS=[
  ['trajectory-2','#c4b4ea','split','-1,.8 -.3,-.6 .2,-.8 .4,.1 1,.7 .3,.5 -.2,-.2 -1,.8','Rail reveal|Bank trace|Bounce pins'],
  ['trajectory-3','#e2c391','zig','-1,.7 -.3,-.8 .3,.6 1,-.7 .4,-.5 -.2,.8 -1,.7','Route weave|Multi-bank trace|Route facets'],
  ['twilight','#b3c7bd','float','0,-1 .6,-.4 1,.2 .3,.8 -.5,.6 -.8,-.2 0,-1','Dusk reveal|Dust travel|Evening drift'],
- ['tokyo','#9dd8e1','scan','-1,-.8 -.6,-.8 .2,.8 -.2,.8 -1,-.8','Neon ignite|Rain passage|Rain streaks'],
- ['foundry','#e9ad87','rise','-1,.8 -.5,-.5 .2,-1 .1,-.1 1,.5 .3,.9 -1,.8','Furnace wake|Heat passage|Foundry cinders'],
- ['manga','#d0c5b2','fold','-1,-.7 -.1,-.8 1,.7 .2,.8 -1,-.7','Ink print|Panel passage|Paper scratches'],
- ['synth','#e5acd4','step','-1,.7 -1,-.1 -.3,-.1 -.3,-.8 .5,-.8 .5,0 1,0 1,.7','Grid boot|Synth passage|Neon pixels'],
- ['void','#bdb3e6','inward','-1,-.2 -.3,-.8 .6,-.5 1,.2 .2,.8 -.7,.4 -1,-.2','Void emerge|Star passage|Imploding stars']
+  ['tokyo','#9dd8e1','scan','-1,-.8 -.6,-.8 .2,.8 -.2,.8 -1,-.8','Neon ignite|Rain passage|Rain streaks'],
+  ['foundry','#e9ad87','rise','-1,.8 -.5,-.5 .2,-1 .1,-.1 1,.5 .3,.9 -1,.8','Furnace wake|Heat passage|Foundry cinders'],
+  ['manga','#d0c5b2','fold','-1,-.7 -.1,-.8 1,.7 .2,.8 -1,-.7','Ink print|Panel passage|Paper scratches'],
+  ['synth','#e5acd4','step','-1,.7 -1,-.1 -.3,-.1 -.3,-.8 .5,-.8 .5,0 1,0 1,.7','Grid boot|Synth passage|Neon pixels'],
+  ['void','#bdb3e6','inward','-1,-.2 -.3,-.8 .6,-.5 1,.2 .2,.8 -.7,.4 -1,-.2','Void emerge|Star passage|Imploding stars'],
 ];
 export const STORE_PERFORMANCES=Object.freeze(Object.fromEntries(STORE_SCORE_ROWS.map(([id,color,route,points,names],index)=>[id,Object.freeze({id,color,route,index,path:Object.freeze(points.split(' ').map(p=>Object.freeze(p.split(',').map(Number)))),beats:Object.freeze(names.split('|'))})])));
 export function storePerformanceFrame(id,time=0,motion=true,step=null,progress=null){
@@ -12620,7 +12887,7 @@ export function drawStoreItem(c,w,h,{equipment={},slot='head',time=0,motion=true
  const d=f.descriptor,beat=f.beat,u=f.progress,clock=f.motion?f.time:0,
   // Fixed rail steps and reduced motion freeze ALL secondary animation too.
   moving=f.motion,active=beat===1,result=beat===2,cycle=moving?Math.sin(u*TAU):0,
-  eq={head:'none',eyes:'ninja',body:'paper',core:'standard',tail:'ribbon',slash:'razor',dash:'dash-auto',world:'twilight',[slot]:id},palette=corePalette(eq.core);
+  eq={head:'none',eyes:'ninja',body:'paper',core:'standard',tail:'ribbon',slash:'razor',dash:'dash-auto',[slot]:id},palette=corePalette(eq.core);
  c.save();try{c.scale(w/640,h/400);c.beginPath();c.rect(0,0,640,400);c.clip();
  c.fillStyle='#162b35';c.fillRect(0,0,640,400);
  const magnify=Number.isFinite(zoom)?clamp(zoom,1,1.4):1;c.translate(320,200);c.scale(magnify,magnify);c.translate(-320,-200);
@@ -12814,7 +13081,11 @@ const LIVE_ENEMY_ROWS=[
 ];
 const liveIdentity=(key,source,slot,id,color,route,points,index)=>Object.freeze({key,source,slot,id,color,route,index,path:Object.freeze(points.map(p=>Object.freeze([...p]))),life:source==='enemy'?180:source==='upgrade'?150:120});
 export const LIVE_OBJECT_IDENTITIES=Object.freeze(Object.fromEntries([
- ...Object.entries(STORE_PERFORMANCES).map(([id,d],i)=>{const slot=ITEMS.find(x=>x.id===id).slot,key='gear:'+id;return[key,liveIdentity(key,'gear',slot,id,d.color,d.route,d.path,i)];}),
+ ...Object.entries(STORE_PERFORMANCES).filter(([id])=>ITEMS.some(x=>x.id===id)).map(([id,d],i)=>{const slot=ITEMS.find(x=>x.id===id).slot,key='gear:'+id;return[key,liveIdentity(key,'gear',slot,id,d.color,d.route,d.path,i)];}),
+ // A scene is not gear any more, but it still has a signature. These are the six
+ // climates the live weather reads, in their OWN namespace, so nothing mistakes
+ // them for something a player can equip.
+ ...Object.entries(STORE_PERFORMANCES).filter(([id])=>!ITEMS.some(x=>x.id===id)).map(([id,d],i)=>{const key='scene:'+id;return[key,liveIdentity(key,'scene','world',id,d.color,d.route,d.path,200+i)];}),
  ...LIVE_UPGRADE_ROWS.map(([id,color,route,points],i)=>{const key='upgrade:'+id;return[key,liveIdentity(key,'upgrade','upgrade',id,color,route,points.split(' ').map(x=>x.split(',').map(Number)),73+i)];}),
  ...LIVE_ENEMY_ROWS.map(([id,color,route,points],i)=>{const key='enemy:'+id;return[key,liveIdentity(key,'enemy','enemy',id,color,route,points.split(' ').map(x=>x.split(',').map(Number)),113+i)];})
 ]));
@@ -12915,7 +13186,8 @@ export function drawLiveEnemyMaterial(c,e,p,time=0,scale=1,motion=true){
  }finally{c.restore();}
 }
 export function drawLiveWorldWeather(c,w,h,{world='twilight',time=0,motion=true}={}){
- const d=LIVE_OBJECT_IDENTITIES['gear:'+world];if(!c||!d||!motion||![w,h,time].every(Number.isFinite)||w<=0||h<=0)return;
+ // Scenes live in their own namespace now that they are not gear.
+ const d=LIVE_OBJECT_IDENTITIES['scene:'+world]||LIVE_OBJECT_IDENTITIES['gear:'+world];if(!c||!d||!motion||![w,h,time].every(Number.isFinite)||w<=0||h<=0)return;
  c.save();try{for(let i=0;i<18;i++){
   const q=(i*.618033)%1,age=((time+i*17)%180)/180,side=i%2?1:-1;let x=q*w,y=(i*.317%1)*h;
   if(world==='tokyo'){y=age*h;x+=age*30;}else if(world==='foundry'){y=h-age*h;x+=Math.sin(age*5+i)*20;}else if(world==='void'){x=w/2+(q-.5)*w*(1-age*.25);y=h/2+(i*.317%1-.5)*h*(1-age*.25);}else if(world==='manga'){x=((q+age*.1)%1)*w;}else if(world==='synth'){x=Math.floor(x/20)*20;y=Math.floor((y+age*40)/20)*20;}else y+=Math.sin(age*TAU+i)*14;

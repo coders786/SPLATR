@@ -6,6 +6,7 @@ import {rushReadout,arcadeRushReadout} from './hud-copy.js';
 import {postVisible} from './post.js';
 import {SPEED_PACE} from './speed-pace.js';
 import {drawSwordWeapon,drawEncounterRoster,drawWaveUpgradePreview} from './art/splatr-art-engine.js';
+import {pipModel} from './level-plan.js';
 function luckyStamp(copy){const stamp=document.createElement('small');stamp.className='buff-lucky';stamp.textContent='LUCKY';stamp.setAttribute('aria-hidden','true');stamp.title='Boosted roll · Normally '+copy.usualStat;return stamp;}
 function comparisonBars(copy){
  const wrap=document.createElement('div');wrap.className='upgrade-comparison';wrap.setAttribute('aria-hidden','true');
@@ -67,7 +68,12 @@ export function createWaveUI({getRun,resetInput,motion=()=>!matchMedia('(prefers
 const momentumRow=document.createElement('div');momentumRow.className='momentum-row';momentumRow.setAttribute('aria-hidden','true');momentumRow.innerHTML='<span class="momentum-label">MOMENTUM</span><span class="momentum-pips"><i></i><i></i><i></i></span>';
 const momentumPipEls=[...momentumRow.querySelectorAll('.momentum-pips i')];
 const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector('.pace-speed'),paceTrack=pace.querySelector('.pace-track'),paceTarget=pace.querySelector('.pace-target'),paceNeedle=pace.querySelector('.pace-needle'),paceLabel=pace.querySelector('.pace-target-label'),paceProgress=pace.querySelector('.pace-progress'),bankFeedback=pace.querySelector('.bank-feedback');
- const cycle=document.createElement('div');cycle.className='cycle-progress';cycle.setAttribute('role','img');for(let i=0;i<5;i++){const marker=document.createElement('i');cycle.append(marker);}
+ // THE CADENCE: twelve levels per scene, in three groups of four. The group
+ // boundaries are real (level 4/8 are bosses, 12 is the break), so the bar is
+ // drawn as three clusters rather than one run of twelve — a player can count
+ // chapters without counting pips.
+ const cycle=document.createElement('div');cycle.className='cycle-progress';cycle.setAttribute('role','img');
+ for(let i=0;i<3;i++){const group=document.createElement('span');group.className='cycle-group';for(let j=0;j<4;j++){const marker=document.createElement('i');group.append(marker);}cycle.append(group);}
  // CHUNK 1: a slim pip row showing how many shapes are left in the wave.
  // Built fresh only when the count changes; purely visual (the aria-live
  // text already announces the count to screen readers).
@@ -87,6 +93,17 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
  const escape=e=>{if(dialog.open&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();}};document.addEventListener('keydown',escape,true);
  dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopImmediatePropagation();});
  dialog.addEventListener('keydown',e=>e.stopPropagation());dialog.addEventListener('keyup',e=>e.stopPropagation());
+ // THE CADENCE: the pip bar is pure data. `pipModel` owns the 12-cell shape,
+ // the chapter boundaries, which cells are bosses and which one is the break;
+ // this function only turns it into the sentence a screen reader reads.
+ function cadencePips(n){
+  const m=pipModel(n);
+  const bossCells=m.cells.filter(c=>c.boss&&!c.break);
+  const label=`${m.sceneName}, lap ${m.lap}. Level ${m.local} of ${m.total}. Chapter ${m.chapter} of ${m.chapters}.`+
+   (m.isBreak?' This level ends the scene: the Dimension Break.':bossCells.some(c=>c.current)?' Boss level.':'');
+  return {...m,label};
+ }
+
  function update(){
   if(dialog.open&&!document.hidden){const now=performance.now(),animate=motion();for(const canvas of dialog.querySelectorAll('.upgrade-creature-preview')){const time=animate&&canvas.previewStart?Math.max(0,Math.min(1100,now-canvas.previewStart)):1100,key=animate?Math.round(time):'still';if(canvas.previewFrame===key)continue;canvas.previewFrame=key;drawWaveUpgradePreview(canvas.getContext('2d'),canvas.width,canvas.height,{...canvas.previewSpec,time,motion:animate});}}
   const run=getRun(),wave=run?.state.wave;restoreChoice();
@@ -175,9 +192,23 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
    else if(!show&&postLine.parentNode)postLine.remove();
   }
 
-  const local=(wave.number-1)%5;
-  cycle.setAttribute('aria-label',`Dimension ${Math.floor((wave.number-1)/5)+1}. Wave ${local+1} of 5. Fifth wave is the break wave.`);
-  [...cycle.children].forEach((m,i)=>{m.dataset.passed=String(i<local);m.dataset.current=String(i===local);m.dataset.break=String(i===4);});
+  // THE CADENCE: twelve levels per scene. `local` is 1..12; every cell knows
+  // whether it is behind, current, a boss or the break cell, so the renderer
+  // does no arithmetic of its own.
+  // NOTE: named `cadence`, not `pips` — `pips` is the enemy-count strip below
+  // and shadowing it here silently broke every read of `pips.dataset`.
+  const cadence=cadencePips(wave.number);
+  const local=cadence.local;
+  cycle.setAttribute('aria-label',cadence.label);
+  let cell=0;
+  for(const group of cycle.children){
+   for(const m of group.children){
+    const c=cadence.cells[cell++];
+    m.dataset.passed=String(!!c.passed);m.dataset.current=String(!!c.current);
+    m.dataset.break=String(!!c.break);m.dataset.boss=String(!!c.boss);
+   }
+  }
+  cycle.dataset.scene=cadence.scene;cycle.dataset.chapter=String(cadence.chapter);
   if(cycle.parentNode!==hud)hud.append(cycle);
   {
    const showPips=wave.phase==='combat'&&wave.total>0;

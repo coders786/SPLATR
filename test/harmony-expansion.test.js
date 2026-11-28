@@ -4,11 +4,16 @@ import {createCanvas} from '@napi-rs/canvas';
 import {SHAPE_MODIFIERS,resolveVisualHarmony,drawCubeHero,ITEMS} from '../src/art/splatr-art-engine.js';
 import {equipmentRules,loadEquipment,buyEquipment} from '../src/equipment.js';
 
-test('harmony is deterministic, CORE-owned and world-lit without changing equipment',()=>{
- const eq=Object.freeze({core:'time',body:'iron',world:'tokyo'}),a=resolveVisualHarmony(eq,24,{combo:4});
+test('harmony is deterministic and CORE-owned, and a retired world no longer tints it',()=>{
+ const eq=Object.freeze({core:'time',body:'iron'}),a=resolveVisualHarmony(eq,24,{combo:4});
  assert.deepEqual(a,resolveVisualHarmony(eq,24,{combo:4}));assert.ok(Object.isFrozen(a));
+ // The rim used to take its hue from the equipped world. The world slot is
+ // retired, so two loadouts that differ only by a world value must now render
+ // IDENTICALLY — that is the property the removal has to preserve, and asserting
+ // they differ would be asserting the bug back into existence.
  const foundry=resolveVisualHarmony({...eq,world:'foundry'},24,{combo:4});
- assert.equal(a.primary,foundry.primary);assert.equal(a.trim,foundry.trim);assert.notEqual(a.rim,foundry.rim);
+ assert.deepEqual(foundry,resolveVisualHarmony(eq,24,{combo:4}));
+ assert.equal(a.primary,foundry.primary);assert.equal(a.trim,foundry.trim);assert.equal(a.rim,foundry.rim);
  assert.notEqual(a.trim,resolveVisualHarmony({...eq,core:'grav'},24).trim);
  assert.ok(a.energy>resolveVisualHarmony(eq,24).energy);assert.ok(a.pulse>=.7&&a.pulse<=1);
 });
@@ -37,7 +42,17 @@ test('new Sparks evolve into their Apex while retaining the two-part fusion',asy
   const spark=SPARKS.find(h=>h.id===sparkId),apex=HYBRIDS.find(h=>h.id===apexId);
   assert.ok(spark&&apex);assert.equal(activeHybrid(spark.parts),null);
   assert.ok(activeSparks(apex.parts).some(h=>h.id===sparkId));assert.equal(mutationTitle(apex.parts),apex.title);
-  for(const slot of Object.keys(apex.parts)){const partial={...apex.parts};delete partial[slot];assert.notEqual(activeHybrid(partial)?.id,apexId);}
+  // Removing ANY part must break the build — but only parts a player can equip.
+  // `world` is retired, so deleting it was never a meaningful partial: the
+  // remaining three ARE the whole build now. Breaking an equipable part must
+  // still destroy the match, which is the property this pins.
+  const RETIRED=new Set(['world']);
+  const live=Object.keys(apex.parts).filter((slot)=>!RETIRED.has(slot));
+  assert.ok(live.length>=2,apexId);
+  for(const slot of live){const partial={...apex.parts};delete partial[slot];assert.notEqual(activeHybrid(partial)?.id,apexId,`${apexId} minus ${slot}`);}
+  // And dropping the retired key alone must NOT break it, because it was never
+  // part of what the player wears.
+  if('world' in apex.parts){const stripped={...apex.parts};delete stripped.world;assert.equal(activeHybrid(stripped)?.id,apexId,`${apexId} without the retired world`);}
   c.resetTransform();c.clearRect(0,0,240,240);c.translate(120,120);c.scale(42,42);
   const before=c.getTransform(),eq=Object.freeze({...apex.parts});
   drawHybridAura(c,eq,39,{combo:6});drawSparkMutation(c,eq,39,'front',{combo:6});

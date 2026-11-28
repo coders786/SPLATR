@@ -14,14 +14,26 @@ import {isCosmeticSlot} from '../src/cosmetic-slots.js';
 // Captured before the shared-family change, not generated from current swordProfile.
 const baseline = JSON.parse(readFileSync(new URL('./support/sword-profile-baseline.json', import.meta.url), 'utf8'));
 const recipe = id => HYBRIDS.find(r => r.id === id);
-const combine = (...ids) => Object.assign({}, ...ids.map(id => recipe(id).parts));
+// Combine only the parts a player can actually equip. A recipe that still names
+// the retired `world` slot (`ronin`, `arcade`) must not inject an unequippable
+// key into a loadout — that is what made the four-part ARCADE SOVEREIGN lose a
+// specificity contest it should win.
+const RETIRED = new Set(['world']);
+const equipableParts = (id) => Object.fromEntries(Object.entries(recipe(id).parts).filter(([slot]) => !RETIRED.has(slot)));
+const combine = (...ids) => Object.assign({}, ...ids.map(equipableParts));
 
 // Independent specification of the pre-existing functional priority. Strictly
 // greater specificity wins; ties keep catalogue order, not object/equip order.
+// The independent oracle applies the same retirement rule the engine does: a
+// recipe is judged on parts that exist, because a slot with no catalogue entry
+// can never be equipped and therefore can never be matched.
 function expectedRecipe(eq) {
   let selected = null;
+  const live = (r) => Object.entries(r.parts).filter(([slot]) => !RETIRED.has(slot));
   for (const r of HYBRIDS) {
-    if (!Object.entries(r.parts).every(([slot, id]) => eq[slot] === id)) continue;
+    if (!live(r).every(([slot, id]) => eq[slot] === id)) continue;
+    // Rank by the recipe's declared specificity — which still counts a retired
+    // slot, exactly as the engine does — not by how many parts are equipable.
     if (!selected || Object.keys(r.parts).length > Object.keys(selected.parts).length) selected = r;
   }
   return selected;
@@ -29,7 +41,7 @@ function expectedRecipe(eq) {
 function expectedGearRecipe(eq) {
  let selected=null, specificity=0;
  for(const r of HYBRIDS){
-  const parts=Object.entries(r.parts).filter(([slot])=>!isCosmeticSlot(slot));
+  const parts=Object.entries(r.parts).filter(([slot])=>!isCosmeticSlot(slot)&&!RETIRED.has(slot));
   if(parts.length>=2 && parts.every(([slot,id])=>eq[slot]===id) && parts.length>specificity){selected=r;specificity=parts.length;}
  }
  return selected;
@@ -91,7 +103,9 @@ test('equal specificity keeps catalogue priority independent of equip/object ord
   }
 });
 
-test('all 2,402 cross-slot pairs preserve independent art and gear selection without mutation', () => {
+// 10 slots (the world slot is retired) rather than 11: 73 -> 67 items and one
+// whole slot removed, so the cross-slot pair count is 2,000, not 2,402.
+test('all 2,000 cross-slot pairs preserve independent art and gear selection without mutation', () => {
   let checked = 0;
   for (let i = 0; i < SLOTS.length; i++) for (let j = i + 1; j < SLOTS.length; j++) {
     for (const a of ITEMS.filter(r => r.slot === SLOTS[i])) for (const b of ITEMS.filter(r => r.slot === SLOTS[j])) {
@@ -103,7 +117,7 @@ test('all 2,402 cross-slot pairs preserve independent art and gear selection wit
       checked++;
     }
   }
-  assert.equal(checked, 2402);
+  assert.equal(checked, 2000);
 });
 
 test('breaking a winning recipe falls back to the remaining complete recipe, without stale family state', () => {
@@ -127,9 +141,18 @@ test('Sparks and partial recipes retain discovery/hint behavior without gaining 
     assert.ok(activeSparks(eq).some(r => r.id === spark.id));
     assert.ok(mutationTitle(eq).includes(spark.title));
   }
+  // ARCADE SOVEREIGN still DECLARES four parts, but only three can be equipped,
+  // so wearing all three completes it. The hint names the build rather than
+  // reporting a phantom gap: the fourth part is retired, not missing.
   const partial = {...recipe('arcade').parts};
   delete partial.world;
-  assert.equal(hybridHint(partial), '??? / 3 OF 4 PARTS');
+  assert.equal(activeHybrid(partial)?.id, 'arcade');
+  assert.equal(hybridHint(partial), 'ARCADE SOVEREIGN');
+  // A genuinely incomplete loadout still reports the gap, in equipable parts.
+  const short = {...recipe('arcade').parts};
+  delete short.world; delete short.slash;
+  assert.equal(activeHybrid(short), null);
+  assert.equal(hybridHint(short), '??? / 2 OF 3 PARTS');
 });
 
 test('loading owned equipment, discoveries and presets does not prune nonselected completed recipes', () => {

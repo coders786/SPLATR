@@ -11,6 +11,12 @@ import {landlordDue,goalFor,goalProgress,goalPayout} from './flow.js';
 // CHUNK 4: the post — the run-length upgrade catalogue, granted on a clear
 // with no chooser. See post.js for why it is a grant and not a draft.
 import {postDue,choosePost,postLine} from './post.js';
+// THE CADENCE: 12 levels per scene and the Dimension Break that ends one. Every
+// formula that used to be open-coded as `/5` lives in level-plan.js; this
+// director imports it so the HUD, the fracture economy and the boss cadence
+// cannot drift apart.
+import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
+import {geometryFor,validateSheet} from './level-geometry.js';
 
 // CHUNK 4: `catalogRewards` and `postRewards` are DIFFERENT things and must not
 // share a flag:
@@ -29,8 +35,18 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // doorway. The formation remains fully within the expanded arcade field.
   const x=Math.max(arena.x+1000,Math.min(arena.x+arena.w-1000,p.x));
   const y=Math.max(arena.y+1700,Math.min(arena.y+arena.h-300,p.y+350));
+  const sheet=sheetFor(wave.number);
   const plan=planEncounter(seed,wave.number,{x:p.x-x,y:p.y-y});
   wave.brief=plan;wave.total=plan.total;wave.remaining=plan.total;
+  // THE CADENCE: what level the player is on, in every vocabulary the HUD, the
+  // receipt and the break ritual need. Derived, never stored — a resumed run
+  // recomputes it from `wave.number` alone.
+  wave.level={number:wave.number,local:levelLocal(wave.number),scene:sceneFor(wave.number).id,lap:lapFor(wave.number),chapter:chapterFor(wave.number),boss:bossFor(wave.number),plateau:!!sheet.plateau};
+  // CHUNK 4: from a scene's fifth level the roster fights with its FULL
+  // rotation. Before that the base verbs are taught; after it the second verbs
+  // (FEINT, DRUM, SHED, BRACE, REVERSE…) come in, which is the plan's "the
+  // roster gains a job" without changing what a player meets in level 1.
+  world.fullRotations=levelLocal(wave.number)>=5;
   const mods=state.upgradeModifiers||{};
   for(const spec of plan.specs){
    const hp=spec.kind==='bastion'&&Number.isFinite(mods.bastionArmor)?Math.max(1,2+mods.bastionArmor):undefined;
@@ -38,7 +54,32 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   }
   const prisms=[...combat.enemies.values()].filter(e=>e.kind==='prism');
   cells.clear();for(let i=0;i+1<prisms.length;i+=2)cells.set(`link/${i}`,{link:{a:prisms[i].id,b:prisms[i+1].id,period:300+i*30,age:0}});
-  state.dimension=createDimensionField(wave.number-1);
+  // The visual field's "cycle" is the scene now, so its palette animates once
+  // per 12 levels instead of once per 5 waves.
+  state.dimension=createDimensionField(sceneIndex(wave.number));
+  // ── THE ROOM CHANGES WITH THE LEVEL ───────────────────────────────────────
+  //
+  // Each level furnishes itself from the scene's kit (Part 3). The geometry is
+  // derived from (seed, scene, local), so a resumed run rebuilds exactly the
+  // room it left, and two seeds differ by less than a hop.
+  //
+  // `validateSheet` runs HERE, in the hot path, on purpose: a layout that
+  // breaks G1/G2/G3 or lands on the spawn is a soft-lock, and a soft-lock found
+  // at level 9 of a run is far more expensive than a failed test. It is O(n^2)
+  // over at most five pieces, which is nothing next to the encounter planner.
+  const level = { ...wave.level };
+  const furniture = geometryFor(seed, level.scene, level.local, arena);
+  const problems = validateSheet(furniture.pieces, arena);
+  if (problems.length) {
+    // Never ship a broken room: fall back to the bare floor and say so once,
+    // so the failure is visible in QA rather than silently degrading a run.
+    world.setGeometry?.([]);
+    emit('geometryRejected', { level: wave.number, scene: level.scene, problems });
+    state.geometry = null;
+  } else {
+    world.setGeometry?.(furniture.pieces);
+    state.geometry = furniture;
+  }
   // The arcade has one Rush, not a second pace-triggered surge state.
   state.breakthrough=null;
   wave.pace=createSpeedPace(wave.number);wave.cleanBanks=createCleanBanks();
@@ -210,19 +251,63 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   return true;
  }
  startSector();
+ // ── THE LEVEL CLEAR ───────────────────────────────────────────────────────
+ //
+ // A clear now does three things in order, and the order matters:
+ //
+ //   1. pay the level (goal, flawless, crown, post) — `settleSectorReward`
+ //   2. decide whether this clear ENDS THE SCENE — `breakFor(level).due`
+ //   3. either run the Dimension Break, or start the next level
+ //
+ // A break clear does NOT start level 13 itself. Chunk 6 owns the ritual and
+ // the travel; until then the break announces itself with a `sceneBreak` event
+ // and advances into the next scene's first level, which is the same state the
+ // ritual would arrive at. That keeps chunk 1 shippable and lets chunk 6
+ // replace exactly one call rather than re-deriving the cadence again.
  function advance(p){
   const finished=wave.number;
   settleSectorReward();
-  wave.cleared++;state.band=++wave.number;arcade.sector=wave.number;
+  wave.cleared++;
   state.monolith=false;
   combat.hazards.length=0;combat.links.length=0;
   state.edge=state.edgeMax;state.focus=1;state.invul=Math.max(state.invul,45);
   emit('waveClear',{number:finished,sector:finished,continuous:true,shattered:false});
-  emit('sector',{band:wave.number,name:`SECTOR ${wave.number}`});
-  // Arcade waves replaced vertical sectors; keep the fifth-stage challenge
-  // attainable in real runs, but never unlock it from isolated practice.
-  if(wave.number===5&&!state.practice)emit('challenge',{id:'glass'});
+
+  // The break is decided from the level that was just CLEARED, not from the
+  // next one. `breakFor(12).due` is true; `breakFor(13).due` is false.
+  const ended=breakFor(finished);
+  // The breach counter is the pip bar's break cell: it counts the levels
+  // cleared since the last break and resets on the break itself.
+  const breachBefore=state.breach|0;
+  state.breach=ended.due?breachAfterBreak():breachAfterClear(breachBefore);
+  if(ended.due)state.sceneBreak=Object.freeze({...ended,at:state.elapsed||0,breach:breachBefore});
+
+  state.band=++wave.number;arcade.sector=wave.number;
+  state.scene=sceneFor(wave.number).id;
+  emit('sector',{band:wave.number,name:cadenceLabel(wave.number),scene:state.scene,local:levelLocal(wave.number)});
+
+  if(ended.due){
+   // Chunk 1: announce + travel. Chunk 6 inserts the 240-tick ritual here and
+   // the arrival becomes its B4 beat; the payload is already the one it needs.
+   emit('sceneBreak',{...state.sceneBreak,breach:breachBefore,strainBonus:STRAIN_PER_BREAK});
+   emit('scene',{scene:state.scene,from:ended.from,to:ended.to,lap:lapFor(wave.number),level:wave.number});
+  }
+
+  // The mid-scene challenge lives at levels 5 and 9 (the two plateaus). The old
+  // rule fired only at wave 5 and therefore once per five-wave dimension; the
+  // new cadence gives the scene two midpoints, which is what the plan asks for.
+  const local=levelLocal(wave.number);
+  if((local===5||local===9)&&!state.practice)emit('challenge',{id:'glass',level:wave.number});
+
   startSector();beginRestBeat(wave.number);
+ }
+
+ // The one-line name the sector chip prints. Kept local so this director does
+ // not import the HUD's copy of the same sentence.
+ function cadenceLabel(n){
+  const local=levelLocal(n),s=sceneFor(n),boss=bossFor(n);
+  if(boss)return `${s.name} ${local}/${LEVELS_PER_SCENE} — ${boss.toUpperCase()}`;
+  return `${s.name} ${local}/${LEVELS_PER_SCENE}`;
  }
  function tick(dt=1){
   const p=world.player.position,t=Math.max(0,Math.min(1,dt));

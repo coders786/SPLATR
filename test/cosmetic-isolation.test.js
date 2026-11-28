@@ -7,7 +7,8 @@ import {shopAbility} from '../src/shop-language.js';
 import {powerReadout} from '../src/power-readout.js';
 import {shopGroup,shopStudy} from '../src/shop-catalog.js';
 import {runCombatSourceSimulation} from './support/combat-source-simulation.js';
-const slots=['eyes','dash','world'];
+// The `world` slot is retired; cosmetics are eyes and dash.
+const slots=['eyes','dash'];
 const choices=slot=>ITEMS.filter(x=>x.slot===slot);
 
 test('every cosmetic choice leaves perks, rules and weapon selection unchanged for every signature build',()=>{
@@ -22,13 +23,23 @@ test('every cosmetic choice leaves perks, rules and weapon selection unchanged f
   }
  }
 });
-test('legacy owned skins and all preset selections survive migration',()=>{
+test('legacy owned skins survive migration, and retired scene passes do not',()=>{
  const equipped={...DEFAULT_EQUIPMENT,eyes:'sniper',dash:'dash-fire',world:'manga'};
  const data={version:1,owned:['sniper','dash-fire','manga','hypno','dash-echo','synth'],equipped,presets:[equipped,{eyes:'hypno',dash:'dash-echo',world:'synth'},null]};
  const save=loadEquipment(JSON.stringify(data));
- for(const id of data.owned)assert.ok(save.owned.includes(id));
+ // Parts the player can still equip are kept...
+ for(const id of ['sniper','dash-fire','hypno','dash-echo'])assert.ok(save.owned.includes(id),id);
+ // ...and a retired scene pass is NOT owned, because it no longer exists. The
+ // refund that compensates the player is the wallet's job (scene-migration.js),
+ // not the equipment loader's; this test only pins that the entitlement is gone
+ // so nothing can equip a slot that has no catalogue.
+ for(const id of ['manga','synth'])assert.ok(!save.owned.includes(id),id);
  for(const slot of slots)assert.equal(save.equipped[slot],equipped[slot]);
- assert.deepEqual(slots.map(x=>save.presets[1][x]),['hypno','dash-echo','synth']);
+ assert.equal('world' in save.equipped,false,'the retired slot is dropped from equipment');
+ // A preset keeps its equipable parts and loses only the retired key. It is
+ // rewritten in place rather than deleted, so the other presets do not shift.
+ assert.deepEqual(slots.map(x=>save.presets[1][x]),['hypno','dash-echo']);
+ assert.equal('world' in save.presets[1],false);
  assert.deepEqual(loadEquipment(JSON.stringify(save)),save);
 });
 test('cosmetics are honestly described and do not preview retired abilities',()=>{

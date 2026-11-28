@@ -2,6 +2,7 @@ import { MOVEMENT } from './movement-model.js';
 import {sideRebound} from './rebound-response.js';
 import Matter from 'matter-js';
 import { PLAYER_SIZE } from './levels.js';
+import { sweepObb, SPRING_COOLDOWN, SPRING_RISE_RATIO, ANCHOR_GAIN, ANCHOR_MIN_SPEED, ANCHOR_COOLDOWN } from './level-geometry.js';
 
 const { Engine, Composite, Bodies, Body } = Matter;
 export const STEP_MS = MOVEMENT.stepMs;
@@ -53,6 +54,31 @@ function playerSpeed(world) {
 }
 const DEAD_ZONE = MOVEMENT.deadZone;
 
+/**
+ * One static piece of level furniture as a Matter body.
+ *
+ * `rest` is 0 on purpose. `railBounce` owns all four arena boundaries
+ * analytically: it implements the trampoline kick, the 0.25 s wall ignore and
+ * the pinball inward bounce, none of which Matter knows about. Leaving a
+ * restitution here meant the floor bounced the cube twice -- once analytically
+ * and once through the solver. Measured while chasing it: a kick that wrote
+ * -13.5 px/tick came out of the next tick reading -35.5, a 1,700 px climb from a
+ * rule that promises one third of a screen. The analytic layer has to be the
+ * only one writing velocity at a surface.
+ */
+function makeSolid(r) {
+  return Matter.Bodies.rectangle(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, {
+    isStatic: true,
+    // A `ramp` is the same body, turned. Its authored rect stays the AABB, so
+    // the OBB sweep in `catchCrossing` and the body agree about where the piece
+    // lives.
+    ...(r.angle ? { angle: r.angle } : {}),
+    label: r.tag || 'solid',
+    friction: 0.48,
+    restitution: 0,
+  });
+}
+
 export function createPhysics(level) {
   const engine = Engine.create({
     gravity: { x: 0, y: GRAVITY_Y, scale: BASE_GRAVITY },
@@ -95,26 +121,10 @@ export function createPhysics(level) {
   const arena = level.arena || null;
   // A small injected set of rectangles is useful for testing the same
   // continuous-collision guard.
-  const geometry = level.pad ? [level.pad] : level.solids || [];
-  const solids = geometry.map((r) =>
-    Bodies.rectangle(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, {
-      isStatic: true,
-      friction: 0.48,
-      // ── MATTER MUST NOT BOUNCE THE RAILS ─────────────────────────────────
-      //
-      // `railBounce` owns all four boundaries analytically: it is what
-      // implements the trampoline kick, the 0.25s wall ignore and the pinball
-      // inward bounce, none of which Matter knows about. These bodies exist so
-      // the cube can be STOPPED by a rail, not so they can reflect it.
-      //
-      // Leaving a restitution here meant the floor bounced the cube twice --
-      // once analytically and once through the solver. Measured while chasing
-      // it: a kick that wrote -13.5 px/tick came out of the next tick reading
-      // -35.5, a 1,700px climb from a rule that promises one third of a screen.
-      // The analytic layer has to be the only one writing velocity at a rail.
-      restitution: 0,
-    }),
-  );
+  // The authored pad is the first piece of geometry; the level system's
+  // furniture replaces it as the run walks its twelve levels.
+  const geometry = level.pad ? [level.pad] : [...(level.solids || [])];
+  const solids = geometry.map(makeSolid);
   const player = Bodies.rectangle(level.spawn.x, level.spawn.y, PLAYER_SIZE, PLAYER_SIZE, {
     label: 'blade',
     restitution: 0.25,
@@ -138,6 +148,27 @@ export function createPhysics(level) {
     player,
     geometry,
     level,
+    /**
+     * Replace the level's furniture.
+     *
+     * Called by the director when a level begins. The player is never inside
+     * the new pieces (G3 keeps them out of the edge band and the layouts keep
+     * them off the spawn), but a body left overlapping would be ejected at a
+     * speed nobody authored — so if that ever happens the cube is nudged to the
+     * nearest legal spot rather than launched.
+     */
+    setGeometry(pieces = []) {
+      const next = Array.isArray(pieces) ? pieces : [];
+      const keep = this.extraSolids || [];
+      Matter.Composite.remove(this.engine.world, keep);
+      // Only solids get a Matter body. A spring and an anchor are read by
+      // `kitStep`; giving them a body made them invisible walls.
+      const bodies = next.filter((r) => r.solid !== false).map(makeSolid);
+      if (bodies.length) Matter.Composite.add(this.engine.world, bodies);
+      this.extraSolids = bodies;
+      this.geometry = next;
+      return this.geometry.length;
+    },
     grounded: true,
     launched: false,
     slow: false,
@@ -377,7 +408,15 @@ function catchCrossing(world, startX, startY, incoming = 0) {
   const inset = PLAYER_SIZE / (2 * Math.SQRT2);
   let first = null;
   for (const r of world.geometry) {
-    const hit = sweptHit(startX, startY, dx, dy, r, inset);
+    // A pad or a ring is NOT a wall. `kitStep` reads those; sweeping them here
+    // made an anchor stop a cube dead in mid-air (measured: 55 px short of the
+    // ring's centre, at 2.5 px/tick). `solid` is the authority, and a piece
+    // without the flag is treated as solid only if it never declared otherwise.
+    if (r.solid === false) continue;
+    // A rotated piece (`ramp`) is not an AABB, so sweeping it as one would stop
+    // the cube at a corner that is not there. `sweepObb` reduces exactly to the
+    // AABB case at angle 0, so only angles go through it.
+    const hit = r.angle ? sweepObb(startX, startY, dx, dy, r, inset) : sweptHit(startX, startY, dx, dy, r, inset);
     if (hit && (!first || hit.t < first.t)) first = hit;
   }
   if (!first) return;
@@ -510,6 +549,74 @@ function capPinball(v, world) {
   }
   if (world) world.playerCeiling = Math.max(world.playerCeiling || MAX_SPEED, after);
   return after;
+}
+
+/**
+ * THE KIT PIECES THAT ARE NOT SOLIDS.
+ *
+ * A `spring` and an `anchor` are never touched by the solver — they are read by
+ * hand, exactly the way the arena's rails are. Both are deliberately narrow
+ * verbs:
+ *
+ *   spring  one fixed upward kick of 1.35x the floor trampoline (1 167 px of
+ *           rise, vs the floor's 640), with a same-pad ignore of 20 ticks. It
+ *           never damages, and it is identical to the floor trampoline's
+ *           contract, only taller.
+ *   anchor  passing through at speed >= 24 grants +6 speed along travel, capped
+ *           at the pinball ceiling, with a 90-tick cooldown. It pays a ROUTE,
+ *           never a hit.
+ *
+ * A `cutter` is a solid that the player can destroy with a cut; the removal
+ * itself lives in `run.js` (`cutKitPiece`) because only the run knows what a
+ * cut was. This function only owns the two pads.
+ */
+function kitStep(world, fromX, fromY) {
+  const pieces = world.geometry;
+  if (!pieces || !pieces.length) return;
+  const p = world.player.position, v = world.player.velocity;
+  for (const piece of pieces) {
+    if (piece.tag === 'spring') {
+      // A SWEPT hit, not a point-in-box check. The pad is 24 px thick and the
+      // cube can fall ~30 px in a tick, so a point test lets a fast arrival pass
+      // straight through it (measured: an untouched cube fell to -2865).
+      //
+      // `fromX/fromY` is this substep's start, which `stepPhysics` already
+      // captured for `catchCrossing`. `plugin.previous` is written once at
+      // construction and never advanced, so it is not a usable "last tick".
+      const inside = sweptHit(fromX, fromY, p.x - fromX, p.y - fromY,
+        { x: piece.x, y: piece.y - 10, w: piece.w, h: piece.h + 10 }, PLAYER_SIZE / 2) != null;
+      if (!inside) continue;
+      const readyAt = world.springReadyAt instanceof Map ? world.springReadyAt : (world.springReadyAt = new Map());
+      const key = `${piece.x},${piece.y}`;
+      if ((world.clock || 0) < (readyAt.get(key) ?? 0)) continue;
+      readyAt.set(key, (world.clock || 0) + SPRING_COOLDOWN);
+      // 1.35x the floor trampoline's velocity, expressed through the same
+      // function the floor uses. Re-deriving sqrt(2 g h) here read the wrong
+      // gravity constant and produced a 67 920 px launch (measured); the floor's
+      // own kick is the only scale that is guaranteed to agree with it.
+      const vy = trampolineVy() * SPRING_RISE_RATIO;
+      world.springKick = { vy, x: piece.x + piece.w / 2 };
+      Body.setVelocity(world.player, { x: v.x, y: -world.springKick.vy });
+      world.kickHold = { y: -world.springKick.vy };
+      continue;
+    }
+    if (piece.tag === 'anchor') {
+      const cx = piece.x + piece.w / 2, cy = piece.y + piece.h / 2, r = piece.w / 2;
+      if (Math.hypot(p.x - cx, p.y - cy) > r) continue;
+      const speed = Math.hypot(v.x, v.y);
+      if (speed < ANCHOR_MIN_SPEED) continue;
+      const readyAt = world.anchorReadyAt instanceof Map ? world.anchorReadyAt : (world.anchorReadyAt = new Map());
+      const key = `${piece.x},${piece.y}`;
+      if ((world.clock || 0) < (readyAt.get(key) ?? 0)) continue;
+      readyAt.set(key, (world.clock || 0) + ANCHOR_COOLDOWN);
+      // Along travel, never against it, and never past the pinball ceiling.
+      // Never past the pinball ceiling: an anchor pays a route, not a bypass.
+      const next = Math.min(MAX_PINBALL_SPEED, speed + ANCHOR_GAIN);
+      const k = next / speed;
+      Body.setVelocity(world.player, { x: v.x * k, y: v.y * k });
+      world.anchorGrant = { x: cx, y: cy, gain: next - speed };
+    }
+  }
 }
 
 function railBounce(world) {
@@ -832,6 +939,7 @@ export function stepPhysics(world, beforeStep, pace=1, onTravel=null) {
     Engine.update(world.engine, STEP_MS / steps);
     catchCrossing(world, x, y, incoming);
     railBounce(world);
+    kitStep(world, x, y);
     const beforeCap=onTravel?p.speed:0;
     capVelocity(p, travelCeiling());
     // Opt-in observation only. SAT may stop a thin-wall impact before the

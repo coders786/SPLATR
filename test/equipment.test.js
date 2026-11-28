@@ -8,7 +8,7 @@ import {cube} from '../src/art.js';
 import {drawEquipmentWorld,drawEquipmentSlash} from '../src/equipment-art.js';
 
 test('equipment catalog: unique items and stable slot defaults',()=>{
-  assert.equal(ITEMS.length,73);assert.equal(new Set(ITEMS.map(x=>x.id)).size,73);
+  assert.equal(ITEMS.length,67);assert.equal(new Set(ITEMS.map(x=>x.id)).size,67);
   for(const slot of SLOTS) assert.ok(ITEMS.filter(x=>x.slot===slot).length>=3);
   assert.equal(DEFAULT_EQUIPMENT.head,'none');
 });

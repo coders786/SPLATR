@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
-import {resolveArtDirection,drawCubeHero,drawShopCardArt,HYBRIDS,SPARKS,ITEMS} from '../src/art/splatr-art-engine.js';
+import {resolveArtDirection,drawCubeHero,drawShopCardArt,HYBRIDS,SPARKS,ITEMS,SLOTS} from '../src/art/splatr-art-engine.js';
 function render(eq,radius=40){const canvas=createCanvas(260,260),c=canvas.getContext('2d'),before=c.getTransform();drawCubeHero(c,{x:160,y:145,radius,time:28,equipment:Object.freeze(eq),pose:Object.freeze({blink:1})});assert.deepEqual(c.getTransform(),before);assert.equal(c.globalAlpha,1);assert.deepEqual(c.getLineDash(),[]);return canvas.toBuffer('image/png').toString('base64');}
 test('one immutable art direction preserves recipe identity at each surface scale',()=>{
  for(const recipe of HYBRIDS){const small=resolveArtDirection(recipe.parts,23),card=resolveArtDirection(recipe.parts,40),large=resolveArtDirection(recipe.parts,60);assert.equal(small.family,recipe.id);assert.equal(card.family,recipe.id);assert.equal(large.family,recipe.id);assert.deepEqual([small.detail,card.detail,large.detail],[0,1,2]);assert.ok(Object.isFrozen(small));assert.equal(small.energy,large.energy);}
@@ -19,6 +19,9 @@ test('hybrid integration leaves the same build eye pixels unchanged',()=>{
   assert.equal(draw(h.parts),draw(partial),h.id+' altered the eye region');
  }
 });
-test('expanded recipe membership and original item catalogue keep all worlds selectable',()=>{
- assert.equal(ITEMS.length,73);assert.equal(HYBRIDS.length,17);assert.equal(SPARKS.length,18);assert.equal(ITEMS.filter(x=>x.slot==='world').length,6);
+test('expanded recipe membership, and the retired world slot leaves no catalogue items',()=>{
+ assert.equal(ITEMS.length,67);assert.equal(HYBRIDS.length,17);assert.equal(SPARKS.length,18);
+ // The `world` slot is retired: scene passes were refunded and deleted, so no
+ // catalogue item may occupy it. Worlds are earned by clearing twelve levels.
+ assert.equal(ITEMS.filter(x=>x.slot==='world').length,0);assert.ok(!SLOTS.includes('world'));
 });

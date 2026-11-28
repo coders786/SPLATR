@@ -1,0 +1,2834 @@
+{
+  "method": "Production renderer on a native canvas. One frame per level of a real continuous run, plus a contact sheet per scene. No browser, no mocked draw calls.",
+  "seed": 7,
+  "width": 960,
+  "height": 540,
+  "levels": 72,
+  "archetypes": [
+    "A1",
+    "A2",
+    "A6",
+    "A5",
+    "A4",
+    "A3"
+  ],
+  "rejections": 0,
+  "sheets": [
+    "docs/level-screenshots/scene-twilight.png",
+    "docs/level-screenshots/scene-tokyo.png",
+    "docs/level-screenshots/scene-foundry.png",
+    "docs/level-screenshots/scene-manga.png",
+    "docs/level-screenshots/scene-synth.png",
+    "docs/level-screenshots/scene-void.png",
+    "docs/level-screenshots/all-levels.png"
+  ],
+  "frames": [
+    {
+      "level": 1,
+      "scene": "twilight",
+      "archetype": "A1",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 1,
+      "framed": {
+        "total": 1,
+        "onScreen": 1,
+        "tags": [
+          "plinth"
+        ]
+      },
+      "enemies": 12,
+      "file": "level-01-twilight-A1.png"
+    },
+    {
+      "level": 2,
+      "scene": "twilight",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 928,
+          "y": -608,
+          "w": 96,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1392,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 15,
+      "file": "level-02-twilight-A2.png"
+    },
+    {
+      "level": 3,
+      "scene": "twilight",
+      "archetype": "A1",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 1,
+      "framed": {
+        "total": 1,
+        "onScreen": 1,
+        "tags": [
+          "plinth"
+        ]
+      },
+      "enemies": 17,
+      "file": "level-03-twilight-A1.png"
+    },
+    {
+      "level": 4,
+      "scene": "twilight",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 608,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 880,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 20,
+      "file": "level-04-twilight-A6.png"
+    },
+    {
+      "level": 5,
+      "scene": "twilight",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1328,
+          "y": -528,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 24,
+      "file": "level-05-twilight-A5.png"
+    },
+    {
+      "level": 6,
+      "scene": "twilight",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1520,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 736,
+          "y": -192,
+          "w": 480,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 26,
+      "file": "level-06-twilight-A4.png"
+    },
+    {
+      "level": 7,
+      "scene": "twilight",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1040,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 848,
+          "y": -192,
+          "w": 480,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 2,
+        "tags": [
+          "spring",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-07-twilight-A3.png"
+    },
+    {
+      "level": 8,
+      "scene": "twilight",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 27,
+      "file": "level-08-twilight-A6.png"
+    },
+    {
+      "level": 9,
+      "scene": "twilight",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1328,
+          "y": -528,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-09-twilight-A5.png"
+    },
+    {
+      "level": 10,
+      "scene": "twilight",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1520,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 736,
+          "y": -192,
+          "w": 480,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-10-twilight-A4.png"
+    },
+    {
+      "level": 11,
+      "scene": "twilight",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-11-twilight-A6.png"
+    },
+    {
+      "level": 12,
+      "scene": "twilight",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 27,
+      "file": "level-12-twilight-A6.png"
+    },
+    {
+      "level": 13,
+      "scene": "tokyo",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 944,
+          "y": -608,
+          "w": 80,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 320,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 1,
+        "tags": [
+          "column"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-13-tokyo-A2.png"
+    },
+    {
+      "level": 14,
+      "scene": "tokyo",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 384,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1504,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-14-tokyo-A4.png"
+    },
+    {
+      "level": 15,
+      "scene": "tokyo",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 944,
+          "y": -608,
+          "w": 80,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 320,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-15-tokyo-A2.png"
+    },
+    {
+      "level": 16,
+      "scene": "tokyo",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-16-tokyo-A6.png"
+    },
+    {
+      "level": 17,
+      "scene": "tokyo",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 448,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 752,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1040,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1360,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "anchor"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-17-tokyo-A5.png"
+    },
+    {
+      "level": 18,
+      "scene": "tokyo",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1408,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "anchor"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-18-tokyo-A5.png"
+    },
+    {
+      "level": 19,
+      "scene": "tokyo",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1408,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "anchor"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-19-tokyo-A5.png"
+    },
+    {
+      "level": 20,
+      "scene": "tokyo",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-20-tokyo-A6.png"
+    },
+    {
+      "level": 21,
+      "scene": "tokyo",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-21-tokyo-A4.png"
+    },
+    {
+      "level": 22,
+      "scene": "tokyo",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-22-tokyo-A4.png"
+    },
+    {
+      "level": 23,
+      "scene": "tokyo",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-23-tokyo-A4.png"
+    },
+    {
+      "level": 24,
+      "scene": "tokyo",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-24-tokyo-A6.png"
+    },
+    {
+      "level": 25,
+      "scene": "foundry",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1120,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 832,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 2,
+        "tags": [
+          "spring",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-25-foundry-A3.png"
+    },
+    {
+      "level": 26,
+      "scene": "foundry",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 928,
+          "y": -608,
+          "w": 96,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 336,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 1,
+        "tags": [
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-26-foundry-A2.png"
+    },
+    {
+      "level": 27,
+      "scene": "foundry",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1136,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 848,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-27-foundry-A3.png"
+    },
+    {
+      "level": 28,
+      "scene": "foundry",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-28-foundry-A6.png"
+    },
+    {
+      "level": 29,
+      "scene": "foundry",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1136,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 848,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 2,
+        "tags": [
+          "spring",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-29-foundry-A3.png"
+    },
+    {
+      "level": 30,
+      "scene": "foundry",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1120,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 832,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-30-foundry-A3.png"
+    },
+    {
+      "level": 31,
+      "scene": "foundry",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1136,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 848,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-31-foundry-A3.png"
+    },
+    {
+      "level": 32,
+      "scene": "foundry",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-32-foundry-A6.png"
+    },
+    {
+      "level": 33,
+      "scene": "foundry",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-33-foundry-A6.png"
+    },
+    {
+      "level": 34,
+      "scene": "foundry",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 928,
+          "y": -608,
+          "w": 96,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 320,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-34-foundry-A2.png"
+    },
+    {
+      "level": 35,
+      "scene": "foundry",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-35-foundry-A6.png"
+    },
+    {
+      "level": 36,
+      "scene": "foundry",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-36-foundry-A6.png"
+    },
+    {
+      "level": 37,
+      "scene": "manga",
+      "archetype": "A1",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 1,
+      "framed": {
+        "total": 1,
+        "onScreen": 1,
+        "tags": [
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-37-manga-A1.png"
+    },
+    {
+      "level": 38,
+      "scene": "manga",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 368,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1488,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-38-manga-A4.png"
+    },
+    {
+      "level": 39,
+      "scene": "manga",
+      "archetype": "A1",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 1,
+      "framed": {
+        "total": 1,
+        "onScreen": 1,
+        "tags": [
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-39-manga-A1.png"
+    },
+    {
+      "level": 40,
+      "scene": "manga",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-40-manga-A6.png"
+    },
+    {
+      "level": 41,
+      "scene": "manga",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 448,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 752,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1040,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1280,
+          "y": -528,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-41-manga-A5.png"
+    },
+    {
+      "level": 42,
+      "scene": "manga",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1328,
+          "y": -528,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-42-manga-A5.png"
+    },
+    {
+      "level": 43,
+      "scene": "manga",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1328,
+          "y": -528,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-43-manga-A5.png"
+    },
+    {
+      "level": 44,
+      "scene": "manga",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-44-manga-A6.png"
+    },
+    {
+      "level": 45,
+      "scene": "manga",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1520,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-45-manga-A4.png"
+    },
+    {
+      "level": 46,
+      "scene": "manga",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1520,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "roof"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-46-manga-A4.png"
+    },
+    {
+      "level": 47,
+      "scene": "manga",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 352,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "plinth",
+          "x": 1520,
+          "y": -736,
+          "w": 96,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-47-manga-A4.png"
+    },
+    {
+      "level": 48,
+      "scene": "manga",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "cutter",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "cutter"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-48-manga-A6.png"
+    },
+    {
+      "level": 49,
+      "scene": "synth",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 944,
+          "y": -608,
+          "w": 80,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 320,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-49-synth-A2.png"
+    },
+    {
+      "level": 50,
+      "scene": "synth",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 448,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 752,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1040,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1360,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-50-synth-A5.png"
+    },
+    {
+      "level": 51,
+      "scene": "synth",
+      "archetype": "A2",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 944,
+          "y": -608,
+          "w": 80,
+          "h": 720
+        },
+        {
+          "tag": "plinth",
+          "x": 320,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1408,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-51-synth-A2.png"
+    },
+    {
+      "level": 52,
+      "scene": "synth",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-52-synth-A6.png"
+    },
+    {
+      "level": 53,
+      "scene": "synth",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 384,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1504,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-53-synth-A4.png"
+    },
+    {
+      "level": 54,
+      "scene": "synth",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-54-synth-A4.png"
+    },
+    {
+      "level": 55,
+      "scene": "synth",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-55-synth-A4.png"
+    },
+    {
+      "level": 56,
+      "scene": "synth",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-56-synth-A6.png"
+    },
+    {
+      "level": 57,
+      "scene": "synth",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 400,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 704,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 992,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1312,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-57-synth-A5.png"
+    },
+    {
+      "level": 58,
+      "scene": "synth",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 496,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 800,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1088,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1408,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "anchor"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-58-synth-A5.png"
+    },
+    {
+      "level": 59,
+      "scene": "synth",
+      "archetype": "A5",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 400,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 704,
+          "y": -208,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 992,
+          "y": -368,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "anchor",
+          "x": 1312,
+          "y": -544,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "bodies": 4,
+      "framed": {
+        "total": 4,
+        "onScreen": 4,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth",
+          "anchor"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-59-synth-A5.png"
+    },
+    {
+      "level": 60,
+      "scene": "synth",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 672,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1152,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 944,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-60-synth-A6.png"
+    },
+    {
+      "level": 61,
+      "scene": "void",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1040,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 752,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-61-void-A3.png"
+    },
+    {
+      "level": 62,
+      "scene": "void",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-62-void-A4.png"
+    },
+    {
+      "level": 63,
+      "scene": "void",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1136,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 848,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-63-void-A3.png"
+    },
+    {
+      "level": 64,
+      "scene": "void",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-64-void-A6.png"
+    },
+    {
+      "level": 65,
+      "scene": "void",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1040,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 752,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-65-void-A3.png"
+    },
+    {
+      "level": 66,
+      "scene": "void",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1056,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 768,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-66-void-A3.png"
+    },
+    {
+      "level": 67,
+      "scene": "void",
+      "archetype": "A3",
+      "pieces": [
+        {
+          "tag": "spring",
+          "x": 1040,
+          "y": 64,
+          "w": 96,
+          "h": 48
+        },
+        {
+          "tag": "roof",
+          "x": 752,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 2,
+      "framed": {
+        "total": 2,
+        "onScreen": 1,
+        "tags": [
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-67-void-A3.png"
+    },
+    {
+      "level": 68,
+      "scene": "void",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 576,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1056,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 848,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-68-void-A6.png"
+    },
+    {
+      "level": 69,
+      "scene": "void",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 368,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-69-void-A4.png"
+    },
+    {
+      "level": 70,
+      "scene": "void",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 352,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 28,
+      "file": "level-70-void-A4.png"
+    },
+    {
+      "level": 71,
+      "scene": "void",
+      "archetype": "A4",
+      "pieces": [
+        {
+          "tag": "column",
+          "x": 368,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "column",
+          "x": 1520,
+          "y": -736,
+          "w": 80,
+          "h": 848
+        },
+        {
+          "tag": "roof",
+          "x": 640,
+          "y": -368,
+          "w": 688,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "column",
+          "column",
+          "roof"
+        ]
+      },
+      "enemies": 29,
+      "file": "level-71-void-A4.png"
+    },
+    {
+      "level": 72,
+      "scene": "void",
+      "archetype": "A6",
+      "pieces": [
+        {
+          "tag": "plinth",
+          "x": 624,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 1104,
+          "y": -48,
+          "w": 224,
+          "h": 48
+        },
+        {
+          "tag": "plinth",
+          "x": 896,
+          "y": -208,
+          "w": 160,
+          "h": 48
+        }
+      ],
+      "bodies": 3,
+      "framed": {
+        "total": 3,
+        "onScreen": 3,
+        "tags": [
+          "plinth",
+          "plinth",
+          "plinth"
+        ]
+      },
+      "enemies": 30,
+      "file": "level-72-void-A6.png"
+    }
+  ]
+}

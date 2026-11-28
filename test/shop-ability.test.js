@@ -10,9 +10,9 @@ import {drawShopItemStudy} from '../src/art/splatr-art-engine.js';
 import {recoverFocus} from '../src/focus-recovery.js';
 import {aimPull} from '../src/equipment-combat.js';
 const forbidden=/\bticks?\b|\bsimulation\b|\bprimary\b|\bclamped\b|\bsource.admission\b/i;
-test('all73 items have unique frozen plain-language appearance/use/limit cards, with no orphan IDs',()=>{
+test('all 67 items have unique frozen plain-language appearance/use/limit cards, with no orphan IDs',()=>{
  assert.deepEqual(new Set(Object.keys(SHOP_ABILITIES)),new Set(ITEMS.map(i=>i.id)));assert.ok(Object.isFrozen(SHOP_ABILITIES));
- assert.equal(new Set(ITEMS.map(i=>shopAbility(i.id).headline)).size,73);
+ assert.equal(new Set(ITEMS.map(i=>shopAbility(i.id).headline)).size,67);
  for(const item of ITEMS){const copy=shopAbility(item.id),power=powerReadout(item);assert.ok(Object.isFrozen(copy));for(const text of Object.values(copy)){assert.ok(text.length>8,item.id);assert.doesNotMatch(text,forbidden,item.id);}assert.doesNotMatch(JSON.stringify(power),forbidden,item.id);assert.ok(power.short.length<=20);assert.ok(power.title.split(' ').length<=3);}
  for(const id of ['missing','__proto__','constructor',null])assert.throws(()=>shopAbility(id),RangeError);
 });
@@ -37,7 +37,7 @@ test('Grav and Time illustrations use the actual shared pull/recovery helpers',(
  let e={kind:'fang',small:true,x:100,y:48};for(let i=0;i<45;i++)e={...e,...aimPull(e,{x:0,y:0},0)};assert.equal(show('grav').values.pullY,e.y);
  let fast=.25,base=.25;for(let i=0;i<60;i++){fast=recoverFocus(fast,2);base=recoverFocus(base,1);}assert.equal(show('time').values.focus,fast);assert.equal(show('time').values.without,base);
 });
-test('all73 player-facing study canvases have no tick/simulation jargon; adapters never alter context state',()=>{
+test('all 67 player-facing study canvases have no tick/simulation jargon; adapters never alter context state',()=>{
  for(const item of ITEMS){const eq=normalizeEquipment({[item.slot]:item.id}),cv=createCanvas(640,400),real=cv.getContext('2d'),words=[];
   const capture=new Proxy(real,{get(t,k){const v=Reflect.get(t,k,t);return k==='fillText'?(text,...args)=>{words.push(String(text));return v.call(t,text,...args);}:typeof v==='function'?v.bind(t):v;},set:(t,k,v)=>Reflect.set(t,k,v,t)}),c=playerCanvas(capture);assert.equal(playerCanvas(capture),c);
   c.translate(2,3);c.globalAlpha=.8;const before=c.getTransform(),study=shopStudy(item,3300,false,eq),raw=JSON.stringify(study);drawShopItemStudy(c,640,400,{study,equipment:eq});assert.equal(JSON.stringify(study),raw);assert.deepEqual(c.getTransform(),before);assert.equal(c.globalAlpha,.8);assert.doesNotMatch(words.join(' '),/\bticks?\b|\bsimulation\b/i,item.id);assert.ok(words.length>0,item.id);

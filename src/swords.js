@@ -48,7 +48,21 @@ function describeStyle(style){
  return {...style,strength,cost:costs.length?costs.join(' / ')+'.':style.cost,receipt:[special,...deltas.map(([key,n,unit])=>`${key} ${signed(n)}${unit}`)].filter(Boolean).join(' / ')};
 }
 export const SWORD_BUILDS=Object.freeze(HYBRIDS.map(h=>Object.freeze({id:h.id,title:h.title,parts:h.parts,color:h.color,style:assignments[h.id][0],tier:assignments[h.id][1]})));
-const gearBuilds=SWORD_BUILDS.map(build=>({build,parts:Object.entries(build.parts).filter(([slot])=>!isCosmeticSlot(slot))})).filter(x=>x.parts.length>=2).sort((a,b)=>b.parts.length-a.parts.length);
+// A build is a recipe over the parts that CHANGE COMBAT. Two kinds of slot do
+// not: cosmetics (eyes, dash) and RETIRED slots (world, whose scene passes were
+// refunded and deleted). Both are excluded here for the same reason — the player
+// cannot equip them and they carry no rules — but only cosmetics were ever
+// listed, so `world` used to slip through as a required part.
+//
+// That broke exactly two builds: `arcade` and `ronin` each name a world, so once
+// `world` stopped being cosmetic the recipe demanded a part nobody can equip and
+// neither build resolved. They are 2-part builds (and `ronin` is held to a
+// 2-part floor by its own receipt), so freezing out retired slots restores the
+// shipped behaviour exactly rather than redefining the recipe.
+const RETIRED_SLOTS = new Set(['world']);
+const gameplayParts = (parts) =>
+  Object.entries(parts).filter(([slot]) => !isCosmeticSlot(slot) && !RETIRED_SLOTS.has(slot));
+const gearBuilds=SWORD_BUILDS.map(build=>({build,parts:gameplayParts(build.parts)})).filter(x=>x.parts.length>=2).sort((a,b)=>b.parts.length-a.parts.length);
 export function swordProfile(equipment={}){
  // A visual recipe can still change the art, but never the sword. Match only
  // gameplay slots, preferring the most specific recipe and catalogue order.

@@ -9,3 +9,12 @@ coverage/
 
 # Local tooling caches
 .cache/
+
+# Level screenshot frames: 44 MB regenerated on demand. The contact sheets and
+# manifest under docs/level-screenshots are committed as the evidence.
+docs/level-screenshots/level-*.png
+
+# Enemy-kit per-verb frames are regenerated on demand; the contact sheets and
+# manifest under docs/enemy-kit-evidence are committed as the evidence.
+docs/enemy-kit-evidence/tell-*.png
+docs/enemy-kit-evidence/recover-*.png

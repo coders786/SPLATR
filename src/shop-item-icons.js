@@ -2,6 +2,9 @@
  * Static SVG only: no fonts, filters, random IDs, timers or external assets.
  * These identify items, not future powers; their literal stats stay in readouts.
  */
+// The six `world` silhouettes were removed with the slot: they identified
+// items nobody can buy any more, and the icon test treats a path with no item
+// as an orphan.
 const paths = {
   none: 'M7 11H25V26H7ZM11 18H13M19 18H21M3 7H8M24 7H29',
   halo: 'M29 9A13 4 0 1 1 3 9 13 4 0 0 1 29 9ZM5 7 9 6V12L5 11ZM23 6 27 7V11L23 12ZM10 18V22M16 18V24M22 18V22M8 28H24',
@@ -69,13 +72,7 @@ const paths = {
   'trajectory-base': 'M3 28Q8 2 28 5M21 2 28 5 24 12M3 28H6M10 28H13M17 28H20',
   'trajectory-1': 'M3 28 27 4M19 4H27V12M3 20H8M12 11V16M20 23H29M25 19 29 23 25 27',
   'trajectory-2': 'M3 27 13 7 27 23M7 7H13V13M21 23H31M26 18V28M2 30H10',
-  'trajectory-3': 'M2 26Q15-3 29 26M2 26 16 16 29 26M21 16A5 5 0 1 1 11 16 5 5 0 0 1 21 16M13 7H19',
-  twilight: 'M2 23H30M4 28H28M24 13A8 8 0 0 0 8 13ZM16 2V5M3 8 6 10M29 8 26 10',
-  tokyo: 'M3 29V10H10V29M13 29V3H22V29M25 29V15H30V29M15 8H19M15 13H19M15 18H19M5 15H8M5 20H8',
-  foundry: 'M2 29V12L12 17V9L22 15V6H29V29ZM5 23H9M14 23H18M23 23H26M25 1V3',
-  manga: 'M3 3H29V29H3ZM3 13H29M18 3V13M12 13V29M2 8H10M23 20 27 16M23 25 29 19',
-  synth: 'M2 18H30M5 18A11 11 0 0 1 27 18M2 24H30M1 30H31M16 18V31M10 18 5 31M22 18 27 31M7 8H25M6 12H26',
-  void: 'M8 3H24L30 16 24 29H8L2 16ZM12 9H20L24 16 20 23H12L8 16ZM16 1V5M16 27V31',
+  'trajectory-3': 'M2 26Q15-3 29 26M2 26 16 16 29 26M21 16A5 5 0 1 1 11 16 5 5 0 0 1 21 16M13 7H19'
 };
 export const SHOP_ITEM_ICONS = Object.freeze(paths);
 export function shopItemIconMarkup(id) {

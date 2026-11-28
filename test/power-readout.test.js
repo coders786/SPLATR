@@ -7,8 +7,11 @@ import {drawCubeHero,resolveVisualHarmony} from '../src/art/splatr-art-engine.js
 import {createCanvas} from '@napi-rs/canvas';
 
 test('all catalogue parts have short frozen gameplay receipts',()=>{
- for(const item of ITEMS){const p=powerReadout(item);assert.ok(Object.isFrozen(p));assert.ok(Object.isFrozen(p.chips));assert.ok(p.title.split(' ').length<=3);assert.ok(p.chips.length<=2);assert.ok(p.short.length<=20);assert.equal(p.cosmetic,['eyes','dash','world'].includes(item.slot));assert.ok(p.detail);}
- for(const id of ['visor','manga','dash-fire'])assert.equal(powerReadout(id).cosmetic,true,id);
+ for(const item of ITEMS){const p=powerReadout(item);assert.ok(Object.isFrozen(p));assert.ok(Object.isFrozen(p.chips));assert.ok(p.title.split(' ').length<=3);assert.ok(p.chips.length<=2);assert.ok(p.short.length<=20);assert.equal(p.cosmetic,['eyes','dash'].includes(item.slot));assert.ok(p.detail);}
+ // Scene passes are gone from the catalogue, so a retired world id is no
+ // longer a cosmetic part — it is not a part at all.
+ for(const id of ['visor','dash-fire'])assert.equal(powerReadout(id).cosmetic,true,id);
+ assert.throws(()=>powerReadout('manga'),RangeError);
  for(const id of ['hologram','chamfer','laser','pixel'])assert.equal(powerReadout(id).cosmetic,false,id);
  assert.throws(()=>powerReadout('not-an-item'),RangeError);
 });
@@ -18,7 +21,9 @@ test('quick stats exactly match authoritative equipment rules and show costs as 
 });
 test('35 valid distinct mutation recipes retain every original ID and load discoveries without granting ownership',()=>{
  assert.equal(MUTATIONS.length,35);assert.equal(SPARKS.length,18);assert.equal(HYBRIDS.length,17);assert.equal(new Set(MUTATIONS.map(x=>x.id)).size,35);
- for(const h of MUTATIONS){assert.ok(Object.isFrozen(h.parts));for(const [slot,id]of Object.entries(h.parts))assert.ok(ITEMS.some(x=>x.slot===slot&&x.id===id));}
+ // A recipe may still NAME a retired slot; it may not require one you cannot buy.
+ const RETIRED=new Set(['world']);
+ for(const h of MUTATIONS){assert.ok(Object.isFrozen(h.parts));for(const [slot,id]of Object.entries(h.parts))if(!RETIRED.has(slot))assert.ok(ITEMS.some(x=>x.slot===slot&&x.id===id),`${h.id}.${slot}`);}
  for(const id of ['wyrm','ronin','king','phantom','reaper','eater','sun','glacier','briar','sentinel','arcade'])assert.ok(HYBRIDS.some(h=>h.id===id));
  const loaded=loadEquipment(JSON.stringify({discovered:MUTATIONS.map(x=>x.id)}));assert.equal(loaded.discovered.length,35);assert.ok(!loaded.owned.includes('coil'));
 });

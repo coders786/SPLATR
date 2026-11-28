@@ -53,7 +53,6 @@ const raw={
  body:['M12 2 22 7V17L12 22 2 17V7ZM2 7 12 12 22 7M12 12V22','M12 2V7'],
  core:['M12 2 22 12 12 22 2 12ZM12 7 17 12 12 17 7 12Z','M12 2V7M17 12H22'],
  tail:['M3 15 21 3 16 15 9 18 4 22 5 16M9 11 5 7 2 8 5 16','M9 14 17 7'],
- world:['M2 16H22M5 16A7 7 0 0 1 19 16M3 20H21','M12 2V5M3 7 5 9M21 7 19 9'],
 };
 export const UI_ICONS=Object.freeze(Object.fromEntries(Object.entries(raw).map(([name,paths])=>[name,Object.freeze([...paths])])));
 export const BUFF_ICONS=Object.freeze({fleet:'speed',reach:'reach',breaker:'breaker',linger:'linger',bounty:'score',guard:'guard',barrier:'shield',comet:'rocket',cleaver:'hammer',duelist:'glass',bastion:'twinshield'});

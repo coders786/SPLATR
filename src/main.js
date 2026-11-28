@@ -28,6 +28,9 @@ import { overlapsHUD } from './radar.js';
 import { createShopWallet } from './shop-wallet.js';
 import { createRoundRewardUI } from './round-reward-ui.js';
 import { createRun, CHAIN_TIME, HYPER } from './run.js';
+import { sceneFor } from './level-plan.js';
+import { createSceneGallery } from './scene-gallery.js';
+import { drawWorldIdentity } from './art/splatr-art-engine.js';
 import { readForm, formLabel, GRADE_AT, GRADE_MARK, nextRank } from './form.js';
 import { createClock } from './clock.js';
 import { createResumeGrace } from './resume-grace.js';
@@ -47,7 +50,7 @@ import { FRACTURE_TIERS, FRACTURE_KEY, clampPct, persistFracture, fractureTier }
 // pause never looks like the game freezing.
 globalThis.__splatrBootMark?.('Initializing systems');
 let pauseCause = 'paused';
-let shopWallet, rewardUI, customize, waveUI, controlPractice, teaching;let learningGround=false,tutorial=null,lastTutorialHint=null,lastRiftObjective='',lastTutorialWhy='';
+let shopWallet, rewardUI, customize, waveUI, controlPractice, teaching, sceneGallery = null;let learningGround=false,tutorial=null,lastTutorialHint=null,lastRiftObjective='',lastTutorialWhy='';
 const tutorialHintSpeech=Object.freeze({
  slice:'Aim at the highlighted target and release. Slingshot controls are available in Options.',
  bank:'Aim at the glowing wall and launch into it.',
@@ -168,7 +171,16 @@ function record() {
     bestWave = reached;
     try { storage.set('bestWave', bestWave); } catch {}
   }
-  setText('result-best-wave', two(bestWave));
+  // THE CADENCE: `bestWave` is now a level number, not a wave number. Both keys
+  // are written for one release so a rollback and a forward migration agree;
+  // `bestLevel` is what the result page and the scene gallery read.
+  let bestLevel = 0;
+  try { bestLevel = Math.max(0, Math.floor(Number(storage.get('bestLevel', 0)) || 0)); } catch {}
+  if (reached > bestLevel) {
+    bestLevel = reached;
+    try { storage.set('bestLevel', bestLevel); } catch {}
+  }
+  setText('result-best-wave', two(bestLevel));
   // ── CHUNK 2: THE DEBRIEF BANKS THE FRACTURE ─────────────────────────────
   //
   // The meter never resets between runs; this only writes the run's final
@@ -992,7 +1004,12 @@ function updateHUD() {
   // gone — the persistent readouts were §4 text. The #district wall of
   // adjectives is deleted outright.
   {
-    const sectorKey = s.wave ? `WAVE ${two(s.wave.number)}` : s.arcade ? `SECTOR ${two(s.arcade.sector)}` : s.opening ? 'CUTTING ROOM' : `SECTOR ${two(s.band)}`;
+    // THE CADENCE: the chip names the level inside its scene, because "WAVE 13"
+    // told the player nothing about where in the world they were.
+    const lvl = s.wave?.level;
+    const sectorKey = lvl
+      ? `${lvl.scene.toUpperCase()} ${two(lvl.local)}/12`
+      : s.wave ? `LEVEL ${two(s.wave.number)}` : s.arcade ? `SECTOR ${two(s.arcade.sector)}` : s.opening ? 'CUTTING ROOM' : `SECTOR ${two(s.band)}`;
     if (sectorKey !== lastSectorKey) {
       lastSectorKey = sectorKey;
       setText('sector', s.wave?.brief?.name ? `${sectorKey} / ${s.wave.brief.name}` : sectorKey);
@@ -1133,6 +1150,11 @@ function restoreField({resume = true} = {}) {
   }
   portal();
 }
+// `state.scene` is only written when a scene BREAKS, so at run start it is
+// undefined. Derive the scene from the level number instead of defaulting to
+// twilight, which would paint the wrong backdrop for the first twelve levels.
+// Module scope: both start() and the music beat in safeStep() need it.
+function sceneOf(state) { return state.scene || sceneFor(state.wave?.number || 1).id; }
 function start({learningGround:learn=false}={}) {
   if(customize?.isOpen||controlPractice?.isOpen||teaching?.isOpen) return;
   delete game.dataset.frameFault;
@@ -1164,7 +1186,8 @@ function start({learningGround:learn=false}={}) {
   if (new URLSearchParams(location.search).has('debug') || storage.get('debug', '0') === '1') window.__riot = run;
   renderer.setFieldScale?.(0.9);
   renderer.field(run.world.player.position);run.setView(renderer.questView());
-  game.dataset.world=run.state.equipment.world;
+  // The world/sky is the level's scene now; `equipment.world` no longer exists.
+  game.dataset.world = sceneOf(run.state);
   shopWallet.begin(run);
   rewardUI.tick(run);
   // Display the actual gear-derived combat build, not a visual-only fusion.
@@ -1666,7 +1689,7 @@ function safeStep(now) {
       if (noticeTicks && !--noticeTicks) $('callout').hidden = true;
       const beat = Math.floor(run.world.clock / 15);
       if (opts.music && !learningGround && !run.state.opening && run.state.phase === 'playing' && beat !== lastBeat) {
-        audio.beat(beat, run.state.drive > 0, run.state.equipment?.world);
+        audio.beat(beat, run.state.drive > 0, sceneOf(run.state));
         lastBeat = beat;
       }
     }, grace.scale);
@@ -1703,6 +1726,14 @@ function safeStep(now) {
 function finishTutorial(){storage.set('tutorialCompleted',1);start({learningGround:false});}
 $('rack-skip').onclick=()=>{if(learningGround)finishTutorial();};
 shopWallet = createShopWallet(storage, {unlimited:devMode});
+// CHUNK 2: if this save still held retired scene passes, the wallet has already
+// refunded them once. Say so, once — a silent refund looks like coins
+// appearing from nowhere, and the player is owed the reason.
+const sceneRefund = shopWallet.sceneRefund?.() ?? null;
+if (sceneRefund) {
+  const names = (sceneRefund.names ?? sceneRefund.ids).filter(Boolean);
+  pop(`${sceneRefund.line} · +${sceneRefund.amount} CREDITS · ${names.join(', ')}`, 240, 3);
+}
 rewardUI = createRoundRewardUI({wallet:shopWallet});
 customize = createCustomize({storage,unlimited:devMode,wallet:()=>shopWallet.wallet(),ownedParts:()=>shopWallet.ownedParts(),purchase:(id,cost)=>shopWallet.purchase(id,cost),aimMode:()=>opts.aimMode,resetInput:()=>input.reset(),motion:()=>opts.motion,snap:()=>audio.menu()});
 controlPractice = createControlPracticeUI({resetInput:()=>input.reset(),aimMode:()=>opts.aimMode,motion:()=>opts.motion&&opts.shake!=='off',onOpen:()=>{input.reset();poki.setPlaying(false);},onClose:()=>{input.reset();}});
@@ -1710,6 +1741,14 @@ teaching = createTeachingUI({resetInput:()=>input.reset(),aimMode:()=>opts.aimMo
 $('manual-teaching').onclick=()=>{home();teaching.open();};
 $('manual-drill').onclick=()=>{home();controlPractice.open();};
 const customButton=document.createElement('button');customButton.id='customize-btn';customButton.className='choice quiet';customButton.textContent='Garage';customButton.onclick=()=>customize.open();$('main-nav').append(customButton);
+// CHUNK 2: the scene gallery replaced the world purchase. Cosmetic only — it
+// reads the player's furthest LEVEL and paints the six earned backdrops.
+sceneGallery = createSceneGallery({
+  furthestLevel: () => { try { return Math.max(1, Math.floor(Number(storage.get('bestLevel', 0)) || 1)); } catch { return 1; } },
+  paint: (ctx, w, h, card) => drawWorldIdentity(ctx, w, h, { world: card.id, time: 0, motion: false, sector: 1 }),
+  motion: () => opts.motion,
+});
+const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Scenes';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
 for(const [id,name]of Object.entries({'start-btn':'play','manual-btn':'guide','options-btn':'settings','customize-btn':'shop','resume-btn':'play','pause-restart':'retry','pause-practice':'practice','pause-manual':'guide','pause-options':'settings','retry-btn':'retry','home-btn':'back','end-btn':'back'}))prependIcon($(id),name);
@@ -1722,7 +1761,7 @@ function disposeGame(){
   if(disposedGame)return;disposedGame=true;cancelAnimationFrame(raf);raf=0;clearTimeout(blurTimer);
   for(const timer of [hitTimer,kickTimer,flareTimer,fractureGainTimer,fractureSurgeTimer])clearTimeout(timer);
   input.dispose();if(tutorial)tutorial.dispose();else run?.dispose();
-  customize?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
+  customize?.dispose();sceneGallery?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
 }
 window.addEventListener('pagehide',e=>{audio.setSuspended('page',true);if(!e.persisted)disposeGame();});
 window.addEventListener('pageshow',e=>{if(e.persisted){audio.setSuspended('page',false);clock.reset();lastFrameAt=0;dirty=true;}});

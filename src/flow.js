@@ -51,7 +51,7 @@ import { clamp } from './levels.js';
  * Give players several sectors to learn enemy patterns before the first boss,
  * then keep encounters spaced apart at four-sector intervals.
  */
-export const LANDLORD = Object.freeze({ first: 4, every: 4 });
+export const LANDLORD = Object.freeze({ first: 4, every: 4, skipBreak: true });
 
 /** Smallest sector that is allowed to raise the landlord. */
 export function landlordFirst() {
@@ -67,13 +67,21 @@ export function landlordFirst() {
 export function landlordDue(number) {
   const n = Math.floor(Number(number) || 0);
   if (n < LANDLORD.first) return false;
+  // THE CADENCE: the landlord keeps its 4/8 rhythm inside a scene, but level 12
+  // is the scene warden's — the boss that ends the world rather than the one
+  // that guards it. Without this the warden and the landlord would both spawn on
+  // the break level and the fight would have two centres.
+  if (LANDLORD.skipBreak && n % 12 === 0) return false;
   return (n - LANDLORD.first) % LANDLORD.every === 0;
 }
 
 /** The next sector that will raise it, for a countdown the HUD can show. */
 export function nextLandlord(number) {
   const n = Math.max(1, Math.floor(Number(number) || 1));
-  for (let i = n; i < n + LANDLORD.every + 1; i++) if (landlordDue(i)) return i;
+  // Search a full scene, not one cadence interval: level 12 is skipped for the
+  // warden, so the gap from 9 to the next landlord is seven levels, not four.
+  // A bounded `n + every` scan would have returned level 13 — a normal level.
+  for (let i = n; i < n + 12; i++) if (landlordDue(i)) return i;
   return n + LANDLORD.every;
 }
 

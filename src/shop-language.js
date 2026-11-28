@@ -90,12 +90,6 @@ const entries={
  'trajectory-1':['Plan farther ahead.','Shows more of your predicted launch path.','Look along the line before releasing.','It does not predict rebounds or moving enemies.'],
  'trajectory-2':['Find the first impact.','Adds travel-time marks and a first-impact marker to a longer path.','Look for the marker at the end of the line.','It describes the current scene. Moving enemies can change the result.'],
  'trajectory-3':['Know the approach.','Shows the longest path, impact marker, speed, angle and estimated travel time.','Read the path before a difficult launch.','No promised ricochet or guaranteed hit on a moving enemy.'],
- twilight:['The original arena.','The familiar industrial backdrop with no world modifier.','Play your normal route.','Scenery is not extra collision geometry.'],
- tokyo:['A city built for speed.','High-speed kills earn 8% more score.','Cut at speed 18 or more.','Neon rain does not hide or recolor danger warnings.'],
- foundry:['Make armored kills pay.','Kills against armored foes earn 12% more score.','Take down Crowns, Bastions and bosses.','Furnaces are scenery. They do not burn enemies or prime your blade.'],
- manga:['Make the multi-cut panel.','Multi-kills earn 10% more score.','Cut several enemies in one shot.','Printed impact marks do not add explosions or damage.'],
- synth:['Find your rhythm again.','Focus recovers 15% faster when you are not aiming.','Release aim between cuts.','The grid does not refill EDGE or change the arena floor.'],
- void:['Make the boss count.','Boss kills earn 15% more score.','Defeat the Landlord.','The broken orbital gate is scenery, not a gravity well.'],
 };
 export const SHOP_ABILITIES=Object.freeze(Object.fromEntries(Object.entries(entries).map(([id,[headline,effect,use,limit]])=>{
  const item=ITEMS.find(x=>x.id===id);

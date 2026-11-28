@@ -9,10 +9,10 @@ import {shopItems, shopSwapNotice} from '../src/shop-catalog.js';
 import {SHOP_ITEM_ICONS, shopItemIconMarkup, shopItemIconNode} from '../src/shop-item-icons.js';
 import {createShopFeedback} from '../src/shop-feedback.js';
 
-test('all 73 catalogue items have their own immutable original icon, with no orphan IDs', () => {
+test('all 67 catalogue items have their own immutable original icon, with no orphan IDs', () => {
   assert.deepEqual(new Set(Object.keys(SHOP_ITEM_ICONS)), new Set(ITEMS.map(i => i.id)));
-  assert.equal(ITEMS.length, 73); assert.ok(Object.isFrozen(SHOP_ITEM_ICONS));
-  assert.equal(new Set(Object.values(SHOP_ITEM_ICONS)).size, 73);
+  assert.equal(ITEMS.length, 67); assert.ok(Object.isFrozen(SHOP_ITEM_ICONS));
+  assert.equal(new Set(Object.values(SHOP_ITEM_ICONS)).size, 67);
   for (const item of ITEMS) {
     const markup = shopItemIconMarkup(item.id);
     assert.match(markup, /aria-hidden="true" focusable="false"/);
@@ -32,7 +32,7 @@ test('all icon paths rasterize distinctly and nonempty at 16px and 32px without 
       hashes.add(createHash('sha256').update(pixels).digest('hex'));
       assert.equal(c.getTransform().a, 1);
     }
-    assert.equal(hashes.size, 73, `${size}px raster identities`);
+    assert.equal(hashes.size, 67, `${size}px raster identities`);
   }
 });
 

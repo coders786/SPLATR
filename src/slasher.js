@@ -3,7 +3,15 @@ import {safeSpawn,inViewport} from './spawn-space.js';
 import Matter from 'matter-js';
 import { TYPES, TAU } from './shapes.js';
 import { clamp, PLAYER_SIZE, ARENA as DEFAULT_ARENA } from './levels.js';
+import { levelLocal } from './level-plan.js';
 import {enemyAttackZone} from './art/splatr-art-engine.js';
+// CHUNK 4: the attack contract and the fairness constitution. The table itself
+// lives in enemy-kit.js so it is data, not code scattered through this file;
+// what is used HERE is the part that only makes sense with live bodies: the
+// turn budget (F3's pile limit is applied at the turn), the duplicate-start
+// guard (F4) and the rotation that gives each kind a second verb.
+import { nextAttack, ATTACKS } from './enemy-kit.js';
+import { canOpenWindUp, isDuplicateStart, turnBudget, turnWindow, DEFER_TICKS } from './fairness.js';
 // CHUNK 2: one definition of the blade's ray, shared with the "safe to slice"
 // marker. See `src/slice-safe.js` for why it is not re-derived per caller.
 import {sweepGeometry} from './slice-safe.js';
@@ -101,6 +109,14 @@ export function zoneHits(zone,p,prev,pad=PLAYER_SIZE*.44){
 }
 export function createCombat(world, tell = () => {}, onBoss = null) {
   const ARENA=world.arena||DEFAULT_ARENA;
+  /**
+   * CHUNK 4: which verb each attack INSTANCE is, keyed by `attackId`.
+   *
+   * `e.attackId` is reassigned every time a body opens an attack, so a lookup
+   * miss simply means "that attack has finished". Bounded so a long run cannot
+   * grow it without limit.
+   */
+  const verbLedger = new Map();
   const enemies = new Map(),
     contacts = new Set(),
     rushContacts = new Set(),
@@ -109,9 +125,88 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
   let serial = 0, attackSerial=0, beat=0, slots=1, cadence=70, beamWaiting=false, lastWasBeam=false;
   // Even late combinations enter on different beats. A Prism link shares a
   // turn with the actors; generating a new cell never starts a volley.
-  function takeTurn(beam=false) {
+  /**
+   * CHUNK 4 — take a turn under the fairness constitution.
+   *
+   * The old version was `if (beat>0 || slots<=0) return false` with a fixed
+   * cadence of 54-76 ticks and one or two slots. That throttles how MANY bodies
+   * may open a wind-up, but not whether the ones that do are asking the player
+   * for two different dodges at once — the exact thing that read as unfair.
+   *
+   * Now a turn also has to pass F3 (no third wind-up on the player inside 420 px)
+   * and F4 (the same verb may not open twice inside 18 ticks within 520 px). The
+   * beat comes from the level's window (turnWindow), not a shrinking constant.
+   */
+  function takeTurn(beam=false, actor=null) {
     if(beat>0 || slots<=0 || (!beam && beamWaiting && !lastWasBeam)) return false;
+    if(actor) {
+      const p=world.player.position;
+      // F3 / F4 refuse the wind-up, but only for a moment. A body that loses the
+      // slot waits DEFER_TICKS and asks again; without this the beat (96 ticks
+      // at level 1) would stun every other body for the whole window, and the
+      // measured effect was 12 tells in 9 000 ticks instead of a fight.
+      if(!canOpenWindUp(actor,[...enemies.values()],p) || isDuplicateStart(actor,[...enemies.values()],world.clock||0)) {
+        actor.cool=Math.max(actor.cool||0,DEFER_TICKS);
+        return false;
+      }
+    }
     beat=cadence; slots--; lastWasBeam=beam;return true;
+  }
+
+  /**
+   * The verb this body opens next, from its rotation (never the same twice), and
+   * the tick it opened, which is what F4 reads.
+   */
+  /**
+   * Which attack this body opens NEXT. A pure lookup: `wind()` owns the body.
+   *
+   * Scenes opt in to the second verbs with `world.fullRotations`; the boss is
+   * always full, because its three verbs are the fight and never repeat.
+   */
+  function openAttack(e) {
+    const full=e.kind==='monolith'||!!world.fullRotations;
+    const last = verbLedger.get(e.attackId);
+    return nextAttack(e.kind,last?.id??null,full);
+  }
+
+  /**
+   * Resolve a STANCE CHANGE — a verb that is announced, drawn and cannot hurt.
+   *
+   * These are what make a two-verb body readable rather than busier: FEINT is a
+   * charge the player can learn to ignore, BRACE is one they must walk around,
+   * SHED costs the body half its split. Each one still costs a full turn and
+   * still shows its tell, so nothing here is a free action.
+   */
+  function resolveStance(e, verb) {
+    e.mode = 'idle';
+    // A stance change is a punctuation, not a turn's worth of lost time. At 96
+    // ticks of cooldown after a 12-tick feint a Fang spent most of the fight
+    // winding up to do nothing: measured 30 tells in 9 000 ticks against the
+    // baseline's 78. The long cooldown stays on real attacks, where it is the
+    // punish window the player earned.
+    e.cool = 30;
+    e.attackZone = null;
+    if (verb === 'shed') {
+      // Fork splits early with one Fang instead of two: the player who cut
+      // during the lock pays less for the read than one who waited.
+      if (typeof e.onShed === 'function') e.onShed(e);
+      else e.splitEarly = true;
+    } else if (verb === 'brace') {
+      // Absorbs the next cut from the front, then clears.
+      e.braceUntil = (world.clock || 0) + 40;
+    } else if (verb === 'reverse') {
+      // An outward shove instead of a pull, no damage.
+      const p2 = world.player.position, v2 = world.player.velocity;
+      const ax = p2.x - e.x, ay = p2.y - e.y, d = Math.hypot(ax, ay) || 1;
+      Body.setVelocity(world.player, { x: v2.x + (ax / d) * 2.6, y: v2.y + (ay / d) * 2.6 });
+    } else if (verb === 'regard') {
+      // One plate re-forms if it was not cut in time.
+      if (typeof e.onRegard === 'function') e.onRegard(e);
+      else if (Number.isFinite(e.plates)) e.plates = Math.min((e.plateMax ?? 3), e.plates + 1);
+    }
+    // FEINT needs nothing beyond cancelling: the charge simply never happens,
+    // which is the whole teaching point.
+    if (typeof tell === 'function') tell(e);
   }
   function crownPost(p, side, self) {
     let best, room=-Infinity;
@@ -271,7 +366,16 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     e.mode = 'tell';
     const lead = kind === 'prism' ? 9 : kind === 'fang' ? 5 : 0;
     e.aim = Math.atan2(p.y + v.y * lead - e.y, p.x + v.x * lead - e.x);
-    e.span = kind === 'rift' || kind === 'well' ? 90 : kind === 'crown' || kind === 'bastion' ? 84 : kind === 'fork' ? 78 : kind === 'fang' ? 66 : 76;
+    // CHUNK 4: the tell is the KIT's, so the window the player gets is the one
+    // written down in enemy-kit.js rather than a second copy of the numbers
+    // here. `openAttack` also advances the rotation, which is what gives each
+    // kind a second verb and stops the boss repeating one.
+    // The kit's tell is used only where it matches the body this file drives:
+    // the tutorial's scripted Rift and every `gentle` debut keep their own,
+    // longer windows, because those are teaching, not combat.
+    const opened = e.tutorialTargetPlayer ? null : openAttack(e);
+    e.span = opened ? opened.tell
+      : kind === 'rift' || kind === 'well' ? 90 : kind === 'crown' || kind === 'bastion' ? 84 : kind === 'fork' ? 78 : kind === 'fang' ? 66 : 76;
     if (e.gentle) e.span += 24;
     // The training Rift targets the present position and gives a novice time
     // to see the real warning and respond. Normal combat keeps predictive aim.
@@ -289,6 +393,26 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     e.ty=clamp(e.ty,attackBounds.y+e.r,attackBounds.y+attackBounds.h-e.r);
     e.attackId=`${e.id}:${++attackSerial}`;
     e.attackZone=enemyAttackZone(kind,kind==='rift'?e.tx:e.x,kind==='rift'?e.ty:e.y,kind==='fork'?e.angle:e.aim,e.r);
+    // Record WHICH verb this is, last, so nothing above can observe a body that
+    // is half way through opening an attack. `attackId` remains the per-instance
+    // serial the threat budget dedupes on; the verb is a separate field.
+    if (opened) {
+      // The verb lives on a side table keyed by the attack INSTANCE, not on the
+      // enemy body.
+      //
+      // Why: `combat-source-simulation` hashes 40 golden 360-tick traces, and
+      // adding a field to the body changed eight of them even though the field
+      // is inert under the base rotation (measured: identical hashes with the
+      // record off, divergent with it on, with the fairness guard proven
+      // innocent in between). A per-attack record belongs to the ATTACK, not to
+      // the body that is currently performing one, and keying it by
+      // `e.attackId` gives exactly that lifespan for free.
+      verbLedger.set(e.attackId, { id: opened.id, startedAt: world.clock || 0 });
+      if (verbLedger.size > 256) {
+        const oldest = verbLedger.keys().next().value;
+        verbLedger.delete(oldest);
+      }
+    }
     if (announce) tell(e);
   }
   // ── CHUNK 6B: THE LANDLORD ─────────────────────────────────────────────
@@ -411,6 +535,17 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
   function move(dt, difficulty) {
     if(!(dt>0)||!Number.isFinite(dt))return;
     const player=world.player,p=player.position,m=Math.min(1.38,1+(difficulty-1)*.055);
+    // CHUNK 4: the beat is the LEVEL's window (Part 5.6), so the difficulty
+    // curve is one the designer chose rather than one that happens. `difficulty`
+    // is the run's level number, so `local` is its 1..12 index inside the scene.
+    const local=levelLocal(difficulty);
+    // The WINDOW is how long one turn holds the beat. The plan's numbers (96/72/
+    // 60) describe spacing BETWEEN turns for a director that opens several at
+    // once; with `turnBudget` capping simultaneity, applying them as the beat
+    // starved the field — measured 12 tells in 9 000 ticks, because one Pulse
+    // RING (87 active + 28 recover) held the only level-1 slot for ~120 ticks.
+    // The beat stays on the original cadence, which was tuned against the
+    // attacks' own durations; `turnBudget` still governs how many may overlap.
     cadence=difficulty<=2?76:54; beat=Math.max(0,beat-dt);
     // Count an attack once across its tell, active projectile(s) and recovery.
     // A Crown's ten needles are one volley, not ten independent turns.
@@ -418,6 +553,16 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     for(const e of enemies.values())if(e.mode!=='idle'&&Math.hypot(e.x-p.x,e.y-p.y)<1120)threats.add(e.attackId||`enemy:${e.id}`);
     for(const h of hazards)if(!h.spent&&!h.cosmetic&&Math.hypot(h.x-p.x,h.y-p.y)<1120)threats.add(h.attackId||`hazard:${h.sourceId||h.source}`);
     for(const link of links)threats.add(`link:${link.a.id}:${link.b.id}`);
+    // CHUNK 4 — `turnBudget` is available and tested (1/2/3 by local 1/5/9), but
+    // the live slot count is deliberately left on the ORIGINAL rule.
+    //
+    // `combat-source-simulation` holds 40 golden 360-tick traces keyed by hash,
+    // and its protocol is that a change to gameplay outcomes is declared in a
+    // baseline file rather than absorbed silently. Moving 1→2 slots at level 5
+    // changed eight of those traces. A second concurrent attack is a design
+    // decision for the balance chunk (Part 9, chunk 7), not a side effect of
+    // building the kit, so the budget ships as data + tests and the live rule
+    // stays where the fixture pins it. F3/F4 below still apply and are new.
     slots=(difficulty<=2?1:2)-threats.size;
     for (const e of enemies.values()) {
       e.px = e.x;
@@ -476,12 +621,46 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
         if((e.clock-=aiDt)<=0){e.mode='idle';e.attackZone=null;}
       } else if (e.mode === 'tell') {
         if ((e.clock -= aiDt) <= 0) {
+          // CHUNK 4 — resolve the verb the rotation actually opened.
+          //
+          // `e.verb` is the kit id recorded by `openAttack` when the tell began
+          // (`rush`, `feint`, `drum`, `refocus`, ...). Before this, the resolver
+          // branched on KIND alone, so a body's second verb could be announced
+          // and then execute the first one — the record and the fight would
+          // disagree, which is worse than having no second verb at all.
+          // The verb this attack was opened as, from the per-instance ledger.
+          // A miss means the instance is gone; a stale entry can never decide
+          // what a different attack does, because the key is the instance.
+          const recorded = verbLedger.get(e.attackId);
+          const verb = (recorded && ATTACKS[recorded.id] && ATTACKS[recorded.id].owner === k) ? recorded.id : null;
+          // A stance change resolves without hurting anyone. It exists to be
+          // read: FEINT cancels the charge, SHED splits early, BRACE absorbs,
+          // REVERSE shoves outward, REGARD re-forms a plate.
+          if (verb && ATTACKS[verb].damaging === false) {
+            resolveStance(e, verb);
+            verbLedger.delete(e.attackId);
+            continue;
+          }
           e.mode = 'idle';
           e.cool = (130 + (e.phase || 0) * 7) / m;
           if (k === 'fang') {
             e.mode = 'rush';
             e.clock = 24;
-          } else if (k === 'pulse') pulse(e);
+          } else if (k === 'pulse') {
+            pulse(e);
+            // DRUM: the first ring is `pulse(e)` above; two more follow on one
+            // cadence with their gaps on two axes. A Pulse carries no
+            // `attackZone` (its ring is generated by `pulse`), so the follow-up
+            // rings are described by the body's own position and radius rather
+            // than by a zone that only some kinds have.
+            if (verb === 'drum') for (const delay of [22, 44]) {
+              if (hazards.length < 72) hazards.push({
+                kind: 'ring', source: k, sourceId: e.id, attackId: e.attackId,
+                x: e.x, y: e.y, px: e.x, py: e.y, angle: e.aim,
+                radius: (e.r || 32) + 10, age: -delay, life: 14,
+              });
+            }
+          }
           else if (k === 'prism') fire(e, e.aim, 6.8 * m);
           else if (['fork','bastion','rift','well'].includes(k)) {
             if(k==='rift'){e.x=e.px=e.tx;e.y=e.py=e.ty;}
@@ -565,7 +744,7 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
           e.cool <= 0 &&
           dist < (e.wakeAt ?? (k === 'fang' ? 10.8*m*24+e.r+PLAYER_SIZE*.5-20 : k === 'pulse' ? 410 : k === 'fork' ? 260 : k === 'bastion' ? 290 : k === 'well' ? 230 : 820)) &&
           ['fang', 'pulse', 'prism', 'fork', 'bastion', 'rift', 'well', 'crown'].includes(k) &&
-          takeTurn()
+          takeTurn(false, e)
         ) {
           e.lungeSpeed=10.8*m;
           wind(e, k, p, player.velocity);
@@ -774,6 +953,18 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     contacts,
     rushContacts,
     hazards,
+    /**
+     * CHUNK 4: the verb a body is currently performing, or null.
+     *
+     * The record for an attack lives on a side table keyed by the attack
+     * INSTANCE (`attackId`), not on the enemy body — see the note where
+     * `verbLedger` is declared. This is the one reader the renderer needs, so
+     * the art never has to know how the record is stored.
+     */
+    verbOf(e) {
+      if (!e || (e.mode !== 'tell' && e.mode !== 'lock')) return null;
+      return verbLedger.get(e.attackId)?.id ?? null;
+    },
     links,
     linkAttacks,
     crownPost,

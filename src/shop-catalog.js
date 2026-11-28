@@ -12,9 +12,9 @@ import {focusRecoveryStudy} from './focus-recovery.js';
 import {armorShellStudy} from './armor-shell.js';
 export const SHOP_GROUPS=Object.freeze([
  {id:'gear',label:'GEAR & MODS',icon:'blade',slots:['head','body','core','tail','slash','pointer','radar','trajectory']},
- {id:'style',label:'STYLE / SKINS',icon:'body',slots:['eyes','dash','world']},
+ {id:'style',label:'STYLE / SKINS',icon:'body',slots:['eyes','dash']},
 ].map(g=>Object.freeze({...g,slots:Object.freeze(g.slots)})));
-export const SLOT_LABELS=Object.freeze({head:'Head',eyes:'Eyes',body:'Shell',core:'Core',tail:'Tail',slash:'Blade FX',dash:'Dash FX',pointer:'Aim mark',radar:'Radar',trajectory:'Flight path',world:'Arena'});
+export const SLOT_LABELS=Object.freeze({head:'Head',eyes:'Eyes',body:'Shell',core:'Core',tail:'Tail',slash:'Blade FX',dash:'Dash FX',pointer:'Aim mark',radar:'Radar',trajectory:'Flight path'});
 export const shopGroup=slot=>SHOP_GROUPS.find(g=>g.slots.includes(slot))||SHOP_GROUPS[0];
 export function shopItems(slot,{owned=[],wallet=0,filter='all',query=''}={}){
  const needle=String(query).trim().toLowerCase();

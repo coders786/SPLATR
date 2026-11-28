@@ -27,8 +27,13 @@ import { placePlayer, stopPlayer } from '../src/physics.js';
 test('the landlord keeps its own cadence instead of waiting for a torn arena', () => {
   assert.equal(LANDLORD.first, 4);
   assert.equal(LANDLORD.every, 4);
-  for (const n of [1, 2, 3, 5, 6, 7, 9, 10, 11]) assert.equal(landlordDue(n), false, `sector ${n} is not a landlord sector`);
-  for (const n of [4, 8, 12, 16]) assert.equal(landlordDue(n), true, `sector ${n} raises the landlord`);
+  for (const n of [1, 2, 3, 5, 6, 7, 9, 10, 11]) assert.equal(landlordDue(n), false, `level ${n} is not a landlord level`);
+  for (const n of [4, 8, 16, 20]) assert.equal(landlordDue(n), true, `level ${n} raises the landlord`);
+  // THE CADENCE: level 12 of every scene belongs to the scene warden (the boss
+  // that ends the world), so the landlord stands down there. Two bosses on the
+  // break level would give the fight two centres.
+  for (const n of [12, 24, 36]) assert.equal(landlordDue(n), false, `level ${n} is the warden's`);
+  assert.equal(LANDLORD.skipBreak, true);
 });
 
 test('the first three sectors are left to the authored story ladder', () => {
@@ -42,11 +47,15 @@ test('the landlord countdown is honest and always looks forward', () => {
   assert.equal(nextLandlord(4), 4, 'a sector that raises it answers itself');
   assert.equal(nextLandlord(5), 8);
   assert.equal(nextLandlord(8), 8);
-  for (let n = 1; n <= 30; n++) {
+  // The gap is a whole scene when the 12th level is skipped for the warden:
+  // level 9 → 16 is seven levels, which a one-cadence scan could not find.
+  assert.equal(nextLandlord(9), 16);
+  assert.equal(nextLandlord(12), 16);
+  for (let n = 1; n <= 48; n++) {
     const due = nextLandlord(n);
     assert.ok(due >= n, 'never points backwards');
-    assert.ok(landlordDue(due), 'the answered sector really is a landlord sector');
-    assert.ok(due - n <= LANDLORD.every, 'never further away than one cycle');
+    assert.ok(landlordDue(due), 'the answered level really is a landlord level');
+    assert.ok(due - n <= 12, 'never further away than one scene');
   }
 });
 

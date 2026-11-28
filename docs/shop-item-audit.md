@@ -259,37 +259,17 @@ Seven fitted face rigs share blink/gaze/expression without independent idle scan
 - **Works:** Adds 2 simulation ticks to the active launch blade. Local perk feedback animates only with motion enabled.
 - **Harmony:** Spark PIXEL ECHO; Apex ARCADE SOVEREIGN. Full required combinations are listed below.
 
-## World
+## World (retired)
 
-### Twilight Undercut (`twilight`)
-- **Appearance and motion:** Industrial twilight skyline, rooftops, chains and environmental detail; procedural parallax and moving ambient elements. Room effects can respond to gameplay separately.
-- **Works:** Original twilight arena.
-- **Harmony:** No named Spark/Apex recipe includes this item; shared palette/material and ordinary slot interactions still apply.
-
-### Cyber Tokyo (`tokyo`)
-- **Appearance and motion:** Cool blue skyline with diagonal rain and moving light streaks. Time-based ambience; danger colors stay distinct.
-- **Works:** Earn 8% more kill score at speed 18+. All equipment score perks together cap at +25%. Local perk feedback animates only with motion enabled.
-- **Harmony:** No named Spark/Apex recipe includes this item; shared palette/material and ordinary slot interactions still apply.
-
-### Blood Foundry (`foundry`)
-- **Appearance and motion:** Crimson furnace skyline, orange pipes and rising sparks; time-based embers. Has its own deeper audio character.
-- **Works:** Earn 12% more kill score vs armored foes. All equipment score perks together cap at +25%. Local perk feedback animates only with motion enabled.
-- **Harmony:** No named Spark/Apex recipe includes this item; shared palette/material and ordinary slot interactions still apply.
-
-### Manga Paper (`manga`)
-- **Appearance and motion:** Warm paper, printed skyline, hatching and comic marks. The backdrop itself is essentially static, not a moving manga animation.
-- **Works:** Earn 10% more kill score on multi-cuts. All equipment score perks together cap at +25%. Local perk feedback animates only with motion enabled.
-- **Harmony:** Apex INK RONIN. Full required combinations are listed below.
-
-### Synthwave Grid (`synth`)
-- **Appearance and motion:** Striped sunset, violet mountains and perspective grid; horizontal grid lines move with time; higher synth voice.
-- **Works:** Passive FOCUS recovery is 15% faster when not aiming. Local perk feedback animates only with motion enabled.
-- **Harmony:** Apex ARCADE SOVEREIGN. Full required combinations are listed below.
-
-### Pro Void (`void`)
-- **Appearance and motion:** Black field, sparse stars, dark ringed orb and slowly drifting floating fragments; restrained audio. Stars/orb are not claimed as independent animations.
-- **Works:** Earn 15% more kill score vs landlords. All equipment score perks together cap at +25%. Local perk feedback animates only with motion enabled.
-- **Harmony:** No named Spark/Apex recipe includes this item; shared palette/material and ordinary slot interactions still apply.
+The six scene passes that used to live here — Twilight Undercut (`twilight`),
+Cyber Tokyo (`tokyo`), Blood Foundry (`foundry`), Manga Paper (`manga`),
+Synthwave Grid (`synth`) and Pro Void (`void`) — are no longer shop items. A
+scene is chosen per run, not bought or equipped, so there is nothing to audit:
+no per-item receipt, no ownership, no slot. Players who had previously bought
+one are refunded once, through the wallet's write-ahead ledger; see
+`src/scene-migration.js`. The six styles themselves still exist as scene
+signatures in the art engine (under the `scene:` namespace) — they are just not
+purchasable.
 
 ## Dash
 

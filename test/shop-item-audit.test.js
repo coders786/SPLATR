@@ -23,7 +23,11 @@ test('shop audit covers named fusions and current Apex sword receipts', () => {
   for (const recipe of [...SPARKS, ...HYBRIDS]) {
     const line = audit.split('\n').find(text => text.startsWith(`- **${recipe.title}:**`));
     assert.ok(line, recipe.id);
+    // A recipe may still NAME the retired `world` slot for continuity of its
+    // historical identity, but that part has no catalogue entry and so no name
+    // to print. Only live parts are audited.
     for (const [slot, id] of Object.entries(recipe.parts)) {
+      if (slot === 'world') continue;
       const item = ITEMS.find(candidate => candidate.slot === slot && candidate.id === id);
       assert.ok(item && line.includes(`${slot}: ${item.name}`), `${recipe.id}: ${slot}`);
     }
