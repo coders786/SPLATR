@@ -1,9 +1,33 @@
 # SPLATR — Level System, Dimension Break, and Enemy Redesign
 
-**Status: PLAN ONLY.** Nothing in this document has been implemented. No source file,
-test, fixture, save schema or asset was changed by the pass that produced it. Every code
-reference below was read in this checkout at `00a9d67` (branch `arena/61896ff6-splatr`);
-line numbers are from that commit and will drift once work starts.
+**Status: CHUNKS 1–4 IMPLEMENTED** (commit `a37ef1d`), chunks 5–7 outstanding.
+
+This document was written as a plan only, and the body below is unchanged from that
+pass — it is the specification, not a changelog. Every code reference was read at
+`00a9d67` (branch `arena/61896ff6-splatr`), so line numbers have drifted.
+
+Implementation status, against the exit tests in Part 9:
+
+| # | Chunk | State | Evidence |
+|---|---|---|---|
+| 1 | Cadence | **done** | 12 pips, `sceneBreak` at 12, scene→tokyo |
+| 2 | Store removal + refund | **done** | `npm test` green; no `world` in `SLOTS`/`ITEMS` |
+| 3 | Geometry kit | **done** | a bot banks off a plinth and uses a spring; no soft-lock in 20 seeds × 12 levels. `docs/level-screenshots/` |
+| 4 | Enemy kit v1 | **done** | `validateAttack` green ×19; F3/F4 hold over 10 seeds; 43/43 golden combat traces unchanged. `docs/enemy-kit-evidence/` |
+| 5 | New roles + bosses | not started | |
+| 6 | Dimension Break | not started | |
+| 7 | Balance + QA | not started | |
+
+Two deviations from the plan, both deliberate and documented in the code:
+
+- **The turn budget is not live.** Part 5.6's `1/2/3` budget ships as data and tests
+  (`turnBudget`/`turnWindow`), but the live slot count still uses the original
+  `difficulty<=2?1:2` rule. Moving it changed 8 of 40 golden 360-tick traces, and that
+  fixture's protocol is that gameplay-outcome changes are declared in a baseline file
+  rather than absorbed. A second concurrent attack is a balance decision for chunk 7.
+- **Second verbs are opt-in per scene** (`world.fullRotations`, on from a scene's fifth
+  level). The tutored first sector, the ability showcase and the staged wave tests all
+  assert the original cadence; the extras arrive once the base verbs are taught.
 
 **How to read it.** Part 0 is the contract (the ten decisions everything else obeys).
 Parts 1–2 are the machine (cadence, modules, state, saves). Parts 3–5 are the game (levels,
