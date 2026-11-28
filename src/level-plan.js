@@ -220,3 +220,13 @@ export const LEVEL_SHEET = Object.freeze(
 
 /** Sheet row for a level, by local index. */
 export const sheetFor = (n) => LEVEL_SHEET[levelLocal(n) - 1];
+
+/**
+ * How many levels the authored programme contains: six scenes of twelve.
+ *
+ * A run is ENDLESS — the ladder keeps climbing past level 72 and laps the
+ * scenes. This constant is the size of the DESIGNED programme, and it is what
+ * the level select offers. Past it, the select stops rather than pretending to
+ * have authored acts it does not.
+ */
+export const TOTAL_LEVELS = SCENE_ORDER.length * LEVELS_PER_SCENE;

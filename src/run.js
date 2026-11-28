@@ -395,7 +395,7 @@ export function upgradeHas(state, id) {
 export function createRun(
   seed,
   emit = () => {},
-  { warmup = false, staged = warmup, viewport = null, combatTrace = null, combatSourceTrace = null, equipment = null, waveMode = false, controlPractice = false, continuous = false, arena = null, fracturePct = 0, catalogRewards = false, postRewards = false } = {},
+  { warmup = false, staged = warmup, viewport = null, combatTrace = null, combatSourceTrace = null, equipment = null, waveMode = false, controlPractice = false, continuous = false, arena = null, fracturePct = 0, catalogRewards = false, postRewards = false, startLevel = 1 } = {},
 ) {
   // Stream the normal neighbourhood, but keep its other bodies off the
   // Hold the rest of the stream until the first live Fang is cut (or the
@@ -777,7 +777,7 @@ export function createRun(
   if(viewport)world.viewport={...viewport};
   // 6C stays opt-in: focused harnesses and future modes can request the
   // catalog, while ordinary gameplay keeps the 6B reward path unchanged.
-  const waveDirector=waveMode?(continuous?createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush}):createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade})):null;
+  const waveDirector=waveMode?(continuous?createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush,startLevel}):createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade})):null;
   if (!lesson && !waveMode) stream.sync(SPAWN, s.line);
   function nearest() {
     const p = world.player.position;
@@ -959,6 +959,13 @@ export function createRun(
     s.kineticBounces = 0;
     // Singularity-flash clock for the renderer.
     s.shatter = 140;
+    // CHUNK 8: the clock the shockwave is measured from. The renderer needs a
+    // TICK, not a countdown, because the ring is a position in time.
+    s.shatterTriggeredAt = s.elapsed || 0;
+    // Where it broke. The shockwave is centred on the player's position at the
+    // trigger, so the ring says "HERE", not "somewhere in this arena".
+    s.shatterOriginX = world.player.position.x;
+    s.shatterOriginY = world.player.position.y;
     s.shatters = (s.shatters | 0) + 1;
     emit('shatterEvent', { x: world.player.position.x, y: world.player.position.y, spent, hp: s.hp });
   }

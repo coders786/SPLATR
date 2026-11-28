@@ -6,7 +6,18 @@ const kinds=['fang','pulse','prism','fork','bastion','rift','well','crown'];
 const image=(kind,options={},radius=30,angle=0)=>{const c=createCanvas(160,160),ctx=c.getContext('2d'),before=ctx.getTransform();drawEnemyShape(ctx,{kind,x:80,y:80,radius,angle,options});assert.deepEqual(ctx.getTransform(),before);return {canvas:c,png:c.toBuffer('image/png')};};
 test('mechanisms derive aim, charge, active and armor from authoritative state',()=>{
  const before=Object.freeze({mode:'tell',clock:20,span:80,aim:1.4,hp:2});
- const state=resolveEnemyMechanism('crown',before,.4);assert.ok(Math.abs(state.aim-1)<1e-12);assert.deepEqual({...state,aim:1},{charging:true,active:false,progress:.75,aim:1,plates:2,ports:10});
+ const state=resolveEnemyMechanism('crown',before,.4);assert.ok(Math.abs(state.aim-1)<1e-12);
+ // CHUNK 5 added three resolved fields: the mechanism art for the Warden and the
+ // Mirror IS their state (four lit pillars from the health quarter; a shield arc
+ // that only exists while the stance is up), so the resolver has to publish
+ // hp/maxHp/shield rather than let each painter re-derive them differently.
+ assert.deepEqual({...state,aim:1},{charging:true,active:false,progress:.75,aim:1,plates:2,hp:2,maxHp:legacy_shapes.TYPES.crown.hp,shield:false,ports:10});
+ // The pass-through is exact, and `maxHp` falls back to the species' own hp.
+ assert.equal(resolveEnemyMechanism('warden',{hp:3,maxHp:16}).hp,3);
+ assert.equal(resolveEnemyMechanism('warden',{hp:3,maxHp:16}).maxHp,16);
+ assert.equal(resolveEnemyMechanism('mirror',{shield:true}).shield,true);
+ assert.equal(resolveEnemyMechanism('mirror',{}).shield,false);
+ assert.equal(resolveEnemyMechanism('fang',{hp:2}).maxHp,legacy_shapes.TYPES.fang.hp);
  assert.equal(resolveEnemyMechanism('prism',{mode:'idle',aim:2}).charging,false);
  assert.equal(resolveEnemyMechanism('fang',{mode:'rush'}).active,true);
  assert.equal(resolveEnemyMechanism('bastion',{hp:1}).plates,1);

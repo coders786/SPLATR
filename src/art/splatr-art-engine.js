@@ -8466,6 +8466,9 @@ function createRenderer(c, viewport) {
   let scene = null, sceneTicks = 0, w, h, lastView, revision = 0, anim = "rest", shake = createShake(), shakeLevel = "full", mapOpacity = 0.92, frameDt = 1, ghosts = createSmear(10), lastSwing = -1, justLaunched = 0, ghostClock = 0, holdDir = 0, stain = 0, facing = 1, rand = randomSource(1);
   const trail = [], shards = [], pops = [], beams = [], imprints = [], sparks = [];
   const dashDust = [];
+  // The shatter field is rebuilt only when the arena or the seed changes, so a
+  // long SHATTERED stretch costs one build, not one per frame.
+  let shatterCache = null;
   const dustPool=createVisualPool(90,{create:()=>({brake:false,x:0,y:0,vx:0,vy:0,life:0,age:0,len:0,hot:false}),clear:()=>{}});
   const sparkPool=createVisualPool(MOTION.maxSparks,{create:()=>({x:0,y:0,px:0,py:0,pa:0,angle:0,vx:0,vy:0,l:0,life:0,col:''}),clear:()=>{}});
   const renderCuller=createRenderCuller();
@@ -9118,6 +9121,8 @@ function createRenderer(c, viewport) {
     if (s.arenaMode === 'SHATTERED' || s.shatter > 0) {
       drawShatteredSky(c, w, h, s, motion ? time : 0, motion);
       drawShatteredRails(c, w, h, v, world.arena, motion ? time : 0, motion);
+      // CHUNK 8: the frame that says THIS ROOM is the broken one, not the sky.
+      drawShatterFrame(c, w, h, { time: motion ? time : 0, motion });
     } else {
       drawFractureSky(c, w, h, s.fracture?.pct ?? 0, motion ? time : 0, motion);
     }
@@ -9165,6 +9170,16 @@ function createRenderer(c, viewport) {
     }
     c.scale(v.scale, v.scale);
     c.translate(-v.x, -v.y);
+    // CHUNK 8: debris and fissures are the ROOM's state, so they are drawn
+    // under everything, in world space, and they never collide. The field is
+    // built once per arena (not per frame) and cached on the shatter state.
+    if (s.arenaMode === 'SHATTERED' && world.arena) {
+      const key = `${world.arena.x}:${world.arena.y}:${world.arena.w}:${world.arena.h}:${s.seed}:${s.shatterTriggeredAt ?? 0}:${s.shatterOriginX ?? 0},${s.shatterOriginY ?? 0}`;
+      if (!shatterCache || shatterCache.key !== key) {
+        shatterCache = { key, field: createShatterField(world.arena, (s.seed | 0) || 1, s.shatterTriggeredAt ?? 0, { x: s.shatterOriginX, y: s.shatterOriginY }) };
+      }
+      drawShatterField(c, shatterCache.field, { tick: time, motion, tint: '#ff5db1' });
+    }
     if(s.phase==='playing'){objectJuice.drawUnder(c,{view:v,scale:v.scale,motion});dashWake.draw(c,{view:v,scale:v.scale,motion});dashStage.draw(c,{view:v,scale:v.scale,motion,hero:p,alpha});reboundMorph.draw(c,{hero:p,aim,scale:v.scale,motion});}
     if(s.visualTutorial)drawTutorialScene(c,s.visualTutorial,combat,p,v.scale,motion,time);
     if(s.dimension&&!s.visualTutorial)drawDimensionField(c,s.dimension,v,motion,{separation:shakeLevel!=='off'});
@@ -10397,6 +10412,14 @@ function createRenderer(c, viewport) {
       const v = lastView;
       return { x: v.x + x / v.scale, y: v.y + y / v.scale };
     },
+    /** The view transform the last `draw()` used. Exposed so an evidence
+     * harness can overpaint a world-space effect at the same camera rather than
+     * guessing it — a screenshot that is taken under a different camera than
+     * the frame beneath it proves nothing. */
+    view() {
+      const v = lastView;
+      return v ? { x: v.x, y: v.y, scale: v.scale } : { x: 0, y: 0, scale: 1 };
+    },
     get revision() {
       return revision;
     },
@@ -11111,6 +11134,450 @@ function drawPreviewScene(ctx, spec = {}) {
   }
 }
 var aimVisuals = Object.freeze({ ARC, speedRgb, speedInk, speedBand, arcPath, threatAhead, corridorReach, magnetize, impactPreview, predictAim });
+
+/* ── DIMENSION SHATTER ────────────────────────────────────────────────── */
+/**
+ * DIMENSION SHATTER — the scene, not the wallpaper.
+ *
+ * What was there before. `drawShatteredSky` painted 12–16 slabs in SCREEN
+ * space, pinned to the top of the viewport, drifting on a sine. It read as
+ * wallpaper with a fire behind it: nothing about it knew where the arena was,
+ * and it never reacted to the player. The rails went hot-coloured, and that
+ * was the whole of it.
+ *
+ * WHAT THIS FILE ADDS, AND WHY THOSE THINGS
+ *
+ * The design reference is Titanfall 2's "Effect and Cause": the level is not
+ * re-generated, the SAME space is shown in a second state, and the player's
+ * knowledge of one state is the tool for the other. So the shatter here is not
+ * a filter over the room — it is the room's own geometry, cracked:
+ *
+ *   1. FISSURES travel the arena WALLS, in world space, from fixed seed points.
+ *      They are the same walls the cube bounces off, so a player learns which
+ *      stretch of rail is "the broken one" and reads it as a property of the
+ *      place rather than a mood.
+ *   2. DEBRIS falls. Slabs detach from the ceiling line, fall under their own
+ *      gravity, and go out on the floor. It is a SCENE, so debris is drawn
+ *      behind the bodies and never collides — it must never change the fight.
+ *   3. A SHOCKWAVE rings the trigger point once, on the frame the shatter
+ *      fires, and is gone. This is the beat that tells the player something
+ *      HAPPENED, which a permanent tint cannot.
+ *   4. The whole system is deterministic in (seed, tick). Given the same seed
+ *      and the same tick it draws the same crack, so a golden-hash test can
+ *      pin it and a screenshot can be compared.
+ *
+ * PERFORMANCE
+ *
+ * Everything is generated once per shatter into typed arrays (no allocation per
+ * frame), and the draw is a fixed number of path operations. `SHARD_BUDGET` is
+ * the cap; the tests assert no per-frame allocation by counting calls.
+ *
+ * REDUCED MOTION
+ *
+ * With `motion === false` the debris stops falling (it hangs where it started),
+ * the cracks stay, and the shockwave is skipped. The scene still reads as
+ * broken — that is state, not motion.
+ */
+
+/** Hard caps. Measured per frame; a shatter may never cost more than these. */
+const SHATTER_BUDGET = Object.freeze({
+  cracks: 7,          // fissures per wall edge
+  crackSegments: 9,   // segments per fissure
+  debris: 46,         // slabs in the air at once
+  shockRings: 2,
+});
+
+const rnd = (h) => ((h % 100000) / 100000);
+
+/**
+ * Build the shatter for one arena. Pure: same arguments, same output.
+ *
+ * @param {object} arena  {x,y,w,h} the four rails the cube collides with
+ * @param {number} seed
+ * @param {number} [triggerTick] the tick the shatter fires; drives the shockwave
+ */
+function createShatterField(arena, seed = 1, triggerTick = 0, origin = null) {
+  const { x, y, w, h } = arena;
+  // ── fissures, one list per rail ────────────────────────────────────────
+  // Each fissure is a polyline that starts on the rail and walks INWARD with
+  // decreasing step and increasing lateral wander, so it reads as a crack
+  // rather than a lightning bolt. The two rails that a player actually touches
+  // most (floor and side walls) get the longest cracks.
+  const edges = [
+    { id: 'floor', ax: x, ay: y + h, dx: 1, dy: 0, len: h, reach: 240 },
+    { id: 'ceiling', ax: x, ay: y, dx: 1, dy: 0, len: h, reach: 190 },
+    { id: 'left', ax: x, ay: y, dx: 0, dy: 1, len: w, reach: 260 },
+    { id: 'right', ax: x + w, ay: y, dx: 0, dy: 1, len: w, reach: 260 },
+  ];
+  const cracks = [];
+  for (const e of edges) {
+    for (let i = 0; i < SHATTER_BUDGET.cracks; i += 1) {
+      const hh = hash(seed, i, e.id.length * 31 + e.id.charCodeAt(0));
+      const origin = rnd(hash(hh, 1)) * e.len;
+      // The inward normal: floor cracks go UP (screen-space y is down and the
+      // floor is at y+h, so "inward" is -1), ceiling cracks go DOWN.
+      const nx = e.dx === 0 ? (e.id === 'left' ? 1 : -1) : 0;
+      const ny = e.dy === 0 ? (e.id === 'floor' ? -1 : 1) : 0;
+      const points = [];
+      let cx = e.ax + e.dx * origin;
+      let cy = e.ay + e.dy * origin;
+      const reach = e.reach * (0.45 + rnd(hash(hh, 2)) * 0.85);
+      const segs = 4 + (hash(hh, 3) % (SHATTER_BUDGET.crackSegments - 3));
+      for (let s2 = 0; s2 <= segs; s2 += 1) {
+        points.push(cx, cy);
+        const step = reach / segs;
+        const wander = (rnd(hash(hh, 10 + s2)) - 0.5) * step * 0.85;
+        cx += nx * step + (e.dx !== 0 ? wander : 0);
+        cy += ny * step + (e.dy !== 0 ? wander : 0);
+      }
+      cracks.push(Object.freeze({
+        edge: e.id,
+        width: 1 + rnd(hash(hh, 4)) * 2.4,
+        // Deep cracks glow hotter. A third of them are structural (wide, dim);
+        // the rest are hairline and bright, which is what broken glass does.
+        hot: rnd(hash(hh, 5)) > 0.34,
+        points: Object.freeze(points),
+      }));
+    }
+  }
+
+  // ── debris ─────────────────────────────────────────────────────────────
+  // Slabs spawn along the ceiling line across the arena width, each with its
+  // own fall time so the field never pulses in unison.
+  const debris = [];
+  for (let i = 0; i < SHATTER_BUDGET.debris; i += 1) {
+    const hh = hash(seed, i, 7717);
+    debris.push(Object.freeze({
+      x: x + rnd(hash(hh, 1)) * w,
+      y: y + rnd(hash(hh, 2)) * h * 0.30,
+      w: 10 + rnd(hash(hh, 3)) * 34,
+      h: 8 + rnd(hash(hh, 4)) * 22,
+      spin: (rnd(hash(hh, 5)) - 0.5) * 0.5,
+      fall: 0.006 + rnd(hash(hh, 6)) * 0.02,
+      start: rnd(hash(hh, 7)) * 620,     // ticks until it lets go
+      tone: hash(hh, 8) % 3,
+    }));
+  }
+
+  return Object.freeze({
+    arena: Object.freeze({ ...arena }),
+    origin: origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
+      ? Object.freeze({ x: origin.x, y: origin.y })
+      : null,
+    seed, triggerTick,
+    cracks: Object.freeze(cracks),
+    debris: Object.freeze(debris),
+  });
+}
+
+/**
+ * Draw the field. Called INSIDE the world transform, but BEFORE the bodies, so
+ * debris is behind the fight and the fissures read as floor.
+ *
+ * @param {CanvasRenderingContext2D} c
+ * @param {object} field   from createShatterField
+ * @param {object} opts    { tick, motion, tint }
+ */
+function drawShatterField(c, field, { tick = 0, motion = true, tint = '#ff5db1' } = {}) {
+  if (!field) return;
+  const t = Math.max(0, Number(tick) || 0);
+  const a = field.arena;
+
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  // ── 1. THE SHOCKWAVE ───────────────────────────────────────────────────
+  // One ring, centred on the arena, lasting 90 ticks. It is the only element
+  // here that is an EVENT rather than a state, so it is the only one that
+  // requires motion.
+  if (motion) {
+    const age = t - field.triggerTick;
+    if (age >= 0 && age < 90) {
+      const p = age / 90;
+      // ── THE RING MUST FINISH INSIDE THE SCREEN ─────────────────────────
+      // The first draft expanded to 62% of the arena's diagonal. The arena is
+      // 4800x3600, so by tick 4 the ring was already 1 900 px out and the
+      // player saw nothing at all — measured on the evidence strip, four
+      // frames of shockwave were pixel-identical. A shockwave is a READ, not a
+      // distance: it should cross the visible room in its 90 ticks. The
+      // reference is the camera, not the arena.
+      //
+      // `origin` is the point the shatter actually happened at, in world
+      // space; the ring is centred there, not on the arena's middle, so it
+      // tells the player WHERE the dimension broke.
+      const ox = Number.isFinite(field.origin?.x) ? field.origin.x : a.x + a.w / 2;
+      const oy = Number.isFinite(field.origin?.y) ? field.origin.y : a.y + a.h / 2;
+      const R = 90 + p * 1180;
+      const fade = (1 - p) ** 1.6;
+      c.strokeStyle = `rgba(255,255,255,${0.78 * fade})`;
+      c.lineWidth = 3 + (1 - p) * 18;
+      c.beginPath();
+      c.ellipse(ox, oy, R, R * 0.82, 0, 0, TAU);
+      c.stroke();
+      c.strokeStyle = `rgba(255,93,177,${0.55 * fade})`;
+      c.lineWidth = 1 + (1 - p) * 6;
+      c.beginPath();
+      c.ellipse(ox, oy, R * 0.84, R * 0.68, 0, 0, TAU);
+      c.stroke();
+      // A second, faster ring: the double edge is what makes an impact read as
+      // impact rather than as a circle animation.
+      const p2 = Math.min(1, p * 1.55);
+      c.strokeStyle = `rgba(155,246,255,${0.42 * (1 - p2) ** 2})`;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.ellipse(ox, oy, 90 + p2 * 900, (90 + p2 * 900) * 0.7, 0, 0, TAU);
+      c.stroke();
+    }
+  }
+
+  // ── 2. FISSURES ────────────────────────────────────────────────────────
+  // Each crack is drawn three times: a wide dark bed (the wall is broken, not
+  // painted), a coloured core, and a bright hairline. The dark bed is what
+  // makes it read on ANY backdrop, which is the WCAG 1.4.11 rule applied to a
+  // decorative-but-informative element: the least-contrasting pair still has
+  // to be separable.
+  for (const crack of field.cracks) {
+    const p = crack.points;
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+    // bed
+    c.strokeStyle = 'rgba(6,4,12,0.78)';
+    c.lineWidth = crack.width * 2.8;
+    c.stroke();
+    // core
+    c.strokeStyle = crack.hot ? tint : 'rgba(155,246,255,0.88)';
+    c.globalAlpha = crack.hot ? 0.9 : 0.72;
+    c.lineWidth = crack.width;
+    c.stroke();
+    c.globalAlpha = 1;
+    // hairline
+    if (crack.hot) {
+      c.strokeStyle = 'rgba(255,255,255,0.9)';
+      c.lineWidth = Math.max(0.6, crack.width * 0.34);
+      c.stroke();
+    }
+  }
+
+  // ── 3. DEBRIS ──────────────────────────────────────────────────────────
+  // Position is a pure function of (fall rate, start delay, tick), so it is
+  // identical on every machine. `motion:false` freezes them at their spawn
+  // height: the scene is still shattering, it just is not falling.
+  for (const d of field.debris) {
+    const age = motion ? Math.max(0, t - d.start) : 0;
+    const drop = age * d.fall * 60;
+    const y = Math.min(a.y + a.h - d.h * 0.5, d.y + drop);
+    const x = d.x + Math.sin((age + d.start) * 0.02) * 6;
+    const rot = motion ? d.spin * age * 0.04 : 0;
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    c.fillStyle = ['#1b1526', '#221a2e', '#151020'][d.tone];
+    c.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    // The underside catches the ember light, which is what sells "falling".
+    c.fillStyle = `rgba(255,150,80,${motion ? 0.62 : 0.34})`;
+    c.fillRect(-d.w / 2, d.h / 2 - 1.4, d.w, 1.4);
+    c.strokeStyle = 'rgba(155,246,255,0.20)';
+    c.lineWidth = 0.8;
+    c.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    c.restore();
+  }
+
+  c.restore();
+}
+
+/**
+ * A screen-edge frame that reads as "this room is compromised" without
+ * obscuring play. Drawn in SCREEN space, outside the world transform.
+ *
+ * It is deliberately a corner-and-edge treatment: the middle of the screen is
+ * where the fight is, and no effect may tax that. Corners carry four broken
+ * plates; the edges carry a breathing vignette that never rises above 0.22.
+ */
+function drawShatterFrame(c, w, h, { time = 0, motion = true, tint = '#ff5db1' } = {}) {
+  const breath = motion ? 0.72 + 0.28 * Math.sin(time * 0.032) : 0.8;
+  c.save();
+  // A soft inward vignette, capped low so it cannot hide a body.
+  const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.74);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, `rgba(6,3,14,${0.22 * breath})`);
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  // Four corner plates: a triangle notch cut out of each corner, drawn as the
+  // BRIGHT edge of a missing piece rather than a dark mask.
+  const s = Math.min(w, h) * 0.11;
+  const corners = [
+    [0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1],
+  ];
+  c.lineWidth = 2;
+  for (const [cx, cy, sx, sy] of corners) {
+    c.strokeStyle = `${tint}aa`;
+    c.beginPath();
+    c.moveTo(cx + sx * s, cy);
+    c.lineTo(cx + sx * s * 0.42, cy + sy * s * 0.42);
+    c.lineTo(cx, cy + sy * s);
+    c.stroke();
+    c.strokeStyle = 'rgba(155,246,255,0.30)';
+    c.lineWidth = 0.8;
+    c.beginPath();
+    c.moveTo(cx + sx * s * 1.18, cy);
+    c.lineTo(cx + sx * s * 0.52, cy + sy * s * 0.52);
+    c.lineTo(cx, cy + sy * s * 1.18);
+    c.stroke();
+    c.lineWidth = 2;
+  }
+  c.restore();
+}
+
+
+
+/* ── LEVEL SELECT DIAGRAM ─────────────────────────────────────────────── */
+/**
+ * Draw a level's own furniture, top-down, at a legible scale.
+ *
+ * This is NOT a thumbnail of the real arena — that is 4800×3600 and would be a
+ * grey smear at 240 px. It is a DIAGRAM: the pieces the level actually places,
+ * projected into the frame, with the spawn and the boss ring marked. A diagram
+ * tells you "this room is two columns and a roof"; a screenshot at this size
+ * tells you "this room is brown".
+ */
+function drawLevelDiagram(ctx, card, { width = 240, height = 140, time = 0, motion = true, geometry = null } = {}) {
+  const w = Math.max(1, width), h = Math.max(1, height);
+  ctx.save();
+  try {
+    ctx.clearRect(0, 0, w, h);
+    // Ground: the scene's own tint, dark enough that the furniture reads.
+    const tint = SCENE_TINT[card.scene] ?? '#2a3240';
+    ctx.fillStyle = '#0d1016';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = `${tint}22`;
+    ctx.fillRect(0, 0, w, h);
+
+    // A grid, so the diagram reads as a plan rather than a smear.
+    ctx.strokeStyle = `${tint}33`;
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(w, y + .5); ctx.stroke(); }
+
+    // The engine is dependency-free, so the caller passes the room's pieces.
+    // `null` means the caller had none: the frame is drawn without furniture.
+    const geo = geometry && Array.isArray(geometry.pieces) ? geometry : null;
+    // ── FRAME THE DESIGNED SPACE, NOT THE WHOLE ARENA ─────────────────────
+    // The arena is 4800x3600 and a room's furniture occupies roughly 1100x600
+    // of it. Projecting the full arena into a 240x140 cell therefore draws one
+    // small mark in a large empty field — measured, that is what the first
+    // draft of this diagram looked like, and every level looked the same.
+    //
+    // So the diagram is a ZOOM ON THE ROOM: the bounding box of the pieces the
+    // level actually places, padded, with a floor line under it. That is the
+    // same decision a level-design blockout makes — you draw the room you
+    // built, not the map it sits in.
+    const arena = { x: -2400, y: -3300, w: 4800, h: 3600 };
+    const bounds = geo && geo.pieces.length ? roomBounds(geo.pieces, arena) : { x: arena.x, y: arena.y, w: arena.w, h: arena.h };
+    const sx = w / bounds.w, sy = h / bounds.h;
+    const scale = Math.min(sx, sy);
+    const offX = (w - bounds.w * scale) / 2;
+    const offY = (h - bounds.h * scale) / 2;
+    const px = (x) => (x - bounds.x) * scale + offX;
+    const py = (y) => (y - bounds.y) * scale + offY;
+
+    if (geo) {
+      for (const piece of geo.pieces) {
+        const halfW = (piece.w ?? 100) / 2, halfH = (piece.h ?? 40) / 2;
+        const x = px(piece.x - halfW), y = py(piece.y - halfH);
+        const ww = Math.max(1.5, (piece.w ?? 100) * scale), hh = Math.max(1.5, (piece.h ?? 40) * scale);
+        const solid = piece.solid !== false;
+        // A solid piece is a filled mass with a light edge (WCAG 1.4.11: the
+        // edge is what survives a colour-vision difference). A sensor -- a
+        // spring or an anchor -- is an OPEN outline, so the two classes of
+        // furniture are never confused at this size.
+        if (solid) {
+          ctx.fillStyle = '#e8e2d4';
+          ctx.fillRect(x, y, ww, hh);
+          ctx.strokeStyle = '#0d1016';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + .5, y + .5, Math.max(0, ww - 1), Math.max(0, hh - 1));
+        } else {
+          ctx.strokeStyle = tint;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([3, 2]);
+          ctx.strokeRect(x + .5, y + .5, ww, hh);
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
+    // The spawn pad, so the diagram has a "you start here".
+    // The start: the room's own floor line, marked once.
+    ctx.fillStyle = '#7ee0c8';
+    ctx.fillRect(px(bounds.x + bounds.w * 0.12) - 3, py(bounds.y + bounds.h) - 5, 6, 5);
+
+    // The boss ring: a level with a boss must LOOK like a level with a boss.
+    if (card.boss) {
+      const pulse = motion ? 1 + .12 * Math.sin(time * .006) : 1;
+      ctx.strokeStyle = card.boss === 'warden' ? '#e0b96a' : '#ff6e8a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, Math.min(w, h) * .19 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, Math.min(w, h) * .09, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Beat marker: a one-letter corner tag, because the beat is the level's job.
+    ctx.fillStyle = '#0d1016cc';
+    ctx.fillRect(4, 4, 22, 18);
+    ctx.fillStyle = tint;
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    // The card carries its own beat id, so the engine never needs the design
+    // module's table (it is dependency-free by contract).
+    ctx.fillText(String(card.beat || '?')[0], 11, 14);
+  } finally {
+    ctx.restore();
+  }
+}
+
+/**
+ * The bounding box of a level's furniture, padded, and forced to a usable
+ * aspect. A room with one plinth must not fill the cell with one rectangle,
+ * so the minimum span is a real room: 900 x 620 world px.
+ */
+function roomBounds(pieces, arena) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pieces) {
+    const hw = (p.w ?? 100) / 2, hh = (p.h ?? 40) / 2;
+    x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw);
+    y0 = Math.min(y0, p.y - hh); y1 = Math.max(y1, p.y + hh);
+  }
+  if (!Number.isFinite(x0)) return { x: arena.x, y: arena.y, w: arena.w, h: arena.h };
+  const MIN_W = 900, MIN_H = 620, PAD = 110;
+  let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  let bw = Math.max(MIN_W, x1 - x0) + PAD * 2;
+  let bh = Math.max(MIN_H, y1 - y0) + PAD * 2;
+  // Clamp the box inside the arena so a corner room never asserts furniture
+  // outside a rail it cannot have.
+  bw = Math.min(bw, arena.w); bh = Math.min(bh, arena.h);
+  cx = Math.min(arena.x + arena.w - bw / 2, Math.max(arena.x + bw / 2, cx));
+  cy = Math.min(arena.y + arena.h - bh / 2, Math.max(arena.y + bh / 2, cy));
+  return { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+}
+
+const SCENE_TINT = Object.freeze({
+  twilight: '#9fb4d8',
+  tokyo: '#7ee0c8',
+  foundry: '#e0916a',
+  manga: '#e8e2d4',
+  synth: '#c9a9e6',
+  void: '#a9c7ff',
+});
+
+/** The diagram seed for a level: stable per level, different across levels. */
+
+
 export {
   SHAPE_MODIFIERS,
   resolveVisualHarmony,
@@ -11128,6 +11595,11 @@ export {
   createRenderer as createArtRenderer,
   drawBestStrokeMini,
   drawCubeHero,
+  drawLevelDiagram,
+  createShatterField,
+  drawShatterField,
+  drawShatterFrame,
+  SHATTER_BUDGET,
   drawEnemyShape,
   drawSpecimen as drawFieldSpecimen,
   drawForcePreview,

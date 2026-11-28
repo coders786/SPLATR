@@ -24,3 +24,5 @@ docs/enemy-kit-evidence/recover-*.png
 # per-verb enemy-kit frames.
 docs/chunk5-evidence/frames/
 docs/chunk5-evidence/session.json
+# Chunk 8 evidence: the four sheets are committed, the per-beat frames are not.
+docs/level-select-evidence/frames/

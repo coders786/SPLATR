@@ -14,9 +14,11 @@ Implementation status, against the exit tests in Part 9:
 | 2 | Store removal + refund | **done** | `npm test` green; no `world` in `SLOTS`/`ITEMS` |
 | 3 | Geometry kit | **done** | a bot banks off a plinth and uses a spring; no soft-lock in 20 seeds × 12 levels. `docs/level-screenshots/` |
 | 4 | Enemy kit v1 | **done** | `validateAttack` green ×19; F3/F4 hold over 10 seeds; 43/43 golden combat traces unchanged. `docs/enemy-kit-evidence/` |
-| 5 | New roles + bosses | not started | |
+| 5 | New roles + bosses | **done** | 29 attacks / 13 kinds; warden's 4 phases reachable; 30 min @ 20 fps, all 10 new verbs + 4 roles seen. `docs/chunk5-evidence/` |
 | 6 | Dimension Break | not started | |
 | 7 | Balance + QA | not started | |
+| 8 | Level select + authored programme | **done** | 72 designed rooms, 5 beats; act rail + lock states; `docs/level-select-evidence/` |
+| 9 | Scene-space Dimension Shatter | **done** | arena fissures, falling debris, origin-centred shockwave; reduced-motion safe |
 
 Two deviations from the plan, both deliberate and documented in the code:
 

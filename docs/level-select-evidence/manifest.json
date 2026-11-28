@@ -1,0 +1,28 @@
+{
+  "method": "Level select + programme + shatter, from production modules on a native canvas. The programme sheet draws every one of the 72 authored rooms with the same geometryFor() the game builds from; the select screens render the same data objects the dialog renders.",
+  "shots": [
+    "programme.png",
+    "level-select-fresh.png",
+    "level-select-midrun.png",
+    "shatter.png"
+  ],
+  "rooms": 72,
+  "shatterFrames": [
+    {
+      "age": 4,
+      "file": "shatter-004.png"
+    },
+    {
+      "age": 26,
+      "file": "shatter-026.png"
+    },
+    {
+      "age": 54,
+      "file": "shatter-054.png"
+    },
+    {
+      "age": 88,
+      "file": "shatter-088.png"
+    }
+  ]
+}

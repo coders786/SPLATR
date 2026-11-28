@@ -40,6 +40,8 @@ import { createAudio } from './audio.js';
 import { createPokiBridge } from './poki.js';
 import { freshSeed, openingFacing } from './levels.js';
 import { TYPES, SPECIES } from './shapes.js';
+import { createLevelSelect, progressFrom } from './level-select.js';
+import { TOTAL_LEVELS } from './level-plan.js';
 import { drawStrokePrint } from './print.js';
 import { SPEEDS, setSpeed, speedIndexOf, speed } from './pace.js';
 import { TIERS } from './motion.js';
@@ -1155,7 +1157,7 @@ function restoreField({resume = true} = {}) {
 // twilight, which would paint the wrong backdrop for the first twelve levels.
 // Module scope: both start() and the music beat in safeStep() need it.
 function sceneOf(state) { return state.scene || sceneFor(state.wave?.number || 1).id; }
-function start({learningGround:learn=false}={}) {
+function start({learningGround:learn=false,startLevel=1}={}) {
   if(customize?.isOpen||controlPractice?.isOpen||teaching?.isOpen) return;
   delete game.dataset.frameFault;
   // CHUNK 7: a new run starts with a clean diagnostic slate, and says so.
@@ -1180,7 +1182,10 @@ function start({learningGround:learn=false}={}) {
   // separate path: one auto-picked card per clear, no UI, no stop. Both flags
   // exist because one means "ask the player" and the other means "give it to
   // them". See src/post.js.
-  else run = createRun(seed, event, {waveMode:true,continuous:true,catalogRewards:false,postRewards:true,viewport:renderer.questView(),equipment:customize?.snapshot(),combatTrace,fracturePct:fractureMirror});
+  // THE LEVEL SELECT ENTRY POINT. `startLevel` is the number the director's own
+  // ladder would have reached, so a chosen room is entered through exactly the
+  // same path a played run arrives by: same scene, same kit, same boss slot.
+  else run = createRun(seed, event, {waveMode:true,continuous:true,catalogRewards:false,postRewards:true,viewport:renderer.questView(),equipment:customize?.snapshot(),combatTrace,fracturePct:fractureMirror,startLevel});
   // QA/debug handle: ?debug in the URL or riot.debug=1 in localStorage exposes
   // the live run to automated playtests. Never set for an ordinary player.
   if (new URLSearchParams(location.search).has('debug') || storage.get('debug', '0') === '1') window.__riot = run;
@@ -1316,7 +1321,7 @@ function open(next) {
          shopping trip in the middle of a wave. */
       const panel = $('pause-page');
       if (panel) panel.dataset.intrusion = String(automatic);
-      for (const id of ['pause-manual', 'pause-options', 'pause-practice', 'pause-shop']) {
+      for (const id of ['pause-manual', 'pause-options', 'pause-practice', 'pause-shop', 'pause-level-select']) {
         const node = $(id);
         if (node) node.hidden = automatic;
       }
@@ -1420,6 +1425,36 @@ $('skip-room').onclick = () => {
 };
 $('pause-btn').onclick = () => {
   if (active() || (resumeGrace.active && !dialog.open)) { pauseCause = 'paused'; open('pause'); }
+};
+// ── LEVEL SELECT ─────────────────────────────────────────────────────────
+// Progress is the furthest level a run has REACHED, stored as `bestLevel`.
+// It is read once per open, so clearing a level and coming back here shows the
+// new room without a reload.
+const levelSelectProgress = () => {
+  let best = 0;
+  try { best = Math.max(0, Math.floor(Number(storage.get('bestLevel', 0)) || 0)); } catch { best = 0; }
+  // `bestLevel` is the furthest level REACHED, which is exactly what the select
+  // needs. A fresh profile has reached level 1, not zero.
+  return best || 1;
+};
+function openLevelSelect() {
+  // Rebuild the data each open rather than mutating a cached copy: the whole
+  // point of coming back here is that the programme has moved on.
+  const fresh = createLevelSelect({
+    reached: levelSelectProgress(),
+    motion: () => opts.motion !== false,
+    onStart: (level) => {
+      fresh.destroy();
+      if (dialog.open) dialog.close();
+      start({ startLevel: level });
+    },
+  });
+  document.querySelector('#game')?.append(fresh.dialog) ?? document.body.append(fresh.dialog);
+  fresh.open();
+}
+$('pause-level-select').onclick = () => {
+  if (dialog.open) dialog.close();
+  openLevelSelect();
 };
 $('manual-btn').onclick = $('pause-manual').onclick = () => open('manual');
 $('options-btn').onclick = $('pause-options').onclick = () => open('options');

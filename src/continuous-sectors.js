@@ -25,10 +25,24 @@ import {geometryFor,validateSheet} from './level-geometry.js';
 //                    on here would stop the field at every clear (verified: the
 //                    run parked in `phase:'choose'` with no picker on screen).
 //   postRewards    — one auto-picked card per clear, no UI, no stop.
-export function createContinuousDirector({seed,world,combat,state,emit=()=>{},catalogRewards=false,postRewards=false,onUpgrade=null,onRush=null}) {
+export function createContinuousDirector({seed,world,combat,state,emit=()=>{},catalogRewards=false,postRewards=false,onUpgrade=null,onRush=null,startLevel=1}) {
  const cells=new Map(), arena=world.arena;
- const wave=state.wave={number:1,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
- const arcade=state.arcade={sector:1,rest:null};
+ // ── START LEVEL ──────────────────────────────────────────────────────────
+ // The level select needs to put the player INTO a chosen level, not only at
+ // level 1. `startLevel` is the number the director's own ladder would have
+ // reached, so every derived value (scene, local, lap, chapter, boss, kit)
+ // is recomputed from it by the same functions a played run uses. Nothing is
+ // spliced in or special-cased: `number` is seeded and the ladder takes it
+ // from there, exactly like a run that walked there.
+ const first=Math.max(1,Math.floor(Number(startLevel)||1));
+ // The scene follows from the level, so a run that STARTS at level 30 opens in
+ // the right backdrop. Without this the renderer falls back to its twilight
+ // default and a level select entry point would be visually wrong until the
+ // first level clear.
+ state.scene=sceneFor(first).id;
+ state.band=first;
+ const wave=state.wave={number:first,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
+ const arcade=state.arcade={sector:first,rest:null};
  function encounter(){
   const p=world.player.position;
   // Keep each new formation near the player without forcing movement through a
