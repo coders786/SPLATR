@@ -53,6 +53,8 @@ const raw={
  body:['M12 2 22 7V17L12 22 2 17V7ZM2 7 12 12 22 7M12 12V22','M12 2V7'],
  core:['M12 2 22 12 12 22 2 12ZM12 7 17 12 12 17 7 12Z','M12 2V7M17 12H22'],
  tail:['M3 15 21 3 16 15 9 18 4 22 5 16M9 11 5 7 2 8 5 16','M9 14 17 7'],
+ // A folded route with three stops: the level ATLAS, not a list icon.
+ map:['M2 5 8 3 16 6 22 3V19L16 21 8 18 2 21ZM8 3V18M16 6V21','M5 10 5 10M11 12 11 12M19 8 19 8'],
 };
 export const UI_ICONS=Object.freeze(Object.fromEntries(Object.entries(raw).map(([name,paths])=>[name,Object.freeze([...paths])])));
 export const BUFF_ICONS=Object.freeze({fleet:'speed',reach:'reach',breaker:'breaker',linger:'linger',bounty:'score',guard:'guard',barrier:'shield',comet:'rocket',cleaver:'hammer',duelist:'glass',bastion:'twinshield'});
@@ -62,4 +64,4 @@ export function iconMarkup(name){return `<svg class="ui-icon" data-ui-icon="${na
 export function iconNode(name,doc=document){const host=doc.createElement('span');host.innerHTML=iconMarkup(name);return host.firstElementChild;}
 export function prependIcon(element,name){if(!element)return;element.querySelector(':scope > svg.ui-icon,:scope > svg.icon')?.remove();element.prepend(iconNode(name,element.ownerDocument));element.dataset.icon=name;}
 /** Preserve the existing sprite IDs and audio/fullscreen adapters. */
-export function installIconSprite(doc=document){for(const [id,name]of Object.entries({play:'play',pause:'pause',arrow:'forward',guide:'guide',options:'settings',sound:'sound',mute:'mute',full:'full',trophy:'trophy'})){const symbol=doc.getElementById(`i-${id}`);if(symbol)symbol.innerHTML=iconPaths(name);}}
+export function installIconSprite(doc=document){for(const [id,name]of Object.entries({play:'play',pause:'pause',arrow:'forward',guide:'guide',options:'settings',sound:'sound',mute:'mute',full:'full',trophy:'trophy',map:'map'})){const symbol=doc.getElementById(`i-${id}`);if(symbol)symbol.innerHTML=iconPaths(name);}}

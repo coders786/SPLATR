@@ -1792,7 +1792,24 @@ sceneGallery = createSceneGallery({
   paint: (ctx, w, h, card) => drawWorldIdentity(ctx, w, h, { world: card.id, time: 0, motion: false, sector: 1 }),
   motion: () => opts.motion,
 });
-const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Scenes';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
+/* ── THE LEVEL SELECT WAS A PAUSE-MENU SECRET ────────────────────────────
+   A 72-room atlas already existed -- six acts, each room drawn from its own
+   geometry, with plates, beats and lessons. Its ONLY entry point was
+   `#pause-level-select`, so a player had to start a run and pause it to find
+   the map of the game. From the main menu it was unreachable, which reads as
+   "there is no level system".
+   It is now the third thing on the menu, named the way a player names it.
+   `openLevelSelect` is defined above this point in the module. */
+const levelsButton=document.createElement('button');
+levelsButton.id='levels-btn';levelsButton.className='choice quiet';
+levelsButton.innerHTML='<svg class="icon"><use href="#i-map" /></svg><span>Levels</span>';
+levelsButton.onclick=()=>openLevelSelect();
+$('main-nav').append(levelsButton);
+/* ── "SCENES" DID NOT SAY WHAT IT WAS ─────────────────────────────────────
+   The menu entry was one word next to GARAGE, and the word describes the
+   BACKDROPS, not a game mode. A player reasonably asked "what is scenes in
+   this menu". The entry now names the thing it opens. */
+const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes you unlock by clearing twelve levels each. Art, not gameplay.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
 for(const [id,name]of Object.entries({'start-btn':'play','manual-btn':'guide','options-btn':'settings','customize-btn':'shop','resume-btn':'play','pause-restart':'retry','pause-practice':'practice','pause-manual':'guide','pause-options':'settings','retry-btn':'retry','home-btn':'back','end-btn':'back'}))prependIcon($(id),name);
