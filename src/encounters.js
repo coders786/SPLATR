@@ -8,7 +8,7 @@ const themes=Object.freeze([
 ].map(Object.freeze));
 const mixSeed=value=>{let n=value>>>0;n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);return (n^(n>>>16))>>>0;};
 const normalize=n=>Math.max(1,Number.isFinite(n)?Math.floor(n):1);
-export function encounterBrief(number,seed){
+export function encounterBrief(number,seed,sheet=null){
  // ── HOW MANY BODIES IS A FIGHT? ──────────────────────────────────────────
  //
  // The wave grew to 30 bodies, and the COMBAT only ever presents one or two
@@ -32,7 +32,23 @@ export function encounterBrief(number,seed){
  //
  // The teaching spine is untouched: level 1 is still 12 with a single Pulse,
  // and the Crown/Regent milestone still lands on the fifth wave of each cycle.
- number=normalize(number);const theme=themes[(number-1)%5],cycle=Math.floor((number-1)/5),total=Math.min(18,12+(number-1));
+ number=normalize(number);const theme=themes[(number-1)%5],cycle=Math.floor((number-1)/5);
+ // ── READS THE SHEET'S THREAT, INSTEAD OF IGNORING IT ────────────────────
+ //
+ // This line used to be `total=Math.min(18,12+(number-1))`. Measured across
+ // all 72 levels, that meant exactly eighteen enemies from level 7 onwards:
+ // levels 7, 24, 41 and 72 fielded the SAME field. The `sheet` argument was
+ // accepted and never read, so the whole 12-room ladder -- and the scene
+ // scaling on top of it -- had no effect on how many bodies a room held.
+ //
+ // `sheet.budget` is now the authority when it is supplied, and the old
+ // curve is the fallback for callers without one (tests, the training yard).
+ // The 18 is gone as a ceiling; the room's spawn capacity is the real limit
+ // and `planEncounter` already throws rather than under-filling silently.
+ const authored=sheet&&Number.isFinite(sheet.budget)&&sheet.budget>0
+   ? Math.round(sheet.budget)
+   : Math.min(18,12+(number-1));
+ const total=authored;
  const counts={fang:total};
  const add=(kind,n)=>{counts[kind]=n;counts.fang-=n;};
  if(number===1)add('pulse',1);
@@ -52,13 +68,22 @@ export function encounterBrief(number,seed){
   // loss), then Mirror (punishes autopilot). Each appears a couple of levels
   // after the base verb it answers, so a player meets the counter-question
   // only once the question is familiar.
-  const roster=number<4?['bastion','pulse']
-    :number<6?['bastion','pulse','fork']
-    :number<8?['bastion','pulse','fork','rift','lobber']
-    :number<10?['bastion','pulse','fork','rift','lobber','snare']
+  /* The roster gates were ABSOLUTE level numbers (`number<4`, `number<6`...).
+     Past level 10 every role was already unlocked, so from act 1's second
+     half onward the draft never widened again and a level-72 room could
+     field the same mix as a level-11 one. The gates are now scene-LOCAL, so
+     each act re-earns its roster inside its own twelve rooms, and the roster
+     only ever widens. */
+  const local=sheet&&Number.isFinite(sheet.local)?sheet.local:((number-1)%12)+1;
+  const roster=local<4?['bastion','pulse']
+    :local<6?['bastion','pulse','fork']
+    :local<8?['bastion','pulse','fork','rift','lobber']
+    :local<10?['bastion','pulse','fork','rift','lobber','snare']
     :cycle<2?['bastion','pulse','fork','rift','lobber','snare','mirror']
     :['bastion','pulse','fork','rift','well','lobber','snare','mirror'];
-  const budget=1+Math.floor(roll()*Math.min(4,1+cycle+Math.floor(number/3)));
+  // How many extra roles get drafted scales with the scene too, not only the
+  // five-wave cycle, or act 6 is drafted exactly like act 1.
+  const budget=1+Math.floor(roll()*Math.min(4,1+cycle+Math.floor(local/3)));
   for(let i=0;i<budget&&counts.fang>5;i++){const kind=roster[Math.floor(roll()*roster.length)];if((counts[kind]||0)>=4)continue;counts[kind]=(counts[kind]||0)+1;counts.fang--;}
  }
  const threat=Object.entries(counts).filter(([kind,n])=>kind!=='fang'&&n>0).map(([kind,n])=>`${n} ${kind.toUpperCase()}`).join(' / ')||'LIGHT TARGETS';
@@ -72,7 +97,7 @@ export function encounterBrief(number,seed){
  */
 export function planEncounter(seed,number,player={x:0,y:0},intensity=0,sheet=null){
  player={x:Number.isFinite(player?.x)?player.x:0,y:Number.isFinite(player?.y)?player.y:0};
- const brief=encounterBrief(number,seed);
+ const brief=encounterBrief(number,seed,sheet);
  const bonus=Math.min(6,Math.max(0,Math.floor(Number(intensity)||0))*2);
  // Total fields this wave: the base budget plus the fracture escalation,
  // still under the 36-cell grid minus player-clearance slack.

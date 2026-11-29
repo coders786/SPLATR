@@ -218,8 +218,78 @@ export const LEVEL_SHEET = Object.freeze(
   ].map(Object.freeze),
 );
 
-/** Sheet row for a level, by local index. */
-export const sheetFor = (n) => LEVEL_SHEET[levelLocal(n) - 1];
+/**
+ * ── SCENE SCALING: WHY ACT 6 IS NO LONGER ACT 1 ───────────────────────────
+ *
+ * `LEVEL_SHEET` is one authored twelve-room ladder, and `sheetFor` returned it
+ * for every scene. Measured across all 72 rooms:
+ *
+ *   L1  budget 7   ...  L12 budget 34
+ *   L13 budget 7   ...  L24 budget 34      <- the ladder RESETS
+ *   ...                                    <- five times, identical
+ *
+ * So a player who had cleared thirty-six rooms met the same seven enemies as
+ * their first-ever room, and total difficulty peaked at exactly 34 six
+ * separate times. What a scene changed was the background and the room
+ * geometry; the threat never carried. That is the "progression is too fast /
+ * too flat" report in numbers: a scene break feels like a wipe because it is
+ * one, and no act is harder than the act before it.
+ *
+ * The fix keeps the authored ladder and scales it by scene. Scene 1 is the
+ * tutorial ladder unchanged (1.00x) -- it teaches, so it must stay honest.
+ * Each further act multiplies the fielded threat, so the same twelve-room
+ * rhythm escalates instead of repeating:
+ *
+ *   scene 1  1.00x   budget  7 .. 34
+ *   scene 2  1.15x   budget  8 .. 39
+ *   scene 3  1.30x   budget  9 .. 44
+ *   scene 4  1.45x   budget 10 .. 49
+ *   scene 5  1.60x   budget 11 .. 54
+ *   scene 6  1.75x   budget 12 .. 60
+ *
+ * The multiplier is applied to the BUDGET ONLY. `plateau`, `motif` and `kit`
+ * are authored facts about the room and are untouched: level 5 and level 9
+ * are still the breathing rooms in every act, because a rest stop that moves
+ * is not a rest stop. Boss levels keep their authored budget floor so the
+ * boss room never fields a smaller escort than the room before it.
+ */
+
+/** Threat multiplier for a scene index (0-based). Scene 1 is authored. */
+export const SCENE_THREAT = Object.freeze([1, 1.15, 1.3, 1.45, 1.6, 1.75]);
+
+/** Each full lap of the six scenes multiplies the field again. */
+export const LAP_THREAT = 1.75;
+
+/** Levels past the authored six scenes keep climbing, one step per lap. */
+export const threatScaleFor = (n) => {
+  /* The climb is MONOTONIC across the whole run, including past the authored
+     six scenes. `sceneIndex` laps back to 0 after scene 6, so the base alone
+     would drop a lap-2 player from 60 threats at L72 to 8 at L73 -- the same
+     reset this fix exists to remove, one lap out. The lap factor is applied to
+     the CONTINUOUS scene count instead, so L73 continues from L72. */
+  const level = Math.max(1, Math.floor(Number(n)) || 1);
+  const index = Math.max(0, sceneIndex(level));
+  // Whole scenes already completed in this run. Level 1 is scene 0, so L73
+  // (scene index 6) has completed six scenes and is one lap out.
+  const completedScenes = Math.floor((level - 1) / LEVELS_PER_SCENE);
+  const laps = Math.floor(completedScenes / SCENE_THREAT.length);
+  const base = SCENE_THREAT[index % SCENE_THREAT.length];
+  return base * Math.pow(LAP_THREAT, laps);
+};
+
+/**
+ * Sheet row for a level, by local index, with the scene's threat scale folded
+ * into `budget`. Every other field is the authored one, unchanged.
+ *
+ * Returns a frozen copy rather than the shared row: a caller that mutated
+ * `sheet.budget` would silently rebalance the whole game.
+ */
+export const sheetFor = (n) => {
+  const row = LEVEL_SHEET[levelLocal(n) - 1];
+  const scale = threatScaleFor(n);
+  if (!row || scale === 1) return row;
+  return Object.freeze({ ...row, budget: Math.round(row.budget * scale) });
+};
 
 /**
  * How many levels the authored programme contains: six scenes of twelve.
