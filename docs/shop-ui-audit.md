@@ -16,7 +16,7 @@ shelf pills in a 2×2 grid, a card grid, a live combat preview on the right. The
 visual language is coherent — dark navy, lime accent, monospace labels. As a
 first impression it does not look broken.
 
-It is broken in six places, and they are all things a real player hits inside
+It was broken in a dozen places, and they are all things a real player hits inside
 the first thirty seconds.
 
 ## The defects, in the order a player meets them
@@ -126,6 +126,7 @@ All numbers below are `getBoundingClientRect()` reads from the rebuilt
 | **S11** | selected shelf blurb **dark-on-lime at 55% opacity** | `rgb(20,16,30)` at **opacity 1** on `rgb(217,233,171)` | explicit ink + opacity on `[aria-pressed=true]` |
 | **S12** | `250` and `200` both labelled **`= 2 RUNS`** | `≈ 2 RUNS` for rounded prices, `= N RUNS` only when exact | `effortLabel()` compares `price % perRun` |
 | **S12b** | `SAVE 4` read as "save 4 credits" | `SAVE FOR 4`, with a compact `+4` under 1200px | shelf summary wording + a compact form the pill can fit |
+| **S14** | stage box **618×208** (ratio **2.98**) around **640×400** art (**1.6**) — `object-fit:contain` letterboxed a third of the picture; the caption grid overlapped its rows, truncated "Broken Oni" and "Danger Beacon", and overprinted the coin, `250` and `= 2 RUNS` in one cell | stage **657×262** at 720p and **749×390** at 900p (ratio **1.92**, close to the art); **0 caption defects** — no intersection, no escape, no truncation — at all four viewports | stage column takes the larger share; caption rows are content-sized; name spans row 1, price and effort take separate cells on row 3 |
 | **S13** | on the pale panel: `"Go light."` at **1.04:1**, kicker **1.55:1**, steps **1.3–1.4:1** — the pane that explains the purchase was the pane you could not read | **0 contrast failures** at 1440×900, 1280×720 and 1024×640 | paper-panel ink overrides for `.ability-headline`, `.ability-kicker`, `.ability-steps dt/dd` |
 
 ## Two findings that were wrong, and what the browser said instead
