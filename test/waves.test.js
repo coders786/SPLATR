@@ -13,8 +13,12 @@ test('finite wave: no stream rescue, last enemy gates rest, real platform and th
  clear(r);assert.equal(r.state.wave.phase,'return');assert.ok(r.world.engine.world.bodies.some(b=>b.label==='wave-rest'));assert.equal(r.state.wave.spawnPadGone,true);assert.ok(r.world.geometry.includes(r.state.wave.platform));
  assert.equal(r.chooseWaveBuff('fleet'),false);land(r);assert.equal(r.state.wave.phase,'choose');assert.equal(r.state.wave.offers.length,3);assert.equal(new Set(r.state.wave.offers.map(x=>x.id)).size,3);
  const clock=r.world.clock;for(let i=0;i<50;i++)r.tick();assert.equal(r.world.clock,clock);assert.equal(r.chooseWaveBuff('bogus'),false);
- const buff=r.state.wave.offers[0];assert.equal(r.chooseWaveBuff(buff.id),true);assert.equal(r.state.wave.number,2);assert.equal(r.state.wave.phase,'combat');assert.equal(r.combat.enemies.size,15);assert.equal(r.state.waveBuff.id,buff.id);assert.equal(r.state.wave.platform,null);assert.equal(r.world.geometry.length,0);assert.equal(r.chooseWaveBuff(buff.id),false);
- clear(r);assert.equal(r.state.waveBuff,null);assert.equal(r.state.dashSpeed,1);assert.equal(r.state.wave.expiredBuff.id,buff.id);land(r);assert.equal(r.state.wave.phase,'choose');const second=r.state.wave.offers.find(x=>x.id!==buff.id);r.chooseWaveBuff(second.id);assert.equal(r.state.waveBuff.id,second.id);assert.equal(r.state.dashSpeed,second.speed||1);assert.equal(r.combat.enemies.size,18);
+ const buff=r.state.wave.offers[0];assert.equal(r.chooseWaveBuff(buff.id),true);assert.equal(r.state.wave.number,2);assert.equal(r.state.wave.phase,'combat');// The wave's size is its BRIEF's, which is now set from the concurrency the
+  // fight can sustain rather than from the old 12+3(n-1) curve -- a 30-body
+  // wave was 87-90% scenery. The invariant under test is "the whole brief
+  // arrives, no more and no less", so it is asked of the brief itself.
+  assert.equal(r.combat.enemies.size,r.state.wave.total);assert.equal(r.state.wave.total,r.state.wave.brief.total);assert.equal(r.state.waveBuff.id,buff.id);assert.equal(r.state.wave.platform,null);assert.equal(r.world.geometry.length,0);assert.equal(r.chooseWaveBuff(buff.id),false);
+ clear(r);assert.equal(r.state.waveBuff,null);assert.equal(r.state.dashSpeed,1);assert.equal(r.state.wave.expiredBuff.id,buff.id);land(r);assert.equal(r.state.wave.phase,'choose');const second=r.state.wave.offers.find(x=>x.id!==buff.id);r.chooseWaveBuff(second.id);assert.equal(r.state.waveBuff.id,second.id);assert.equal(r.state.dashSpeed,second.speed||1);assert.equal(r.combat.enemies.size,r.state.wave.total);
  }finally{r.dispose();}
 });
 test('seeded offers stable and do not mutate frozen catalogue',()=>{assert.deepEqual(waveOffers(1,1),waveOffers(1,1));assert.notDeepEqual(waveOffers(1,1),waveOffers(1,2));});

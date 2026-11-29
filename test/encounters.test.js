@@ -8,7 +8,14 @@ function advance(r){for(const e of [...r.combat.enemies.values()])r.combat.remov
 test('pure finite plans: deterministic roles, safe spacing/bounds, frozen inputs and milestone cadence',()=>{
  const forms=new Set();
  for(let seed=0;seed<12;seed++)for(let number=1;number<=20;number++)for(const player of [{x:0,y:0},{x:0,y:-650},{x:680,y:-1000}]){
-  Object.freeze(player);const p=planEncounter(seed,number,player);forms.add(p.formation);assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.specs)&&Object.isFrozen(p.counts));assert.equal(p.specs.length,Math.min(30,12+(number-1)*3));assert.equal(p.milestone,number%5===0);
+  Object.freeze(player);const p=planEncounter(seed,number,player);forms.add(p.formation);assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.specs)&&Object.isFrozen(p.counts));
+  // The budget comes from the CONCURRENCY the fight can sustain, not from a
+  // fantasy curve: the combat presents 1-2 attacks at once, so a 30-body wave
+  // was 87-90% scenery (measured). Assert the plan delivers its own brief,
+  // whatever the curve currently is -- the invariant is "the brief is the
+  // formation", not a remembered number.
+  assert.equal(p.specs.length,encounterBrief(number,seed).total);
+  assert.equal(p.milestone,number%5===0);
   const counts={};for(const e of p.specs){assert.equal(e.pinned,undefined);assert.equal(e.wavePlaced,true);assert.ok(e.x>=WAVE_ARENA.x+60&&e.x<=WAVE_ARENA.x+WAVE_ARENA.w-60);assert.ok(e.y>=WAVE_ARENA.y+60&&e.y<=WAVE_ARENA.y+WAVE_ARENA.h-60);assert.ok(Math.hypot(e.x-player.x,e.y-player.y)>=205);counts[e.kind]=(counts[e.kind]||0)+1;}
   for(const [kind,count]of Object.entries(p.counts))assert.equal(counts[kind]||0,count);for(let i=0;i<p.specs.length;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(p.specs[i].x-p.specs[j].x,p.specs[i].y-p.specs[j].y)>135);
   for(const link of p.links){assert.equal(p.specs.find(e=>e.id===link.a).kind,'prism');assert.equal(p.specs.find(e=>e.id===link.b).kind,'prism');}

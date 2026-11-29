@@ -15,6 +15,12 @@ const tailBaseline = JSON.parse(readFileSync(new URL('./support/tail-toolkit-sim
 // This layer is DECLARED, not silent: it keeps the frozen original40 hashes
 // and states each case's new one, the same way the shell and tail layers do.
 const chunk5Baseline = JSON.parse(readFileSync(new URL('./support/chunk5-roster-simulation-baseline.json', import.meta.url)));
+// CHUNK 11: the turn budget now rotates fairly through a formation instead of
+// giving both slots to whichever bodies were inserted first. `slots` itself is
+// untouched (it is 1-2 attacks in the air, and that is right); the queue is
+// what moved. Declared, not absorbed: this layer states all forty new receipts
+// and the frozen layers keep their history.
+const chunk11Baseline = JSON.parse(readFileSync(new URL('./support/chunk11-turn-fairness-baseline.json', import.meta.url)));
 // The Manga arena no longer grants score; all other original receipts stay fixed.
 const cosmeticBaseline={19:'89b086ad74ebdd0181fafe233886472d0b1a429b086c48b6984a07221760febd',77:'02a1d4296ccb3db452c60fefc9693c164f0a72cfc0e0742137c9cdf404332f13'};
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -61,12 +67,21 @@ test('only six declared tail-build seeds carry chunk13 power migration receipts;
   assert.ok(others.every(c=>c.sourceReason==='Original source history remains exact.'),'only briar:77 carries a rewritten chain-timing receipt');
   assert.match(chunk5Baseline.reason,/CHUNK 5/);
   assert.equal(chunk5Baseline.cases.length,40);
+  // The turn-fairness layer must cover the same ground as the one it supersedes
+  // and must SAY why the receipts moved -- a baseline whose reason is vague is a
+  // silent absorb with extra steps.
+  assert.match(chunk11Baseline.reason,/CHUNK 11/);
+  assert.match(chunk11Baseline.reason,/turnsTaken|queue|rotate/i);
+  assert.equal(chunk11Baseline.cases.length,40);
+  assert.deepEqual(new Set(chunk11Baseline.cases.map(c=>`${c.id}:${c.seed}`)),
+    new Set(baseline.cases.map(c=>`${c.id}:${c.seed}`)));
 });
 
 for (const fixture of baseline.cases) {
   const shell=shellBaseline.cases.find(c=>c.id===fixture.id&&c.seed===fixture.seed);
   const tail=tailBaseline.cases.find(c=>c.id===fixture.id&&c.seed===fixture.seed);
   const c5=chunk5Baseline.cases.find(c=>c.id===fixture.id&&c.seed===fixture.seed);
+  const c11=chunk11Baseline.cases.find(c=>c.id===fixture.id&&c.seed===fixture.seed);
   test(`${fixture.id} seed${fixture.seed}: 360 physics ticks / ${tail?'intentional tail mechanics':shell?'intentional shell mechanics':'original gameplay'} / ${tail&&tail.sourceHash!==fixture.sourceHash?'declared chain-timing diagnostics':'original diagnostics'}`, () => {
     const off = runCombatSourceSimulation(fixture.seed, fixture.equipment);
     const on = runCombatSourceSimulation(fixture.seed, fixture.equipment, true);
@@ -74,8 +89,11 @@ for (const fixture of baseline.cases) {
     // CHUNK 5 supersedes the older layer RECEIPTS (not their history): the
     // frozen original40 hashes stay in the file untouched, and the new build's
     // hashes are checked against the declared chunk-5 layer.
-    assert.equal(hash(on.gameplay), c5.gameplayHash, 'state/physics/events/legacy trace differ from the declared chunk-5 receipt');
-    assert.equal(hash(on.sources), c5.sourceHash, 'source history differs from the declared chunk-5 receipt');
+    assert.equal(hash(on.gameplay), c11.gameplayHash, 'state/physics/events/legacy trace differ from the declared chunk-11 receipt');
+    assert.equal(hash(on.sources), c11.sourceHash, 'source history differs from the declared chunk-11 receipt');
+    // The chunk-5 layer keeps its place in the record: this case's receipt was
+    // what chunk 5 declared, and that statement is still true of chunk 5.
+    assert.ok(c5 && c11);
     // The history is intact: this case's ORIGINAL receipt is still what the
     // frozen baseline said, whatever layer superseded it.
     assert.equal(c5.originalGameplayHash, fixture.gameplayHash, 'the frozen original receipt was edited');

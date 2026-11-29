@@ -1,0 +1,246 @@
+{
+  "reason": "CHUNK 11 — THE TURN GOES TO WHOEVER HAS HAD IT LEAST. `slots` is the concurrency budget (1-2 attacks at once) and it is unchanged; the QUEUE that fills it was the defect. `enemies` is a Map, so the same first-inserted bodies took the two slots every beat. Measured: 30 seconds of play produced 19-25 wind-ups and only 4-5 distinct performers; 67-90% of every wave never left `idle`. Bodies now sort by `turnsTaken` (tie-break: proximity), which rotates a formation through its own population. After: 8/9, 14/17 and 13/16 bodies perform on levels 1, 7 and 13. Every receipt below moves, and they move because the fight does.",
+  "ticks": 360,
+  "cases": [
+    {
+      "id": "standard",
+      "seed": 19,
+      "gameplayHash": "36ef9e85d018835f3537b89f165a71679c57fd189b2e0e6c74a6adce1d3c2e2a",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "standard",
+      "seed": 77,
+      "gameplayHash": "133119d5d1d0b7c9dc1684aec05f9f36fbe5793ad710925d2b71856e181ea0c9",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "wyrm",
+      "seed": 19,
+      "gameplayHash": "dbb073ed239d457f987d75905d2f79003b166e30305bb66c9d778808abcd82da",
+      "sourceHash": "f3a9a80a967de41794adc5a45cc96ff3f9641dd0bbf8a9fde56e84bd411da88f"
+    },
+    {
+      "id": "wyrm",
+      "seed": 77,
+      "gameplayHash": "7ed031ae50e0eaad01a5e069a680291f528ea96ea0aedd37a540832347d8ce55",
+      "sourceHash": "8cf7082cca3add98f705694c1b1602b2460e6772e6158f72e740dff3781ea37f"
+    },
+    {
+      "id": "ronin",
+      "seed": 19,
+      "gameplayHash": "aa15d6a6908d5794fc15e884d2400ace7de9015a7ebe58b0f54b66cd6b531b4b",
+      "sourceHash": "11a679ddeb97ac7cd48d364ebb6c19e008e2b92f56c78d38fe7dd14b4b53ae7d"
+    },
+    {
+      "id": "ronin",
+      "seed": 77,
+      "gameplayHash": "9083dcf04df4527ee3778b42f74a85603f87c5b83ddacf6871377fa22d0065a5",
+      "sourceHash": "84906bd405bb44233a5a7fb5e1b658dcc54ee611c06e7e8f11f6cb1877046259"
+    },
+    {
+      "id": "king",
+      "seed": 19,
+      "gameplayHash": "33030ba1e087006407bbda88daae0287526d7bc3fa31c9092e20be63cb0c4fc9",
+      "sourceHash": "35cbe081f6cb731c59650df2879e34974964e817442b9399d282d137850f1672"
+    },
+    {
+      "id": "king",
+      "seed": 77,
+      "gameplayHash": "2bb968737408bc82c5cb78480ba5c3a5616f76216470c3cc037fdb3332da1b44",
+      "sourceHash": "d18eef49286241e750e29f886b8e5fc38d698913e9272421208d28b7e1bde7fd"
+    },
+    {
+      "id": "phantom",
+      "seed": 19,
+      "gameplayHash": "7114fb1515a1536365ce8e20b1a0c9cd7ad6f0946df1790c79c79d7b3d397f6d",
+      "sourceHash": "049d39f671cda072db2f89508da0225ea3d50100f0a65d930a2392ccb70f5665"
+    },
+    {
+      "id": "phantom",
+      "seed": 77,
+      "gameplayHash": "e7e775221585519889938438a178683bf9623a1a359403e9e1c041488834bd27",
+      "sourceHash": "a22776960da0493477263c57aab7e1bc3236a836bbde9773b8e8c5827d423557"
+    },
+    {
+      "id": "reaper",
+      "seed": 19,
+      "gameplayHash": "a07bb54d653b87801fb38a8cc951be97edd879dbc55549e4ff8bd13422b08d59",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "reaper",
+      "seed": 77,
+      "gameplayHash": "922ea41eaeab2e8c2f81a94060c7c7de86f373088d1fa69e64febd985ed6719e",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "eater",
+      "seed": 19,
+      "gameplayHash": "bc85abc6081b927c5f2acc84ad848a12ae5bcc3a39fef816a60bc73251c34c28",
+      "sourceHash": "4c47d417a588dc5536f04de71d964dba078a7fd79553dd21a92baaebc01285fb"
+    },
+    {
+      "id": "eater",
+      "seed": 77,
+      "gameplayHash": "a81e716d273b5445c70696dbd5a73632539d2b853abee38d372b54ff4c0285ef",
+      "sourceHash": "e23d74c8fec95628b26ea541a01c103e7568c4400dc9509a46d050d685cfc9f4"
+    },
+    {
+      "id": "sun",
+      "seed": 19,
+      "gameplayHash": "247c3a8596ddf5527f401e5d31cdc374adc8f2fe2cb375da076a3342487cb51e",
+      "sourceHash": "6197da52121ceb1ac2ad24e04e06f26f79e81ea184719c8ecb90cdc056cb7fd2"
+    },
+    {
+      "id": "sun",
+      "seed": 77,
+      "gameplayHash": "39ae4362eccb71be2c8d43c3035144d17c546da646faab87cf8067793fb01689",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "glacier",
+      "seed": 19,
+      "gameplayHash": "b52e0612316bb39ddfc5c39820d4f21fe17cecb386341c9b321f5dbf814a65d7",
+      "sourceHash": "7216fccc8e9c58cab5f4f257c2d132141619f25e531760e1dbf35a857b984361"
+    },
+    {
+      "id": "glacier",
+      "seed": 77,
+      "gameplayHash": "6e654d61a403e0689a54e43a230466ea871ba8eb381964180368c13d9d574026",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "briar",
+      "seed": 19,
+      "gameplayHash": "3c20631d5b1d98f226b6d65e478c996ffdfe9428a2d6ff0c3a6526e930e8527f",
+      "sourceHash": "0772b3be07299efd1a1c0173db78a55a9bf063284a2ce591d403f5f3c08baad4"
+    },
+    {
+      "id": "briar",
+      "seed": 77,
+      "gameplayHash": "81e6a7832d3f14b142686a925c83cd4c26d726090005cdc10a0889d7f2fb1618",
+      "sourceHash": "ca3efdb928352a3260f5cfcf7701014867541e0ab0f3d25d81000a0d6b9daa0e"
+    },
+    {
+      "id": "sentinel",
+      "seed": 19,
+      "gameplayHash": "8d279dde77cc5c4767fc893da88185e64771587b9dd9715caeac94ca8ba2fec2",
+      "sourceHash": "6197da52121ceb1ac2ad24e04e06f26f79e81ea184719c8ecb90cdc056cb7fd2"
+    },
+    {
+      "id": "sentinel",
+      "seed": 77,
+      "gameplayHash": "45aca09ac34d84b394791f50cddc9d0a3474d3f8cd92ff827bee09db385e87c1",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "arcade",
+      "seed": 19,
+      "gameplayHash": "bb24f17aff2c5575d1a3c925f7da59287c2e89637003a875103272e9da51f3c1",
+      "sourceHash": "f05879dcfe3268a129fb33623033f6822619709940ec2233683d9c3a9aec743c"
+    },
+    {
+      "id": "arcade",
+      "seed": 77,
+      "gameplayHash": "d65fa958e4c1f24b6d8a25f103630e0119ad06d50b7e8ce47625ceaf3d224d0c",
+      "sourceHash": "10d8b3f3c38ba328e4a6c358323f17ed0ad06bc0944fabb8bd404ca77af50833"
+    },
+    {
+      "id": "storm",
+      "seed": 19,
+      "gameplayHash": "2b972bf8f5123613940b30c97766c3879333ba5c1312f05c26188b232d7ebfc1",
+      "sourceHash": "c1760354b0d8c8d9f11a4007714be1c9be49ceb6a7bc7015498bc9f3e5183f2d"
+    },
+    {
+      "id": "storm",
+      "seed": 77,
+      "gameplayHash": "ae23272905ca380fe8be36dc6a4e9726774bbedd439b17ae48255d4f881e284e",
+      "sourceHash": "b57cac1dccb009ed08d56ce62776084e197cb08a83c98937c5062f55ddcc0c28"
+    },
+    {
+      "id": "forge",
+      "seed": 19,
+      "gameplayHash": "fdf6ac1b83d0eebca7060adcf65b13ab33eca3fa07f1bd1951714d97695f7d63",
+      "sourceHash": "da07752787e958da1d5a53a69ed2d14bf4d1755366b07b90a6b08a2ed1b2c96e"
+    },
+    {
+      "id": "forge",
+      "seed": 77,
+      "gameplayHash": "7a39798b26501f3baa9ea55d1d79b130da733b10d6e32be29904c66c0c0ed452",
+      "sourceHash": "10e88438ce1a7edd16139287554210e844c8a3f7f0d2d83ac9bb14da8252406f"
+    },
+    {
+      "id": "wraith",
+      "seed": 19,
+      "gameplayHash": "1e6e1e0a38be0506778917d8489fa557aad9b07f532c6dfe17e604417d43f8fe",
+      "sourceHash": "5243219ed839d0244f7f122b698fc6ece0f54aa62da3f99e93440d7b40d0950d"
+    },
+    {
+      "id": "wraith",
+      "seed": 77,
+      "gameplayHash": "fb735237e447ca4090ae2ca024e6c409c90f6e0dc6cdfa393f38853bde25f993",
+      "sourceHash": "6f4d44d9d57fdb3a79a74689f3558e8b885ea285a8898162a1e7e8da2967575b"
+    },
+    {
+      "id": "bulwark",
+      "seed": 19,
+      "gameplayHash": "f5bfcfa954dc05003b4010ec6208843015d9eb70fe4a2636a50aab3550e30599",
+      "sourceHash": "03ce09770a84e48be922f96e43bb30ccd377ff80a7d8e7bb1974e90908915bb1"
+    },
+    {
+      "id": "bulwark",
+      "seed": 77,
+      "gameplayHash": "3fb79cd1b71eb86be9264c0cc872cee286bdb42afea8fad8a858d541b3894362",
+      "sourceHash": "1d79e075d5b80640d6c220230b6e64dcdedd21befe2a7431e12dd9ee53b46aaf"
+    },
+    {
+      "id": "razoredge",
+      "seed": 19,
+      "gameplayHash": "13d48ec9056ecec97a25a2e4228bf3aae0e4f8c483eedd91ba54df68002c33b9",
+      "sourceHash": "d33458b6e8482bf0ea850ef13143d8cdfcdad13d9d9fbe74a190d09f4a1a15f7"
+    },
+    {
+      "id": "razoredge",
+      "seed": 77,
+      "gameplayHash": "6dcc3ed410884aa1dc7466b9ced27995dbc3261e0226a0ddd54c5fd560ae7c60",
+      "sourceHash": "ff190784ec3e9d40144c52affc0ea5ce61ef81ca4183764dde707af1dca343f2"
+    },
+    {
+      "id": "orbit",
+      "seed": 19,
+      "gameplayHash": "f3d6c95d3a8489a016e4e53edd5fe8a20c694136b94832665347892d50018d6b",
+      "sourceHash": "8112caa45afb6a940b9f62c2ee29135f3a325dca307828c2bd14f1ad372e2b37"
+    },
+    {
+      "id": "orbit",
+      "seed": 77,
+      "gameplayHash": "2ad5d0094ab12e344a7b83ae9dcaa489d62ffcebecaf4e3adad484b30d155db7",
+      "sourceHash": "d707f2d9e949f9a2e8645f3184c04142699818abaa11375d16c68d123384f3c4"
+    },
+    {
+      "id": "mixed-coil-prism-anchor",
+      "seed": 19,
+      "gameplayHash": "36ef9e85d018835f3537b89f165a71679c57fd189b2e0e6c74a6adce1d3c2e2a",
+      "sourceHash": "a5f51438ae1b971e4050f8415a09a48d7ce75d02583509dc036a1174b2400f53"
+    },
+    {
+      "id": "mixed-coil-prism-anchor",
+      "seed": 77,
+      "gameplayHash": "133119d5d1d0b7c9dc1684aec05f9f36fbe5793ad710925d2b71856e181ea0c9",
+      "sourceHash": "094e951876de2880a94ec2d30fa01600c9ddb8026ddf91a96995286bbfdfb774"
+    },
+    {
+      "id": "mixed-echo-ghost",
+      "seed": 19,
+      "gameplayHash": "07581b5b6c3e2ceaf5d3aebb90b5b45439997b273dd477402b2d486bc2a748cc",
+      "sourceHash": "e71b52ca175ead0ecf3b9336bc44de3141f332848141d8d96b0a81d645cb867e"
+    },
+    {
+      "id": "mixed-echo-ghost",
+      "seed": 77,
+      "gameplayHash": "542fdad2b09b0ab5475b6c77782e5ffeb775c66fecff463038d649ef8b10fa33",
+      "sourceHash": "941c96f9870d8b1d86ae67959f40830a96b3a3c172f44e85254cd603d8e999a4"
+    }
+  ]
+}

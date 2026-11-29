@@ -167,7 +167,12 @@ test('CHUNK 2: fracture tier escalates the wave budget, STABLE fields as before'
   const t1 = planEncounter(131, 2, {x: 0, y: 0}, 1);
   const t2 = planEncounter(131, 2, {x: 0, y: 0}, 2);
   const t3 = planEncounter(131, 2, {x: 0, y: 0}, 3);
-  assert.equal(base.total, 15, 'STABLE fields exactly what CHUNK 1 fielded');
+  // The BASE COUNT is now set from the concurrency budget rather than from the
+  // old 12+3(n-1) curve: the combat presents 1-2 attacks at once, so a 30-body
+  // wave was 27 bodies of scenery (measured: 87-90% never left `idle`). Level 2
+  // is 13 bodies now. The FRACTURE RELATIONSHIP is what this test is about and
+  // it is unchanged: each tier adds two, and the specs deliver the total.
+  assert.equal(base.total, 13, 'the budget follows the fight, not the fantasy');
   assert.equal(t1.total, base.total + 2);
   assert.equal(t2.total, base.total + 4);
   assert.equal(t3.total, base.total + 6);

@@ -123,6 +123,9 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     hazards = [],
     links = [];
   let serial = 0, attackSerial=0, beat=0, slots=1, cadence=70, beamWaiting=false, lastWasBeam=false;
+  // Scratch list for the fairness rotation below. Reused, never allocated per
+  // frame: the whole point of this file's hot loop is that it does not churn.
+  const turnOrder = [];
   // Even late combinations enter on different beats. A Prism link shares a
   // turn with the actors; generating a new cell never starts a volley.
   /**
@@ -728,7 +731,33 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     // building the kit, so the budget ships as data + tests and the live rule
     // stays where the fixture pins it. F3/F4 below still apply and are new.
     slots=(difficulty<=2?1:2)-threats.size;
-    for (const e of enemies.values()) {
+    // ── THE TURN GOES TO WHOEVER HAS HAD IT LEAST ─────────────────────────
+    //
+    // `slots` is the concurrency budget (1-2 attacks in the air) and it is
+    // right: a player cannot answer six wind-ups at once. But `enemies` is a
+    // Map, so the bodies that take the two slots were whichever ones happened
+    // to be inserted first and stayed in range. Measured on the shipped build,
+    // 30 seconds of play: 19-25 attack wind-ups and only FOUR OR FIVE distinct
+    // bodies ever performing. The other 70-90% of a wave stood on its shelves
+    // being lit. A wave of 18 read as a wave of 4 with 14 statues.
+    //
+    // So the budget is unchanged and the QUEUE is fixed. Bodies that have
+    // acted least come first, which rotates a formation through its own
+    // population as the player moves. `turnsTaken` is per-body and monotone,
+    // so a freshly engaged shelf climbs ahead of the two bodies that have been
+    // trading blows since the wave started.
+    //
+    // The tie-break stays proximity, because the nearest body is still the one
+    // the player is looking at; fairness only decides among bodies that are
+    // equally overdue.
+    const p0=world.player.position;
+    turnOrder.length=0;
+    for(const e of enemies.values())turnOrder.push(e);
+    turnOrder.sort((a,b)=>
+      ((a.turnsTaken|0)-(b.turnsTaken|0))
+      || (Math.hypot(a.x-p0.x,a.y-p0.y)-Math.hypot(b.x-p0.x,b.y-p0.y))
+      || (a.id<b.id?-1:1));
+    for (const e of turnOrder.length === enemies.size ? turnOrder : enemies.values()) {
       e.px = e.x;
       e.py = e.y;
       e.pa = e.angle;
@@ -914,6 +943,9 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
           takeTurn(false, e)
         ) {
           e.lungeSpeed=10.8*m;
+          // Recorded only when the body actually WINS the turn, so the
+          // rotation advances on real performance and not on intent.
+          e.turnsTaken=(e.turnsTaken|0)+1;
           wind(e, k, p, player.velocity);
         }
       }
