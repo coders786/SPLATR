@@ -513,6 +513,41 @@ hovering in empty sky.
 now actually fires across more of the wave, but nothing in this chunk was
 designed against peak–end.
 
+### 8.3a The contact sheet, and two things it nearly made me "fix"
+
+Rendering all 72 spawn frames into one sheet (`.tmp-shots/all-72.png`, 6×12 at
+320×180) produces the impression that the game is one level drawn 72 times:
+every row shows two ground banks with a gap between them and steps above, and
+the acts differ in material and colour far more than in shape.
+
+Two measurements were run before acting on that impression, and both said no.
+
+**Silhouettes are not identical geometry.** The silhouette comparison scored
+multiple cross-act pairs at exactly 1.000 — L7(twilight)~L55(synth),
+L46(manga)~L58(synth), L2(twilight)~L14(tokyo) — and raising the raster from
+22×14 to 60×40 did not move them. But the underlying geometry is NOT shared:
+**72 of 72 levels have distinct geometry**, and every slot is distinct across
+all six acts (6/6 for slots 1, 4, 7 and 10). L46 and L58 are one grid step
+apart (−64..256 vs −224..96): the same mass, drifted. The raster is a coarse
+instrument and 1.000 there means "reads the same at thumbnail size", not "is
+the same".
+
+**The ground is not one template.** Counting ground-level banks left and right
+of the spawn gives thirteen different distributions across 72 levels — 3-3 in
+21 levels, 2-3 in 10, 3-2 in 9, down to 5-4 and 4-4. The court carve forces a
+notch at spawn, and the plans fill around it differently.
+
+**What the impression was actually detecting** is real but smaller than a
+repeat: rooms differ in detail more than in composition, and at 72 levels of
+one visual language that reads as sameness. The fix for that is not new
+geometry, it is stronger per-room identity — and it is the next item below,
+not a claim I get to make yet.
+
+This section exists because the previous one records a withdrawn fix. Three
+times this chunk a measurement said "the game is broken"; twice the
+measurement was the broken thing. The habit that saved it was reading the
+system before believing the instrument.
+
 ### 8.4 What would actually be next
 
 Not more rooms. In order:
