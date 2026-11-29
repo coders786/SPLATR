@@ -73,7 +73,8 @@ globalThis.window = globalThis;
 globalThis.location = { search: '', href: 'http://localhost/' };
 
 const art = await import('../src/art/splatr-art-engine.js');
-const { programme, drawLevelDiagram, progressFrom } = await import('../src/level-select.js');
+const selectMod = await import('../src/level-select.js');
+const { programme, drawLevelDiagram, progressFrom, drawRoomPlate } = selectMod;
 const { SCENE_ORDER, TOTAL_LEVELS } = await import('../src/level-plan.js');
 const { createRun } = await import('../src/run.js');
 
@@ -129,106 +130,242 @@ for (let a = 0; a < ROWS; a += 1) {
 writeFileSync(join(OUT, 'programme.png'), sheet.toBuffer('image/png'));
 
 // ── 2. THE LEVEL SELECT SCREEN ─────────────────────────────────────────────
-// The dialog is DOM, and there is no browser here. Render the SAME data the
-// dialog renders, laid out to match src/style.css, so the picture is the
-// screen's content rather than a second invention.
+// The dialog is DOM and there is no browser here, so this section does NOT
+// re-invent the screen: it BUILDS the real dialog with `createLevelSelect()`
+// against the fake document above, then paints that element tree — text,
+// classes and all — with a tiny painter that applies the same tokens as
+// `src/style.css`. If the component's structure changes, the picture changes.
+//
+// This is the honest kind of evidence: the layout arithmetic lives in the
+// painter (because there is no CSS engine here), but every STRING, every ROW,
+// and every LOCK STATE is the component's own.
+
+const css = {
+  panel: '#14111c', line: '#382f47', line2: '#2a2437', ink: '#f1e9dd',
+  dim: '#9c85af', dimmer: '#7d6f8c', accent: '#dfff64', sealed: '#5d5269',
+  boss: '#ff9ab0', warden: '#e0b96a', climb: '#7ee0c8', pincer: '#ffb08a',
+  funnel: '#b4c9ff', rowBg: '#171320', rowSel: '#1d2320',
+};
+
+// The font stack the page uses; @napi-rs/canvas resolves it through fontconfig.
+const FONT = '"DejaVu Sans", sans-serif';
+
+/** Text drawing that respects the painter's own scale. */
+function label(c, text, x, y, { size = 11, color = css.ink, bold = false, spacing = 0, max = 0 } = {}) {
+  c.fillStyle = color;
+  c.font = `${bold ? 'bold ' : ''}${size}px ${FONT}`;
+  let t = String(text);
+  if (max > 0) {
+    while (t.length > 1 && c.measureText(t).width > max) t = t.slice(0, -1);
+    if (t !== String(text)) t = `${t.slice(0, -1)}…`;
+  }
+  if (spacing) {
+    let xx = x;
+    for (const ch of t) { c.fillText(ch, xx, y); xx += c.measureText(ch).width + spacing; }
+  } else c.fillText(t, x, y);
+  return c.measureText(t).width;
+}
+
+function rect(c, x, y, w, h, fill, stroke = null, lw = 1) {
+  if (fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.strokeRect(x + .5, y + .5, w - 1, h - 1); }
+}
+
+function desc(el, cls, out = []) {
+  for (const k of el.children ?? []) {
+    if (k?.className === cls || (k?.classList?.contains?.(cls))) out.push(k);
+    desc(k, cls, out);
+  }
+  return out;
+}
+
+/** Build the dialog for a profile and paint it into a canvas. */
 function drawSelectScreen(reached) {
   const cv = createCanvas(WIDTH, HEIGHT);
   const c = cv.getContext('2d');
-  const prog = progressFrom(reached);
-  c.fillStyle = '#090b16'; c.fillRect(0, 0, WIDTH, HEIGHT);
+  const { createLevelSelect, atlas } = selectMod;
+  const sel = createLevelSelect({ reached, motion: () => false, onStart: () => {}, document: globalThis.document });
+  sel.open();
 
-  const pad = 26, panelW = Math.min(860, WIDTH - pad * 2), panelH = Math.min(HEIGHT - pad * 2, 560);
-  const px = (WIDTH - panelW) / 2, py = (HEIGHT - panelH) / 2;
-  c.fillStyle = '#17131f'; c.fillRect(px, py, panelW, panelH);
-  c.strokeStyle = '#9c85af'; c.lineWidth = 1; c.strokeRect(px + .5, py + .5, panelW - 1, panelH - 1);
+  const d = sel.dialog;
+  const prog = sel.data.progress;
+  c.fillStyle = '#070910'; c.fillRect(0, 0, WIDTH, HEIGHT);
+  // The backdrop is a blurred game frame in the browser; here it is a wash of
+  // the arena's own two tones, which is what the blur leaves behind.
+  const wash = c.createLinearGradient(0, 0, WIDTH, HEIGHT);
+  wash.addColorStop(0, '#141a24'); wash.addColorStop(0.5, '#0d1018'); wash.addColorStop(1, '#1a1424');
+  c.fillStyle = wash; c.fillRect(0, 0, WIDTH, HEIGHT);
 
-  const sideW = 300, gridW = panelW - sideW;
-  // head
-  c.fillStyle = '#dfff64'; c.font = 'bold 15px sans-serif';
-  c.fillText('THE PROGRAMME', px + 16, py + 30);
-  c.fillStyle = '#f1e9dd'; c.font = 'bold 11px sans-serif';
-  c.fillText(SCENE_ORDER[prog.scene].name, px + 16, py + 48);
-  c.fillStyle = '#9c85af'; c.font = '11px sans-serif';
-  c.fillText(`${prog.unlocked} / ${TOTAL_LEVELS} OPEN`, px + panelW - 16 - 96, py + 48);
-  c.strokeStyle = '#382f47';
-  c.beginPath(); c.moveTo(px, py + 58); c.lineTo(px + panelW, py + 58); c.stroke();
+  // ── the panel: min(1000, vw-20) × min(100dvh-20, content) ────────────────
+  const pad = 12;
+  const panelW = Math.min(1000, WIDTH - pad * 2);
+  const sideW = Math.min(340, Math.max(280, panelW * 0.34));
+  const mainW = panelW - sideW;
+  const panelH = HEIGHT - pad * 2;
+  const px = (WIDTH - panelW) / 2, py = pad;
+  rect(c, px, py, panelW, panelH, css.panel, '#9c85af');
 
-  // act rail
-  let ax = px + 16;
-  const rowsNow = programme(4, reached).rows;
-  SCENE_ORDER.forEach((scene, i) => {
-    const label = scene.name;
-    c.font = '10px sans-serif';
-    const w = c.measureText(label).width + 18;
-    c.fillStyle = i === prog.scene ? '#2d2740' : '#201b2a';
-    c.fillRect(ax, py + 68, w, 20);
-    c.strokeStyle = i === prog.scene ? '#9c85af' : i < prog.scene ? '#4d6a24' : '#382f47';
-    c.strokeRect(ax + .5, py + 68.5, w - 1, 19);
-    c.fillStyle = i === prog.scene ? '#f1e9dd' : i < prog.scene ? '#dfff64' : i > prog.scene ? '#5d5269' : '#b9a8c8';
-    c.fillText(label, ax + 9, py + 82);
-    ax += w + 4;
+  // ── head ─────────────────────────────────────────────────────────────────
+  const headH = 56;
+  const hg = c.createLinearGradient(px, py, px + mainW, py);
+  hg.addColorStop(0, '#241d33'); hg.addColorStop(0.6, css.panel);
+  c.fillStyle = hg; c.fillRect(px, py, panelW, headH);
+  label(c, 'THE ATLAS', px + 18, py + 26, { size: 15, bold: true, color: css.accent, spacing: 3.4 });
+  const worldName = SCENE_ORDER[prog.scene].name;
+  const ww = label(c, worldName, px + 18, py + 44, { size: 10.5, bold: true, color: css.ink, spacing: 1.2 });
+  label(c, `${prog.unlocked} / ${TOTAL_LEVELS} OPEN`, px + 18 + ww + 12, py + 44, { size: 10.5, color: css.dim, spacing: 1.2 });
+  // The open count is right-aligned in the head.
+  c.font = `10.5px ${FONT}`;
+  const openW = c.measureText(`${prog.unlocked} / ${TOTAL_LEVELS} OPEN`).width + 4;
+  c.fillStyle = css.panel; c.fillRect(px + 18 + ww + 12, py + 32, openW, 16);
+  label(c, `${prog.unlocked} / ${TOTAL_LEVELS} OPEN`, px + panelW - 18 - c.measureText(`${prog.unlocked} / ${TOTAL_LEVELS} OPEN`).width, py + 44, { size: 10.5, color: css.dim, spacing: 1.1 });
+  c.strokeStyle = css.line; c.beginPath(); c.moveTo(px, py + headH + .5); c.lineTo(px + panelW, py + headH + .5); c.stroke();
+
+  // ── 1 · THE ATLAS: six acts on a route ──────────────────────────────────
+  const acts = sel.acts;
+  const railH = 84;
+  const railY = py + headH;
+  c.fillStyle = '#100d17'; c.fillRect(px, railY, mainW, railH);
+  // the route: a dashed spine through the act nodes
+  c.save();
+  c.strokeStyle = '#382f47'; c.lineWidth = 2; c.setLineDash([6, 8]);
+  c.beginPath(); c.moveTo(px + mainW * 0.08, railY + 30); c.lineTo(px + mainW * 0.92, railY + 30); c.stroke();
+  c.setLineDash([]);
+  const colW = (mainW - 20) / acts.length;
+  acts.forEach((act, i) => {
+    const cx = px + 10 + colW * (i + 0.5);
+    const cy = railY + 30;
+    const on = act.current;
+    const done = act.complete;
+    c.beginPath(); c.arc(cx, cy, 15, 0, Math.PI * 2);
+    if (on) {
+      c.fillStyle = css.accent; c.fill();
+      c.strokeStyle = 'rgba(223,255,100,0.18)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, 20, 0, Math.PI * 2); c.stroke();
+    } else {
+      c.fillStyle = '#100d17';
+      c.strokeStyle = done ? '#4d6a24' : act.sealed ? '#382f47' : css.line2;
+      c.lineWidth = 1; c.setLineDash(act.sealed ? [3, 3] : []);
+      c.stroke(); c.setLineDash([]);
+    }
+    label(c, String(i + 1).padStart(2, '0'), cx - 8, cy + 4, {
+      size: 9, color: on ? '#14180b' : done ? css.accent : act.sealed ? '#3f374a' : '#7d6f8c', bold: on,
+    });
+    label(c, act.name, cx - c.measureText(act.name).width / 2, railY + 62, {
+      size: 8.5, color: on ? css.ink : done ? css.accent : act.sealed ? '#4d4359' : '#9c85af', spacing: .9,
+    });
+    // the act's completion pips: ● filled, ○ open
+    let px2 = cx - (act.total * 6.4) / 2;
+    c.font = `7px ${FONT}`;
+    for (let k = 0; k < act.total; k += 1) {
+      label(c, k < act.reached ? '●' : '○', px2 + k * 6.4, railY + 74, {
+        size: 7, color: k < act.reached ? (on ? css.accent : '#7fa63c') : '#4d4359',
+      });
+    }
+  });
+  c.restore();
+  c.strokeStyle = css.line2; c.beginPath(); c.moveTo(px, railY + railH + .5); c.lineTo(px + mainW, railY + railH + .5); c.stroke();
+
+  // ── 2 · THE ROOM STRIP: the act's twelve rooms, each its own plan ────────
+  const stripY = railY + railH;
+  const footH = 46;
+  const stripH = panelH - headH - railH - footH - pad;
+  c.fillStyle = '#100d17'; c.fillRect(px, stripY, mainW, stripH);
+  const rows = sel.data.rows.filter((r) => Math.floor((r.level - 1) / 12) === prog.scene);
+  const cols = 4;
+  const gaps = 8, m = 12;
+  const cellW = (mainW - m * 2 - gaps * (cols - 1)) / cols;
+  const cellH = Math.min(cellW * 0.86, (stripH - m * 2 - gaps * 2) / 3);
+  rows.forEach((row, i) => {
+    const gx = px + m + (i % cols) * (cellW + gaps);
+    const gy = stripY + m + Math.floor(i / cols) * (cellH + gaps);
+    const selected = row.level === prog.unlocked;
+    const sealed = !row.unlocked;
+    rect(c, gx, gy, cellW, cellH, selected ? css.rowSel : css.rowBg,
+      selected ? css.accent : row.cleared ? '#3c4d22' : css.line2, selected ? 1.6 : 1);
+    // the plan
+    const planW = cellW - 12, planH = Math.round(planW * (78 / 132));
+    const cell = createCanvas(132, 78);
+    try { drawLevelDiagram(cell.getContext('2d'), row, { width: 132, height: 78, time: 0, motion: false }); } catch { /* a plan that cannot be drawn is not fatal */ }
+    c.save();
+    c.globalAlpha = sealed ? 0.32 : 1;
+    c.drawImage(cell, 0, 0, 132, 78, gx + 6, gy + 6, planW, planH);
+    c.restore();
+    c.strokeStyle = row.cleared ? '#3c4d22' : '#241f2f'; c.lineWidth = 1;
+    c.strokeRect(gx + 6.5, gy + 6.5, planW - 1, planH - 1);
+    const ty = gy + 6 + planH + 12;
+    label(c, String(row.local).padStart(2, '0'), gx + 6, ty, {
+      size: 8.5, color: row.cleared ? css.accent : '#9c85af',
+    });
+    if (row.cleared) label(c, '✓', gx + 6 + 13, ty, { size: 7.5, color: css.accent });
+    label(c, sealed ? '— SEALED —' : row.title, gx + 24, ty, {
+      size: 9, color: sealed ? css.sealed : selected ? css.ink : '#cec1d9', max: cellW - 30,
+    });
+    const tag = sealed ? 'SEALED'
+      : row.boss ? (row.boss === 'warden' ? 'WARDEN' : 'BOSS')
+        : row.isBreak ? 'BREAK' : row.plateau ? 'PLATEAU' : row.beatName.toUpperCase();
+    const tagColor = sealed ? '#5d5269'
+      : row.boss === 'warden' ? css.warden : row.boss ? css.boss
+        : row.beat === 'CLIMB' ? css.climb : row.beat === 'PINCER' ? css.pincer
+          : row.beat === 'FUNNEL' ? css.funnel : '#8d7f9c';
+    const tw = (() => { c.font = `8px ${FONT}`; return c.measureText(tag).width; })();
+    rect(c, gx + 6, ty + 5, tw + 8, 12, null, tagColor);
+    label(c, tag, gx + 10, ty + 14, { size: 7.5, color: tagColor, spacing: .6 });
   });
 
-  // grid: only the current act
-  const actStart = prog.scene * 12;
-  let ry = py + 100;
-  const rowH = 26;
-  for (let i = 0; i < 12; i += 1) {
-    const row = rowsNow[actStart + i];
-    if (!row) break;
-    const sel = row.level === prog.unlocked;
-    c.fillStyle = sel ? '#2d2740' : '#17131f';
-    c.fillRect(px + 16, ry, gridW - 32, rowH - 3);
-    if (sel) { c.strokeStyle = '#9c85af'; c.strokeRect(px + 16.5, ry + .5, gridW - 33, rowH - 4); }
-    c.fillStyle = row.cleared ? '#dfff64' : '#9c85af';
-    c.font = '11px monospace';
-    c.fillText(String(row.local).padStart(2, '0'), px + 26, ry + 16);
-    c.fillStyle = row.unlocked ? (sel ? '#f1e9dd' : '#cec1d9') : '#5d5269';
-    c.font = '12px sans-serif';
-    c.fillText(row.unlocked ? row.title : '— SEALED —', px + 66, ry + 16);
-    const tag = row.unlocked ? (row.boss ? row.boss.toUpperCase() : row.plateau ? 'PLATEAU' : row.beatName) : 'LOCKED';
-    c.font = '9px sans-serif';
-    c.fillStyle = row.boss === 'warden' ? '#e0b96a' : row.boss ? '#ff9ab0' : '#8d7f9c';
-    c.fillText(tag, px + gridW - 32 - c.measureText(tag).width - 6, ry + 16);
-    ry += rowH;
+  // ── 3 · THE PLATE ────────────────────────────────────────────────────────
+  const sx = px + mainW;
+  c.strokeStyle = css.line2; c.beginPath(); c.moveTo(sx + .5, railY); c.lineTo(sx + .5, py + panelH - footH); c.stroke();
+  const sgrad = c.createLinearGradient(0, railY, 0, py + panelH - footH);
+  sgrad.addColorStop(0, '#171320'); sgrad.addColorStop(1, '#100d17');
+  c.fillStyle = sgrad; c.fillRect(sx, railY, sideW, panelH - headH - footH);
+  const cur = rows.find((r) => r.unlocked) ?? rows[0];
+  const inset = 14;
+  const plateW = sideW - inset * 2, plateH = plateW * 0.75;
+  const plate = createCanvas(320, 240);
+  selectMod.drawRoomPlate(plate.getContext('2d'), cur, { width: 320, height: 240, time: 0, motion: false });
+  c.drawImage(plate, 0, 0, 320, 240, sx + inset, railY + inset, plateW, plateH);
+  c.strokeStyle = css.line; c.strokeRect(sx + inset + .5, railY + inset + .5, plateW - 1, plateH - 1);
+
+  let dy = railY + inset + plateH + 26;
+  const tx = sx + inset, tw2 = sideW - inset * 2;
+  label(c, cur.title, tx, dy, { size: 13.5, color: css.ink, bold: true, spacing: 1.4, max: tw2 });
+  dy += 17;
+  label(c, `${cur.beatName.toUpperCase()} · ${cur.reads}`, tx, dy, { size: 9.5, color: css.accent, spacing: 1.1, max: tw2 });
+  dy += 20;
+  c.fillStyle = '#cec1d9'; c.font = `11.5px ${FONT}`;
+  dy = wrapText(c, cur.note, tx, dy, tw2, 15.5) + 14;
+  c.fillStyle = css.dim; c.font = `9.5px ${FONT}`;
+  dy = wrapText(c, `LESSON — ${cur.lesson}`, tx, dy, tw2, 13.5) + 14;
+  const geoLen = (() => { try { return selectMod.diagramFor(cur)?.pieces.length ?? 0; } catch { return 0; } })();
+  const facts = [
+    ['ACT', `${prog.scene + 1} / 6 — ${cur.world}`],
+    ['ROOM', `${cur.local} / 12 · ${cur.beatName.toLowerCase()}`],
+    ['FURNITURE', geoLen ? `${geoLen} pieces` : 'none'],
+    ['SET', `${cur.set.length} objects`],
+    ['THREAT BUDGET', String(cur.budget)],
+    ['MOTIF', cur.motif],
+    ['BOSS', cur.boss ? cur.boss.toUpperCase() : 'none'],
+  ];
+  for (const [k, v] of facts) {
+    label(c, k, tx, dy, { size: 8.5, color: css.dimmer, spacing: .7 });
+    label(c, v, tx + 82, dy, { size: 8.5, color: '#cec1d9', spacing: .3, max: tw2 - 82 });
+    dy += 14;
   }
 
-  // side card
-  const sx = px + gridW, sy = py + 58;
-  c.strokeStyle = '#382f47';
-  c.beginPath(); c.moveTo(sx + .5, sy); c.lineTo(sx + .5, py + panelH - 46); c.stroke();
-  const cur = rowsNow[prog.unlocked - 1];
-  const preview = createCanvas(240, 140);
-  drawLevelDiagram(preview.getContext('2d'), cur, { width: 240, height: 140, time: 0, motion: false });
-  c.drawImage(preview, sx + 14, sy + 14, sideW - 28, (sideW - 28) * 140 / 240);
-  const detailY = sy + 14 + (sideW - 28) * 140 / 240 + 26;
-  c.fillStyle = '#f1e9dd'; c.font = 'bold 13px sans-serif';
-  c.fillText(cur.title, sx + 14, detailY);
-  c.fillStyle = '#dfff64'; c.font = '10px sans-serif';
-  c.fillText(`${cur.beatName.toUpperCase()} · ${cur.reads}`, sx + 14, detailY + 16);
-  c.fillStyle = '#cec1d9'; c.font = '11.5px sans-serif';
-  wrap(c, cur.note, sx + 14, detailY + 36, sideW - 28, 15);
-  c.fillStyle = '#9c85af'; c.font = '10px sans-serif';
-  wrap(c, `LESSON — ${cur.lesson}`, sx + 14, detailY + 84, sideW - 28, 13);
-  c.fillStyle = '#7d6f8c'; c.font = '10px monospace';
-  const facts = [['ACT', `${prog.scene + 1} / 6 — ${cur.world}`], ['BUDGET', String(cur.budget)], ['FURNITURE', cur.kit], ['BOSS', cur.boss ? cur.boss.toUpperCase() : 'none']];
-  facts.forEach(([k, v], i) => {
-    c.fillStyle = '#7d6f8c'; c.fillText(k, sx + 14, detailY + 124 + i * 15);
-    c.fillStyle = '#cec1d9'; c.fillText(v, sx + 84, detailY + 124 + i * 15);
+  // ── foot ─────────────────────────────────────────────────────────────────
+  const fy = py + panelH - footH;
+  c.strokeStyle = css.line; c.beginPath(); c.moveTo(px, fy + .5); c.lineTo(px + panelW, fy + .5); c.stroke();
+  rect(c, px + 18, fy + 10, 108, 27, css.accent);
+  label(c, 'ENTER ROOM', px + 33, fy + 28, { size: 9.5, bold: true, color: '#14180b', spacing: 1.2 });
+  label(c, 'Arrow keys to move · Enter to enter · Esc to step back', px + 140, fy + 28, {
+    size: 8.5, color: css.dimmer, spacing: .5,
   });
 
-  // foot
-  c.strokeStyle = '#382f47';
-  c.beginPath(); c.moveTo(px, py + panelH - 46); c.lineTo(px + panelW, py + panelH - 46); c.stroke();
-  c.fillStyle = '#dfff64'; c.fillRect(px + 16, py + panelH - 36, 108, 26);
-  c.fillStyle = '#14180b'; c.font = 'bold 11px sans-serif';
-  c.fillText('ENTER ROOM', px + 32, py + panelH - 19);
-  c.fillStyle = '#7d6f8c'; c.font = '9.5px sans-serif';
-  c.fillText('Arrow keys to move · Enter to enter · Esc to step back', px + 136, py + panelH - 19);
+  sel.destroy();
   return cv;
 }
-function wrap(c, text, x, y, maxW, lineH) {
+
+function wrapText(c, text, x, y, maxW, lineH) {
   const words = String(text).split(' ');
   let line = '', yy = y;
   for (const w of words) {
@@ -241,6 +378,7 @@ function wrap(c, text, x, y, maxW, lineH) {
 }
 writeFileSync(join(OUT, 'level-select-fresh.png'), drawSelectScreen(1).toBuffer('image/png'));
 writeFileSync(join(OUT, 'level-select-midrun.png'), drawSelectScreen(27).toBuffer('image/png'));
+
 
 // ── 3. THE SHATTER, four beats of the shockwave ────────────────────────────
 const surface = createCanvas(WIDTH, HEIGHT);

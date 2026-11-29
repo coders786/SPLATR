@@ -7995,11 +7995,68 @@ export function drawEnemyWarning(c, e, p, time, scale=1, motion=true, arena=null
  * the player plans around, not scenery: a spent spring is visibly slack and a
  * spent anchor loses its ring until it is armed again.
  */
+/**
+ * THE FLOOR.
+ *
+ * The furniture painter used to draw only the level's pieces, and the lane
+ * itself was left to the backdrop — which meant the player, the debris and every
+ * plinth stood on NOTHING: the arena's floor line is under the camera's bottom
+ * edge, so the only horizontal surface in most frames was a floating 48 px slab
+ * at one hop. That is why the rooms read as bars hung in a diagram.
+ *
+ * The floor is real geometry (the lane's bottom rail is a physics body), so it
+ * is painted like one: a mass, a lit top edge at the exact datum the cube stands
+ * on, and a grain strip below it. `groundY` is that datum.
+ */
+function drawLevelFloor(c, groundY, v, scene = 'twilight') {
+  if (!Number.isFinite(groundY)) return;
+  const mat = PIECE_MATERIAL[scene] || PIECE_MATERIAL.twilight;
+  const x0 = v.x - 40, x1 = v.x + v.w + 40;
+  // The datum IS the walk line: the cube's feet rest on `groundY` (0), which is
+  // the lane's inner floor, and the arena rail sits one grid step below it.
+  const top = groundY;
+  if (top > v.y + v.h) return;                       // the floor is below the lens
+  // ── THE FLOOR IS GROUND, NOT SURFACE ────────────────────────────────────
+  //
+  // The previous version filled the whole lower lens with `mat.mass` — the same
+  // value as the furniture standing on it. Floor and platform were one another,
+  // which is why the cube looked pasted onto the level rather than standing in
+  // it. Measured, that fill was 1.12 : 1 against the slab.
+  //
+  // A floor is the DARKEST plane in a lit scene and the walk line is the
+  // brightest thin thing in it. That single inversion does most of the work of
+  // grounding the hero: the eye reads a lit edge, and the body above it.
+  c.save();
+  const grd = c.createLinearGradient(0, top, 0, Math.min(v.y + v.h + 80, top + 260));
+  grd.addColorStop(0, mat.ground);
+  grd.addColorStop(1, mat.strata);
+  c.fillStyle = grd;
+  c.fillRect(x0, top, x1 - x0, v.y + v.h - top + 80);
+  // The lit walk line: exactly on the datum, so the cube's feet touch it.
+  line(c, mat.edge, 4, x0, top, x1, top);
+  // A second, dimmer rule 10 px down reads as the lip of a deck edge.
+  c.globalAlpha = 0.35;
+  line(c, mat.rivet, 2, x0, top + 10, x1, top + 10);
+  c.globalAlpha = 1;
+  // Grain: deck seams, so a long floor is a SURFACE and not a band of colour.
+  c.globalAlpha = 0.22;
+  const step = 160;
+  for (let x = Math.ceil(x0 / step) * step; x < x1; x += step) line(c, mat.rivet, 1, x, top + 14, x, top + 64);
+  c.globalAlpha = 1;
+  c.restore();
+}
+
 function drawLevelFurniture(c, sheet, v, world, motion = true) {
   // `state.geometry` is the level's geometry SHEET — `{archetype, pieces, …}` —
   // not a bare array. Guarding on Array here silently drew nothing once.
   const pieces = Array.isArray(sheet) ? sheet : sheet?.pieces;
   if (!Array.isArray(pieces) || !pieces.length) return;
+  // The floor datum travels with the sheet: a piece needs it to know whether it
+  // is standing on the ground (and therefore casts a contact shadow) or hanging
+  // in the air (and therefore does not).
+  const groundY = sheet?.groundY ?? null;
+  // The floor first: everything else in the room stands on it.
+  drawLevelFloor(c, groundY, v, world?.scene || 'twilight');
   const clock = world?.clock || 0;
   const cx = v.x + v.w / 2, cy = v.y + v.h / 2;
   const reach = Math.max(v.w, v.h) * 0.85;
@@ -8018,33 +8075,111 @@ function drawLevelFurniture(c, sheet, v, world, motion = true) {
     if (piece.tag === 'spring') drawSpringPiece(c, piece, world, clock, motion);
     else if (piece.tag === 'anchor') drawAnchorPiece(c, piece, world, clock, motion, px, py);
     else if (piece.tag === 'cutter') drawCutterPiece(c, x, y, w, h);
-    else drawSolidPiece(c, piece, x, y, w, h);
+    else drawSolidPiece(c, { ...piece, groundY }, x, y, w, h, world?.scene || 'twilight');
     c.restore();
   }
 }
 
-/** A plinth, column or roof: heavy mass, black ground shadow, lit top edge. */
-function drawSolidPiece(c, piece, x, y, w, h) {
-  // Two masses so a tall column does not read as one flat slab.
+/**
+ * The furniture's MATERIAL, per scene.
+ *
+ * WHY THIS EXISTS. The first pass drew every solid piece in one blue-grey
+ * (`#343a52`) whatever the room was made of, so a foundry's iron plinth and a
+ * twilight's stone bank were the same slab. That is the clearest tell that art
+ * is being *placed* rather than *built*: in a game, a surface the player stands
+ * on is the one thing that must look like the place it is in.
+ *
+ * A material is four tones and a grain: `mass` (the body), `band` (the lighter
+ * waist), `edge` (the lit top — the line you bank off) and `grain` (rivets,
+ * brickwork, a seam), because the top edge is what carries the read at speed and
+ * the grain is what carries it when you stop.
+ */
+/*
+ * ── THE VALUE CONTRACT, MIRRORED ────────────────────────────────────────────
+ *
+ * `src/piece-value.js` owns the numbers and tests them (surface vs ground must
+ * clear 4.5 : 1, surface vs strata 2.6). This ENGINE is a standalone module by
+ * contract — "no imports" is the first line of its header, and the art must be
+ * portable without the game — so the palette is mirrored rather than imported.
+ *
+ * `test/piece-value.test.js` pins the mirror to the source. If the two ever
+ * disagree, the build fails. That is the only honest way to keep a no-import
+ * art module and a checked palette in the same repository.
+ *
+ * WHAT CHANGED AND WHY: the previous masses measured 1.00–1.19 : 1 against the
+ * backdrops they were painted on. Furniture, floor and scenery were the same
+ * value, so the level was invisible and no amount of shadow or grain could fix
+ * it. These are the same scenes at a legible separation; hue and grain still
+ * identify the scene.
+ */
+export const PIECE_MATERIAL = Object.freeze({
+  twilight: Object.freeze({ mass: '#7789b3', band: '#5f6f96', edge: '#f2f7ff', grain: 'rivet', rivet: '#a8bde6', ground: '#080b13', strata: '#2b3252' }),
+  tokyo: Object.freeze({ mass: '#3ea294', band: '#2f7d74', edge: '#ccffef', grain: 'seam', rivet: '#7fe0cd', ground: '#05100f', strata: '#13393a' }),
+  foundry: Object.freeze({ mass: '#c4753f', band: '#9a5a33', edge: '#ffe3bb', grain: 'brick', rivet: '#ff8a4c', ground: '#0f0706', strata: '#4c2a1e' }),
+  manga: Object.freeze({ mass: '#eff0f5', band: '#c9cad4', edge: '#141419', grain: 'halftone', rivet: '#141419', ground: '#141419', strata: '#6f6f80' }),
+  synth: Object.freeze({ mass: '#9a6bd8', band: '#7b53b8', edge: '#ffe9ff', grain: 'seam', rivet: '#d2a6ff', ground: '#08050f', strata: '#2e2149' }),
+  void: Object.freeze({ mass: '#5f8ad0', band: '#4f74b0', edge: '#e6f1ff', grain: 'rivet', rivet: '#8fb2e8', ground: '#03050b', strata: '#1d2b45' }),
+});
+
+/**
+ * A plinth, column or roof: massed body, ground shadow, lit top edge, and the
+ * scene's own grain. `world.pieceScene` is retired; the scene arrives on the
+ * sheet so a piece and the backdrop it stands against never disagree.
+ */
+function drawSolidPiece(c, piece, x, y, w, h, scene = 'twilight') {
+  const mat = PIECE_MATERIAL[scene] || PIECE_MATERIAL.twilight;
   const trim = piece.tag === 'roof' ? 0.16 : 0.12;
-  // Ground shadow: separates the piece from the floor even on a dark board.
-  c.globalAlpha = 0.34;
-  poly2(c, '#05060a', [[x - 7, y + h - 4], [x + w + 7, y + h - 4], [x + w + 13, y + h + 9], [x - 13, y + h + 9]]);
-  c.globalAlpha = 1;
-  poly2(c, '#2b2f42', [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], INK.black, 3);
-  // The lower band, slightly lighter, gives the silhouette a waistline.
-  c.globalAlpha = 0.5;
-  poly2(c, '#3a4058', [[x + 2, y + h * (1 - trim)], [x + w - 2, y + h * (1 - trim)], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]);
-  c.globalAlpha = 1;
-  // Lit top edge: the line the eye actually banks off.
-  line(c, INK.paper, 4, x + 1, y + 1.5, x + w - 1, y + 1.5);
-  // Rivets, so a long roof does not read as a seam in the backdrop.
-  const n = Math.max(2, Math.min(9, Math.round(w / 96)));
-  for (let i = 0; i < n; i++) {
-    const rx = x + (w / n) * (i + 0.5);
-    c.fillStyle = '#8f96ad';
-    c.fillRect(rx - 2, y + 9, 4, 4);
+  // CONTACT SHADOW. The old one was a 2 px strip that read as a drop shadow on
+  // a floating card. A heavy thing standing on a floor casts a tight dark line
+  // where it MEETS the floor and a soft pool beside it — that is the difference
+  // between "sits here" and "pasted here". Only pieces that reach the ground get
+  // one, because a roof 400 px up casts no contact.
+  const grounded = y + h >= (piece.groundY ?? Infinity) - 72;
+  if (grounded) {
+    c.globalAlpha = 0.5;
+    poly2(c, '#04050a', [[x - 12, y + h - 6], [x + w + 12, y + h - 6], [x + w + 26, y + h + 10], [x - 26, y + h + 10]]);
+    c.globalAlpha = 0.22;
+    poly2(c, '#04050a', [[x - 28, y + h + 4], [x + w + 28, y + h + 4], [x + w + 46, y + h + 16], [x - 46, y + h + 16]]);
+    c.globalAlpha = 1;
   }
+  // The body, with the art's own outline weight.
+  poly2(c, mat.mass, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], INK.black, 3);
+  // The waist: a lighter band along the bottom third, which is where a light
+  // from above would NOT fall — so it reads as the underside of a lip, not as a
+  // highlight.
+  c.globalAlpha = 0.55;
+  poly2(c, mat.band, [[x + 2, y + h * (1 - trim)], [x + w - 2, y + h * (1 - trim)], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]);
+  c.globalAlpha = 1;
+  // THE LIT EDGE. Two strokes: a wide soft one for weight, a thin bright one on
+  // top of it for the read. One 5 px paper line (the previous version) was as
+  // bright as the hero's own highlights and pulled the eye off the player.
+  line(c, mat.edge, 5, x + 1, y + 2.5, x + w - 1, y + 2.5);
+  c.globalAlpha = 0.55;
+  line(c, mat.edge, 2, x + 1, y + 1, x + w - 1, y + 1);
+  c.globalAlpha = 1;
+  // THE GRAIN, so a long plinth is a WALL and not a bar of colour.
+  const n = Math.max(2, Math.min(12, Math.round(w / 88)));
+  if (mat.grain === 'brick') {
+    c.globalAlpha = 0.4;
+    for (let r = 1; r < Math.max(2, Math.floor(h / 44)); r += 1) line(c, mat.rivet, 1, x + 2, y + r * 44, x + w - 2, y + r * 44);
+    for (let i = 0; i < n; i += 1) {
+      const rx = x + (w / n) * (i + 0.5);
+      line(c, mat.rivet, 1, rx, y + 10, rx, y + h - 6);
+    }
+  } else if (mat.grain === 'halftone') {
+    c.globalAlpha = 0.22;
+    for (let i = 0; i < n; i += 1) for (let k = 0; k < 3; k += 1) c.fillRect(x + (w / n) * (i + 0.5) - 2, y + 12 + k * 12, 3, 3);
+  } else if (mat.grain === 'seam') {
+    c.globalAlpha = 0.35;
+    for (let i = 1; i < n; i += 1) line(c, mat.rivet, 1, x + (w / n) * i, y + 8, x + (w / n) * i, y + h - 4);
+  } else {
+    for (let i = 0; i < n; i += 1) {
+      const rx = x + (w / n) * (i + 0.5);
+      c.fillStyle = mat.rivet;
+      c.fillRect(rx - 2, y + 9, 4, 4);
+    }
+  }
+  c.globalAlpha = 1;
 }
 
 /** A cutter is a hazard the player breaks: hot edge, notched teeth. */
@@ -9126,6 +9261,16 @@ function createRenderer(c, viewport) {
     } else {
       drawFractureSky(c, w, h, s.fracture?.pct ?? 0, motion ? time : 0, motion);
     }
+    // ── FULL-SCREEN LEVEL DESIGN: THE BACK SET ─────────────────────────────
+    //
+    // Drawn AFTER the sky and BEFORE anything the fight touches, in world
+    // space and in the scene's own materials. `s.levelSet` is authored per slot
+    // of the act by `room-plans.js`, so a room is a PLACE rather than furniture
+    // on a backdrop. Reduced motion keeps it: the set is architecture, not an
+    // animation, and the pause it sits still for is the one the player is in.
+    if (s.levelSet && s.levelSet.length && !s.opening && !s.visualTutorial) {
+      drawLevelSet(c, s.levelSet, { layer: 'back', scene: s.scene || 'twilight', v, time: motion ? time : 0, motion });
+    }
     // CHUNK 6B: the arena behind the landlord darkens one level, so the slab
     // reads against the sky and not against the pips.
     for (const e of combat.enemies.values()) {
@@ -9216,7 +9361,21 @@ function createRenderer(c, viewport) {
       // CHUNK 3 FIX: the kit is drawn under the entities, on the room floor.
       // Before this the pieces were solid-but-invisible; the screenshot is what
       // caught it, and WCAG 1.4.11 is why every piece carries a light edge.
-      drawLevelFurniture(c, s.geometry, v, world, motion);
+      drawLevelFurniture(c, s.geometry, v, { ...world, scene: s.scene }, motion);
+      // ── THE PARTICLE SYSTEM ────────────────────────────────────────────
+      // One pooled, batched, budgeted system (`src/fx.js` simulates, this
+      // paints). It runs on the furniture plane, under the entities, so a
+      // burst can never hide the hero — and the hero's own clear radius is
+      // enforced inside `fx.paint`, not here.
+      if (run.fx) drawParticles(c, run.fx, p);
+      // ── KILL IMPRINTS ──────────────────────────────────────────────────
+      // The room keeps a record of the last ~220 ticks of kills: cut seams,
+      // pressed rings and heavy wakes drawn UNDER the fight on the furniture's
+      // own plane. This is the answer to "the arena should show what happened
+      // in it" — the burst is the moment, the imprint is the memory.
+      if (s.killImprints && s.killImprints.count) {
+        drawKillImprints(c, s.killImprints, { now: world.clock || 0, motion });
+      }
       if (s.questPortal) {
         const q = s.questPortal, t = motion ? q.age * 0.035 : 0;
         c.save();
@@ -10291,6 +10450,31 @@ function createRenderer(c, viewport) {
         c.restore();
       }
       drawPlayerDamageReceipt(c,v,p,s);c.restore();
+    }
+    // ── THE FRONT SET, AND THE KILL'S OWN SCREEN-SPACE PUNCTUATION ─────────
+    //
+    // The front layer is drawn here — after the fight, before the HUD — so a
+    // framing strut occludes the room the way a foreground object should. It is
+    // authored to stay out of the middle of the shot.
+    if (s.levelSet && s.levelSet.length && !s.opening && !s.visualTutorial) {
+      drawLevelSet(c, s.levelSet, { layer: 'front', scene: s.scene || 'twilight', v, time: motion ? time : 0, motion });
+    }
+    // A heavy kill leaves a 9-tick mark on the EDGE of the shot, not over the
+    // fight: rakes along the cut, a bounded bloom, and one lit border. It reads
+    // as force in the frame's own geometry, and it never covers the arena.
+    if (motion && s.killFrame && (world.clock || 0) - s.killFrame.born <= 9) {
+      const kf = s.killFrame;
+      c.save();
+      c.setTransform(viewport.width / w, 0, 0, viewport.height / h, 0, 0);
+      drawKillEdgePunctuation(c, w, h, {
+        x: (kf.x - v.x) * v.scale,
+        y: (kf.y - v.y) * v.scale,
+        angle: kf.angle || 0,
+        weight: kf.weight ?? 0.6,
+        age: (world.clock || 0) - kf.born,
+        tint: kf.tint || '#e8dfcc',
+      });
+      c.restore();
     }
     if (scene && !s.visualTutorial) drawGuide(c, { v, p, e: nearest && { ...pose(nearest, alpha), r: nearest.r }, shot: run.suggestion(), scene, device, age: sceneTicks + alpha, motion, aim: !!aim?.power });
     if(s.visualTutorial?.stage===4 && s.visualTutorial.finishDelay>0){
@@ -11442,6 +11626,303 @@ function drawShatterFrame(c, w, h, { time = 0, motion = true, tint = '#ff5db1' }
  * tells you "this room is two columns and a roof"; a screenshot at this size
  * tells you "this room is brown".
  */
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE SET — full-screen level-design objects.
+ *
+ * WHAT THIS IS FOR. Furniture (`drawLevelFurniture`) is what you stand on. The
+ * set is what makes the room a PLACE: the back wall, its arches, its girders,
+ * the cables hanging off them, and the struts in front of the fight. A game
+ * whose rooms are furniture on a backdrop reads as a test chamber no matter how
+ * good the furniture is; the set is the difference between a room and a level.
+ *
+ * TWO LAYERS, DRAWN AROUND THE FIGHT:
+ *   `back`   behind everything the player interacts with;
+ *   `front`  after the entities, before the HUD — framing struts only, and
+ *            never across the middle of the shot.
+ *
+ * Every object is authored in WORLD coordinates by `room-plans.js` and passed
+ * here as data, because the engine is import-free by contract. Materials come
+ * from the SCENE, so one architecture reads as six places: a pier in twilight
+ * is stone, the same pier in tokyo is a lit sign column.
+ * ═════════════════════════════════════════════════════════════════════════ */
+const SET_TINT = Object.freeze({
+  twilight: Object.freeze({ mass: '#161d31', edge: '#9fb4d8', lit: '#cfe0ff', hot: '#7ee0c8' }),
+  tokyo: Object.freeze({ mass: '#101d20', edge: '#7ee0c8', lit: '#d8fff6', hot: '#ff6e9c' }),
+  foundry: Object.freeze({ mass: '#251410', edge: '#e0916a', lit: '#ffd9b8', hot: '#ffb04a' }),
+  manga: Object.freeze({ mass: '#1a1a1a', edge: '#e8e2d4', lit: '#ffffff', hot: '#ff426b' }),
+  synth: Object.freeze({ mass: '#1b1426', edge: '#c9a9e6', lit: '#f0e0ff', hot: '#7ee0c8' }),
+  void: Object.freeze({ mass: '#0d1526', edge: '#a9c7ff', lit: '#e4f0ff', hot: '#ff5db1' }),
+});
+
+/** Paint one set object. `kind` decides the shape; the tint decides its skin. */
+function drawSetObject(c, o, tint, v, time, motion, dim) {
+  const x = o.x, y = o.y, w = o.w ?? 0, h = o.h ?? 0;
+  const pulse = motion ? 0.82 + 0.18 * Math.sin(time * 0.0011 + (x + y) * 0.0013) : 1;
+  const a = (base) => { c.globalAlpha = base * dim; };
+  switch (o.kind) {
+    case 'backdrop': {
+      a(1);
+      c.fillStyle = tint.mass;
+      c.fillRect(x, y, w, h);
+      const hyg = y + h * 0.34;
+      c.fillStyle = 'rgba(4,6,12,0.42)';
+      c.fillRect(x, y, w, hyg - y);
+      a(0.34);
+      line(c, tint.edge, 2, x, hyg, x + w, hyg);
+      const motif = o.motif || 'plates';
+      if (motif === 'seams') {
+        a(0.16 * pulse);
+        for (let i = 1; i < 7; i += 1) line(c, tint.edge, 1, x + (w / 7) * i, y, x + (w / 7) * i, y + h);
+      } else if (motif === 'grid') {
+        a(0.13 * pulse);
+        for (let i = 1; i < 9; i += 1) line(c, tint.edge, 1, x, y + (h / 9) * i, x + w, y + (h / 9) * i);
+        for (let i = 1; i < 9; i += 1) line(c, tint.edge, 1, x + (w / 9) * i, y, x + (w / 9) * i, y + h);
+      } else if (motif === 'rings') {
+        a(0.14 * pulse);
+        for (let i = 0; i < 4; i += 1) {
+          c.beginPath();
+          c.ellipse(x + w / 2, y + h * 0.46, w * (0.10 + i * 0.09), h * (0.08 + i * 0.07), 0, 0, TAU);
+          c.strokeStyle = tint.edge;
+          c.lineWidth = 1.4;
+          c.stroke();
+        }
+      } else if (motif === 'horizon') {
+        a(0.22 * pulse);
+        c.fillStyle = tint.hot;
+        c.fillRect(x, y + h * 0.50, w, 3);
+        a(0.07);
+        c.fillRect(x, y + h * 0.50 + 6, w, h * 0.5);
+      } else {
+        for (let i = 1; i < 5; i += 1) { a(0.15); line(c, tint.edge, 1, x, y + (h / 5) * i, x + w, y + (h / 5) * i); }
+        a(0.3);
+        c.fillStyle = tint.edge;
+        for (let i = 0; i < 5; i += 1) for (let k = 0; k < 6; k += 1) c.fillRect(x + w * (0.08 + k * 0.165), y + (h / 5) * i + 14, 3, 3);
+      }
+      return;
+    }
+    case 'arch': {
+      a(0.9);
+      c.fillStyle = tint.mass;
+      const pw = Math.max(48, w * 0.045);
+      c.fillRect(x, y, pw, h);
+      c.fillRect(x + w - pw, y, pw, h);
+      c.fillRect(x, y, w, Math.max(36, h * 0.05));
+      a(0.55);
+      line(c, tint.edge, 2.5, x, y, x + w, y);
+      line(c, tint.edge, 1.6, x + pw, y, x + pw, y + h);
+      line(c, tint.edge, 1.6, x + w - pw, y, x + w - pw, y + h);
+      a(0.8 * pulse);
+      c.fillStyle = tint.lit;
+      c.fillRect(x + w / 2 - 18, y + 6, 36, Math.max(14, h * 0.022));
+      return;
+    }
+    case 'girder': {
+      a(0.95);
+      c.fillStyle = tint.mass;
+      c.fillRect(x, y, w, h);
+      a(0.5);
+      line(c, tint.edge, 2, x, y + 1, x + w, y + 1);
+      line(c, tint.edge, 1.2, x, y + h - 1, x + w, y + h - 1);
+      const n = Math.max(2, Math.min(22, Math.round(w / 120)));
+      a(0.26);
+      for (let i = 0; i < n; i += 1) {
+        const gx = x + (w / n) * i;
+        line(c, tint.edge, 1.2, gx, y, gx + w / n, y + h);
+        line(c, tint.edge, 1.2, gx + w / n, y, gx, y + h);
+      }
+      return;
+    }
+    case 'pier': {
+      a(0.95);
+      c.fillStyle = tint.mass;
+      c.fillRect(x, y, w, h);
+      a(0.5);
+      line(c, tint.edge, 2, x, y, x, y + h);
+      line(c, tint.edge, 1.2, x + w, y, x + w, y + h);
+      a(0.75);
+      c.fillStyle = tint.mass;
+      c.fillRect(x - 10, y, w + 20, 22);
+      c.fillRect(x - 10, y + h - 26, w + 20, 26);
+      a(0.45);
+      line(c, tint.edge, 1.6, x - 10, y + 22, x + w + 10, y + 22);
+      line(c, tint.edge, 1.6, x - 10, y + h - 26, x + w + 10, y + h - 26);
+      return;
+    }
+    case 'cable': {
+      const sag = Math.min(120, h * 0.16);
+      a(0.7);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + 8, y + h * 0.6, x + 2, y + h + sag);
+      c.strokeStyle = tint.edge;
+      c.lineWidth = 1.6;
+      c.stroke();
+      a(0.3);
+      c.beginPath();
+      c.moveTo(x - 5, y);
+      c.quadraticCurveTo(x + 3, y + h * 0.6, x - 3, y + h + sag);
+      c.stroke();
+      if (h > 600) {
+        a(0.55 * pulse);
+        c.fillStyle = tint.hot;
+        c.fillRect(x - 4, y + h + sag, 8, 8);
+      }
+      return;
+    }
+    case 'lamp': {
+      a(0.6);
+      line(c, tint.edge, 1.6, x, y, x, y + h);
+      a(0.85);
+      c.fillStyle = tint.mass;
+      c.beginPath();
+      c.moveTo(x - 26, y + h + 26);
+      c.lineTo(x + 26, y + h + 26);
+      c.lineTo(x + 12, y + h);
+      c.lineTo(x - 12, y + h);
+      c.closePath();
+      c.fill();
+      a(0.45 * pulse);
+      line(c, tint.lit, 2, x - 24, y + h + 25, x + 24, y + h + 25);
+      a(0.055 * pulse);
+      c.fillStyle = tint.lit;
+      c.beginPath();
+      c.moveTo(x - 24, y + h + 26);
+      c.lineTo(x + 24, y + h + 26);
+      c.lineTo(x + 150, y + h + 340);
+      c.lineTo(x - 150, y + h + 340);
+      c.closePath();
+      c.fill();
+      return;
+    }
+    case 'banner': {
+      a(0.85);
+      c.fillStyle = tint.mass;
+      c.fillRect(x, y, w, h);
+      a(0.6);
+      c.fillStyle = tint.hot;
+      c.fillRect(x, y, w, 6);
+      a(0.85);
+      c.fillStyle = tint.mass;
+      c.beginPath();
+      c.moveTo(x, y + h - 40);
+      c.lineTo(x + w / 2, y + h - 8);
+      c.lineTo(x + w, y + h - 40);
+      c.lineTo(x + w, y + h);
+      c.lineTo(x, y + h);
+      c.closePath();
+      c.fill();
+      a(0.3 * pulse);
+      line(c, tint.edge, 1.4, x + w / 2, y + 14, x + w / 2, y + h - 44);
+      return;
+    }
+    case 'mark': {
+      a(0.3 * pulse);
+      c.strokeStyle = tint.hot;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(x, y, w, w * 0.2, 0, 0, TAU);
+      c.stroke();
+      a(0.16);
+      c.strokeStyle = tint.edge;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.ellipse(x, y, w * 0.62, w * 0.12, 0, 0, TAU);
+      c.stroke();
+      return;
+    }
+    case 'strut': {
+      const dir = o.side ?? (x < 0 ? 1 : -1);
+      a(0.9);
+      c.fillStyle = '#07090f';
+      c.beginPath();
+      c.moveTo(x - w / 2, y);
+      c.lineTo(x + w / 2, y);
+      c.lineTo(x + w / 2 + dir * w * 0.9, y - h);
+      c.lineTo(x - w / 2 + dir * w * 0.5, y - h);
+      c.closePath();
+      c.fill();
+      a(0.34);
+      line(c, tint.edge, 2, x - w / 2, y, x - w / 2 + dir * w * 0.5, y - h);
+      a(0.18);
+      for (let i = 1; i < 8; i += 1) {
+        const ty = y - (h / 8) * i;
+        line(c, tint.edge, 1.2, x - w / 2 + dir * w * 0.06 * i, ty, x + w / 2 + dir * w * 0.6, ty);
+      }
+      return;
+    }
+    default:
+  }
+}
+
+/**
+ * Draw one layer of a level's set.
+ *
+ * `layer` is 'back' or 'front'. The back layer is culled to the visible room but
+ * drawn generously (a backdrop is the whole room); the front layer is drawn LAST.
+ */
+function drawLevelSet(c, objects, { layer = 'back', scene = 'twilight', v = null, time = 0, motion = true } = {}) {
+  if (!Array.isArray(objects) || !objects.length) return;
+  const tint = SET_TINT[scene] || SET_TINT.twilight;
+  const view = v || { x: -2400, y: -3300, w: 4800, h: 3600, scale: 1 };
+  c.save();
+  for (const o of objects) {
+    if ((o.layer || 'back') !== layer) continue;
+    const ow = o.w ?? 120, oh = o.h ?? 120;
+    const ox = o.kind === 'mark' ? o.x - ow : o.x, oy = o.kind === 'mark' ? o.y - ow : o.y;
+    const pad = 420;
+    if (ox + ow * 2 < view.x - pad || ox > view.x + view.w + pad) continue;
+    if (oy + oh * 2 < view.y - pad || oy > view.y + view.h + pad) continue;
+    // DEPTH IS THE POINT. The set is scenery: it must never carry as much ink as
+    // the furniture the player stands on, or the room's rails out-shout its
+    // floors and every level looks like the same rail. Measured on the first
+    // pass: the set's long horizontals were drawn at full alpha against a
+    // 4 px paper-lit plinth, and the eye read the backdrop as the level.
+    drawSetObject(c, o, tint, view, time, motion, layer === 'front' ? 0.5 : 0.34);
+  }
+  c.restore();
+}
+
+/**
+ * THE ROOM PLATE — one room, at the size the level select shows it: its SET
+ * behind, its FLOOR PLAN in front, a scrim between so both read.
+ *
+ * It lives in the engine because the engine owns every canvas call in the
+ * project (see `test/art-engine.test.js`), and it takes its data as arguments
+ * for the same reason the diagram does: the engine cannot import the level
+ * system, so the caller resolves `{ geometry, set }` and hands them over.
+ */
+function drawRoomPlate(ctx, card, { width = 320, height = 240, time = 0, motion = true, geometry = null, set = null } = {}) {
+  const w = Math.max(1, width), h = Math.max(1, height);
+  ctx.save();
+  try {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b0d14';
+    ctx.fillRect(0, 0, w, h);
+    // The set, under the same camera the fight uses: the lane, full width.
+    if (Array.isArray(set) && set.length) {
+      const v = { x: -2220, y: -3120, w: 4440, h: 3240, scale: 1 };
+      const s = Math.min(w / v.w, h / v.h);
+      ctx.save();
+      ctx.scale(s, s);
+      ctx.translate(-v.x + (w / s - v.w) / 2, -v.y + (h / s - v.h) / 2);
+      drawLevelSet(ctx, set, { layer: 'back', scene: card.scene, v, time, motion });
+      ctx.restore();
+    }
+    // The plan on top: a diagram at this size is a silhouette, which is exactly
+    // what a player needs to recognise a room they have played before.
+    drawLevelDiagram(ctx, card, { width: w, height: h, time, motion, geometry });
+    // The scrim: the plan's own field is dark, so this only separates the two
+    // without dimming either of them on its own.
+    const g = ctx.createLinearGradient(0, h * 0.55, 0, h);
+    g.addColorStop(0, 'rgba(9,11,18,0)');
+    g.addColorStop(1, 'rgba(9,11,18,0.82)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, h * 0.55, w, h * 0.45);
+  } finally {
+    ctx.restore();
+  }
+}
+
 function drawLevelDiagram(ctx, card, { width = 240, height = 140, time = 0, motion = true, geometry = null } = {}) {
   const w = Math.max(1, width), h = Math.max(1, height);
   ctx.save();
@@ -11596,6 +12077,9 @@ export {
   drawBestStrokeMini,
   drawCubeHero,
   drawLevelDiagram,
+  drawRoomPlate,
+  drawLevelSet,
+  SET_TINT,
   createShatterField,
   drawShatterField,
   drawShatterFrame,
@@ -11789,6 +12273,202 @@ export function drawHitRegistration(c,hit,age=0,motion=true){
 }
 /** Pressure Bite / Shear Release / Plate Buckle / Hollow Break.
  * Force at 0–3 ticks, separation at 3–11, quiet evidence to 18. */
+/* ═══════════════════════════════════════════════════════════════════════════
+ * KILL IMPRINTS — the mark a kill leaves on the ROOM, not just on the body.
+ *
+ * WHY. The old kill treatment is a local burst: 16 ticks of ink at the contact
+ * point and then nothing. Against a 4800 px room that reads as a hiccup, not as
+ * a kill, and the player has no way to look at the arena and see where the last
+ * thirty seconds of fighting happened.
+ *
+ * An imprint fixes that with a mark drawn UNDER the fight in world space, aged
+ * in real ticks, on the room's own floor and walls:
+ *
+ *   'shear'  a cut seam: two thin strokes along the cut's angle, on whatever
+ *            surface the kill happened against;
+ *   'ring'   a compressed stamp: two concentric ellipses, the shape a press
+ *            leaves in a plate;
+ *   'wake'   heavy register only (throughcuts, crown, warden): a torn gouge
+ *            that outlives the smaller marks;
+ *   'shatterk' a dimensional kill: the seam keeps a hot core for its whole life.
+ *
+ * BUDGET. `IMPRINT_BUDGET` marks at once, sampled round-robin, each a handful of
+ * path ops. They are STATE, so `motion:false` still draws them — a room with
+ * history reads as a room in both motion modes.
+ * ═════════════════════════════════════════════════════════════════════════ */
+export const IMPRINT_BUDGET = Object.freeze({ marks: 26, life: 220 });
+
+/**
+ * Create the imprint field. Pure state; the caller ticks it once per frame with
+ * the simulation clock and draws it with `drawKillImprints`.
+ */
+export function createKillImprints(seed = 1) {
+  let marks = [];
+  let n = 0;
+  return {
+    /**
+     * Record a kill. `weight` 0..1 decides the class:
+     *   < 0.34 chip, < 0.7 cut, otherwise a heavy tear.
+     */
+    add({ x = 0, y = 0, angle = 0, r = 22, weight = 0.4, kind = 'cut', tint = '#e8dfcc' } = {}) {
+      if (![x, y, angle, r].every(Number.isFinite)) return null;
+      n += 1;
+      const heavy = weight >= 0.7;
+      const mark = {
+        id: n,
+        x, y, angle,
+        r: Math.max(8, Math.min(60, r)),
+        weight: Math.max(0, Math.min(1, weight)),
+        kind: heavy ? (kind === 'crown' || kind === 'warden' ? 'wake' : 'splat') : (weight > 0.34 ? 'ring' : 'chip'),
+        tint,
+        born: n,
+        // The mark's own shape, chosen from the seed so a room's history is not
+        // a row of identical stamps. Deterministic: no Math.random.
+        spin: ((n * 37 + seed * 11) % 7) - 3,
+        lean: (((n * 53 + seed * 7) % 11) - 5) / 10,
+      };
+      marks.push(mark);
+      if (marks.length > IMPRINT_BUDGET.marks) marks.shift();
+      return mark;
+    },
+    /** Which marks are still visible at `now`, oldest first. */
+    live(now) {
+      return marks.filter((m) => now - m.born < IMPRINT_BUDGET.life);
+    },
+    clear() { marks = []; },
+    get count() { return marks.length; },
+    snapshot() { return marks.map((m) => ({ ...m })); },
+  };
+}
+
+/**
+ * Draw the imprint field. WORLD space: the caller supplies the world transform.
+ *
+ * Each mark fades with its age and its class: a chip is gone in half a life, a
+ * wake lasts the whole of it. Nothing is drawn above 0.5 alpha, because the
+ * fight is drawn on top and an imprint is evidence, not a highlight.
+ */
+export function drawKillImprints(c, field, { now = 0, motion = true } = {}) {
+  if (!field || !c) return;
+  const marks = field.live ? field.live(now) : [];
+  if (!marks.length) return;
+  // The caller's transform is the ROOM camera, and it must survive: each mark
+  // is drawn inside its own save/restore below, so nothing a mark does can leak
+  // into the next mark or into the entities drawn over the field.
+  c.save();
+  try {
+    for (const m of marks) {
+      c.save();
+      const age = Math.max(0, now - m.born);
+      const t = age / IMPRINT_BUDGET.life;
+      const fade = (1 - t) ** 1.4;
+      const grow = motion ? 1 + t * (m.kind === 'chip' ? 0.3 : 0.9) : 1;
+      c.globalAlpha = Math.min(0.5, fade * 0.5);
+      c.translate(m.x, m.y);
+      c.rotate(m.angle + m.lean);
+      const r = m.r * grow;
+      if (m.kind === 'chip') {
+        line(c, m.tint, 1.6, -r * 0.5, 0, r * 0.7, m.spin);
+        line(c, m.tint, 1.0, -r * 0.2, m.spin * 0.5, r * 0.4, -m.spin * 0.6);
+      } else if (m.kind === 'ring') {
+        c.strokeStyle = m.tint;
+        c.lineWidth = 1.5;
+        c.beginPath(); c.ellipse(0, 0, r * 0.9, r * 0.42, 0.2, 0, TAU); c.stroke();
+        c.globalAlpha *= 0.6;
+        c.beginPath(); c.ellipse(0, 0, r * 0.5, r * 0.24, -0.3, 0, TAU); c.stroke();
+        line(c, m.tint, 1.2, -r * 1.1, 0, -r * 0.55, 0);
+        line(c, m.tint, 1.2, r * 0.6, 0, r * 1.2, 0);
+      } else {
+        // A splat/wake: a torn gouge with three branches. The branches are what
+        // make a heavy mark read as force rather than as a smudge.
+        c.fillStyle = m.tint;
+        c.beginPath();
+        c.moveTo(-r * 1.2, 0);
+        c.lineTo(-r * 0.2, -r * 0.36);
+        c.lineTo(r * 0.9, -r * 0.08);
+        c.lineTo(r * 0.5, r * 0.3);
+        c.lineTo(-r * 0.4, r * 0.22);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = m.tint;
+        c.lineWidth = m.kind === 'wake' ? 2.2 : 1.4;
+        for (let i = 0; i < 3; i += 1) {
+          const side = i % 2 ? 1 : -1;
+          c.beginPath();
+          c.moveTo(-r * 0.5 + i * r * 0.5, 0);
+          c.lineTo(-r * 0.4 + i * r * 0.6 + m.spin * 4, side * r * (0.5 + i * 0.2));
+          c.stroke();
+        }
+        if (m.kind === 'wake') {
+          c.globalAlpha *= 0.7;
+          c.beginPath(); c.ellipse(0, 0, r * 1.5, r * 0.7, 0, 0, TAU); c.stroke();
+        }
+      }
+      c.restore();
+    }
+  } finally {
+    c.restore();
+  }
+}
+
+/**
+ * SCREEN-SPACE KILL FRAME — the last 9 ticks of a heavy kill, on the edges of
+ * the shot rather than over the fight.
+ *
+ * Three effects, each gated by `weight` so a chip kill never triggers one:
+ *   · `edge`  a hairline flash on the nearest screen border, pointing at where
+ *             the kill happened (never a full-screen flash);
+ *   · `rake`  three skewed parallel strokes in the kill's direction;
+ *   · `bloom` a radial burst of spokes at the contact point, capped in radius so
+ *             it cannot cover the arena.
+ */
+export function drawKillEdgePunctuation(c, w, h, { x = w / 2, y = h / 2, angle = 0, weight = 0.6, age = 0, motion = true, tint = '#e8dfcc' } = {}) {
+  if (!c || age < 0 || age > 9 || !(w > 0) || !(h > 0)) return;
+  const u = age / 9;
+  const fade = (1 - u) ** 1.5;
+  const k = Math.max(0, Math.min(1, weight));
+  c.save();
+  try {
+    c.globalAlpha = fade * 0.5 * k;
+    // Rake: three strokes along the kill, length capped to an eighth of the
+    // screen so it can never read as a wipe.
+    c.strokeStyle = tint;
+    const reach = Math.min(w, h) * 0.14 * (0.4 + u);
+    for (let i = -1; i <= 1; i += 1) {
+      c.lineWidth = i === 0 ? 2.4 : 1.2;
+      c.globalAlpha = fade * (i === 0 ? 0.42 : 0.26) * k;
+      c.beginPath();
+      c.moveTo(x - Math.cos(angle) * reach, y - Math.sin(angle) * reach + i * 14);
+      c.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach + i * 14);
+      c.stroke();
+    }
+    // Bloom: spokes, radius-bounded.
+    if (k > 0.55) {
+      c.globalAlpha = fade * 0.3 * k;
+      const n = 8, rad = Math.min(w, h) * (0.05 + u * 0.09);
+      for (let i = 0; i < n; i += 1) {
+        const a2 = angle + (i / n) * TAU;
+        c.beginPath();
+        c.moveTo(x + Math.cos(a2) * rad * 0.45, y + Math.sin(a2) * rad * 0.45);
+        c.lineTo(x + Math.cos(a2) * rad, y + Math.sin(a2) * rad);
+        c.stroke();
+      }
+    }
+    // Edge: the nearest border, lit for the first half of the frame.
+    if (k > 0.75 && u < 0.5) {
+      const e = (1 - u * 2) * 0.3 * k;
+      c.globalAlpha = e;
+      const dx = x / w, dy = y / h;
+      c.fillStyle = tint;
+      if (Math.abs(dx - 0.5) > Math.abs(dy - 0.5)) {
+        c.fillRect(dx < 0.5 ? 0 : w - 6, 0, 6, h);
+      } else {
+        c.fillRect(0, dy < 0.5 ? 0 : h - 6, w, 6);
+      }
+    }
+  } finally { c.restore(); }
+}
+
 export function drawCombatHit(c,hit={},age=0,motion=true){
  if(!['cut','armor'].includes(hit.type)||age<0||age>=18||![hit.x,hit.y].every(Number.isFinite))return;
  const p=resolveCombatHit(hit),d=resolveUpgradeConstruction(hit.equipment,hit.sword),r=Math.min(34,Math.max(10,hit.r||22)),k=Math.min(1,Math.max(0,hit.contact?.strength??.3));
@@ -12400,6 +13080,28 @@ export function createRenderCuller({intervalMs=100,padding=100}={}){
 }
 /** Fixed cosmetic storage, allocated once. Never pool Matter bodies or retain a
  * killed enemy reference: gameplay ownership/lifetime must remain unchanged. */
+/**
+ * PAINT A PARTICLE FRAME.
+ *
+ * `src/fx.js` simulates particles but must not draw (all Canvas work is owned
+ * here). `fx.paint(sink, hero)` calls back into this; the sink is created once
+ * per frame and closes over the context, so the six buckets cost six paths and
+ * six fills instead of one path per mote.
+ *
+ * The palette here is the engine's own copy of `PALETTE` in `fx.js`; the test
+ * suite pins them together for the same reason `PIECE_MATERIAL` is pinned.
+ */
+export const PARTICLE_COLORS = Object.freeze(['#ffffff', '#7fd4ff', '#ffd23f', '#ff4d6d', '#9a6bd8', '#3ea294']);
+export function drawParticles(c, fx, hero = null) {
+  if (!c || !fx) return 0;
+  const sink = {
+    begin() { c.beginPath(); },
+    rect(x, y, w, h) { c.rect(x, y, w, h); },
+    fill(index) { c.fillStyle = PARTICLE_COLORS[index] || PARTICLE_COLORS[0]; c.fill(); },
+  };
+  return fx.paint(sink, hero);
+}
+
 export function createVisualPool(maxSize=90,{create=()=>({}),clear=e=>{for(const k of Object.keys(e))delete e[k];}}={}){
  const free=Array.from({length:maxSize},create),active=new Set();
  return {

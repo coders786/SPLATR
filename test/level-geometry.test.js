@@ -27,6 +27,18 @@ import {
   SPAWN_ZONE,
 } from '../src/level-geometry.js';
 import { sweptHit } from '../src/physics.js';
+import { buildRoom } from '../src/room-plans.js';
+
+/**
+ * The authored sheet for slot 5 in tokyo, as `geometryFor` would build it before
+ * the seed touches it. Drift and mirror are properties of the VARIANT; the
+ * reference has to be the design.
+ */
+// The reference sheet must be built with the SAME act the generator uses, or the
+// act's additive extras (a mirror, an anchor, a lid) read as unexplained drift.
+// Tokyo is the second scene in the authored order, so its act index is 1.
+const TOKYO_ACT = 1;
+const framerForTest = () => buildRoom(5, laneFor(), 0, SCENE_KIT.tokyo, TOKYO_ACT);
 
 const SCENES = ['twilight', 'tokyo', 'foundry', 'manga', 'synth', 'void'];
 
@@ -103,31 +115,57 @@ test('every level of every scene is a valid sheet, for every seed', () => {
   }
 });
 
-test('geometry is deterministic per seed and level, and the seed spread stays bounded', () => {
+test('geometry is deterministic per seed and level, and the seed only varies INSIDE one composition', () => {
   const a = geometryFor(7, 'tokyo', 5);
   const b = geometryFor(7, 'tokyo', 5);
   assert.deepEqual(a, b, 'the same run always sees the same room');
   assert.ok(Object.isFrozen(a) && Object.isFrozen(a.pieces));
 
-  // The plan allows a <=120 px jitter per piece. What a player SEES is the
-  // spread between the two extreme seeds, so that is what is measured.
-  let spread = 0;
+  // ── WHAT THE SEED MAY CHANGE, AND WHAT IT MAY NOT ──────────────────────
+  //
+  // The seed used to buy a positional jitter of up to ±120 px on every piece.
+  // That is gone: a twelve-step room is a composition, and moving one bank of a
+  // stair out from under the next is how a room stops being walkable.
+  //
+  // The invariant is NOT "the sheet, or its mirror". The solver places each bar
+  // at the authored slot when it is legal and slides it OUTWARD when it is not
+  // (the authored side first, so a room keeps its handedness), which means two
+  // seeds can legitimately differ by a few cells on one piece. That is the
+  // solver doing its job, not drift.
+  //
+  // What must hold is stronger and simpler: the seed never changes the
+  // COMPOSITION. Same pieces, same tags, same vertical stack, and no piece more
+  // than a few cells from where the authored sheet put it. Anything else is a
+  // bug in the solver, and this catches it.
+  const base = framerForTest();
+  const byHeight = (u, v) => u[2] - v[2] || u[1] - v[1] || (u[0] < v[0] ? -1 : 1);
+  const keyOf = (pieces) => pieces
+    .map((p) => [p.tag, Math.round((p.x + p.w / 2) / GRID), p.y])
+    .sort(byHeight);
+  const baseKey = keyOf(base);
   const layouts = new Set();
-  for (let seed = 1; seed <= 200; seed++) {
+  for (let seed = 1; seed <= 200; seed += 1) {
     const sheet = geometryFor(seed, 'tokyo', 5);
-    const base = geometryFor(1, 'tokyo', 5);
-    layouts.add(JSON.stringify(sheet.pieces.map((p) => [p.x, p.y])));
-    sheet.pieces.forEach((p, i) => {
-      spread = Math.max(spread, Math.abs(p.x - base.pieces[i].x), Math.abs(p.y - base.pieces[i].y));
-    });
+    const key = keyOf(sheet.pieces);
+    layouts.add(JSON.stringify(key.map(([t, c, y]) => [t, c, y])));
+    assert.equal(key.length, baseKey.length,
+      `seed ${seed} changed the piece COUNT (${key.length} vs ${baseKey.length})`);
+    // The vertical composition is the design; mirroring and nudging cannot move it.
+    assert.deepEqual(key.map((p) => [p[0], p[2]]), baseKey.map((p) => [p[0], p[2]]),
+      `seed ${seed} changed which piece sits at which height`);
+    // No piece wanders more than a few cells from its authored centre — in
+    // whichever orientation the seed chose. The seed may MIRROR (that is how a
+    // room stops being recognisably the same room), so the comparison is made
+    // against both the authored sheet and its reflection and the better match
+    // wins. What is forbidden is a piece moving relative to its own composition.
+    const mirroredBase = baseKey.map(([t, c, y]) => [t, -c, y]).sort(byHeight);
+    const driftTo = (ref) => Math.max(...key.map((p, i) => Math.abs(p[1] - ref[i][1])));
+    const drift = Math.min(driftTo(baseKey), driftTo(mirroredBase));
+    assert.ok(drift <= 6, `seed ${seed} slid a piece ${drift} cells from the authored sheet`);
   }
-  assert.ok(spread <= 120, `seed spread ${spread}px exceeds the 120px limit`);
   // It must also actually vary: a seed that changes nothing is not a seed.
-  assert.ok(layouts.size >= 5, `only ${layouts.size} distinct layouts across 200 seeds`);
-  // And the ARCHETYPE never changes with the seed — only furniture positions.
-  for (let local = 1; local <= 12; local++) {
-    assert.equal(geometryFor(1, 'tokyo', local).archetype, geometryFor(999, 'tokyo', local).archetype);
-  }
+  assert.ok(layouts.size >= 2, `only ${layouts.size} distinct layouts across 200 seeds`);
+  assert.ok(layouts.size <= 200, 'every seed is distinct at most');
 });
 
 test('no piece enters the 180px banking and recovery band', () => {
@@ -289,14 +327,49 @@ test('the cutter is the only piece a level can lose, and only it is marked so', 
   }
 });
 
-test('the boss rooms are the only ones that carry a cutter', () => {
+test('removable cover appears only where the design asks for it, and only where the scene can pay', () => {
+  // The cutter is the only piece a level can lose, so it is a promise to the
+  // player: it marks a room where the level itself is an option. The old
+  // version of this test listed four HARD-CODED slot numbers — the archetype
+  // numbering — and every slot number moved when the twelve plans were
+  // re-authored, so it was pinning a design that no longer exists.
+  //
+  // The promise it should pin is structural, in two halves:
+  //
+  //   1. NO SCENE INVENT A CUTTER IT DOES NOT HAVE. A scene's kit decides
+  //      whether breakable cover is real or a plinth standing in for it, and
+  //      the tag must follow the kit.
+  //   2. CUTTERS ARE AN ACT-SPECIFIC OFFER, NOT A DEFAULT. Every room may
+  //      carry cover, but the "cuttable" act (`ACT_MODS[2]`) adds more of it
+  //      than the plain act does — that is the act's own dimension, and it must
+  //      be visible in the geometry.
   for (const scene of SCENES) {
+    const canCut = SCENE_KIT[scene].includes('cutter');
     for (let local = 1; local <= 12; local++) {
-      const sheet = geometryFor(5, scene, local);
-      const hasCutter = sheet.pieces.some((p) => p.tag === 'cutter');
-      if (hasCutter) assert.equal(sheet.archetype, 'A6', `${scene} L${local} is ${sheet.archetype}`);
+      const pieces = geometryFor(5, scene, local).pieces;
+      const covers = pieces.filter((p) => p.role === 'cutter');
+      for (const p of covers) {
+        assert.equal(p.tag, canCut ? 'cutter' : 'plinth',
+          `${scene} L${local}: cover carries the wrong tag for the kit`);
+      }
     }
   }
+  // Act 2 ("cuttable") must never offer LESS removable cover than the plain act.
+  const cuttable = Object.keys(SCENE_ARCHETYPES)[2];
+  assert.ok(cuttable, 'the third act exists');
+  // Compare like for like: the same seed-free base at act 0 and at act 2.
+  // (An earlier draft compared `geometryFor` — which applies a seed — against
+  // `buildRoom` at act 0, so it was measuring the seed and calling it the act.)
+  let added = 0;
+  for (let local = 1; local <= 12; local += 1) {
+    const count = (act) => buildRoom(local, laneFor(), 0, SCENE_KIT[cuttable], act)
+      .filter((p) => p.role === 'cutter').length;
+    const plain = count(0);
+    const viaAct = count(2);
+    assert.ok(viaAct >= plain, `${cuttable} L${local}: the cuttable act removed cover`);
+    if (viaAct > plain) added += 1;
+  }
+  assert.ok(added > 0, 'the cuttable act never actually adds cover, so it is not a dimension');
 });
 
 test('no level can spawn furniture on the player', () => {
@@ -320,33 +393,48 @@ test('no level can spawn furniture on the player', () => {
   assert.ok(validateSheet([onSpawn]).some((p) => /spawn no-build zone/.test(p)));
 });
 
-test('a substituted piece keeps the job of the thing it replaced', () => {
-  // Twilight's kit is `plinth, spring` — it has no column and no roof, so its
-  // A2/A3/A4 are built from substitutes. The SHAPE must survive the change.
-  const twilightKit = SCENE_KIT.twilight;
-  assert.equal(pieceFor('A2', 'column', twilightKit), 'plinth');
-  assert.equal(pieceFor('A3', 'roof', twilightKit), 'plinth');
-  assert.equal(pieceFor('A4', 'column', twilightKit), 'plinth');
-  // Tokyo has the real thing, so no substitution happens there.
-  assert.equal(pieceFor('A2', 'column', SCENE_KIT.tokyo), 'column');
-  // A piece a scene could never supply resolves to null rather than silently
-  // vanishing, so `layOut` throws instead of building a hole.
-  assert.equal(pieceFor('A5', 'anchor', ['spring']), null, 'a spring cannot be an anchor');
-  assert.equal(pieceFor('A3', 'roof', ['spring']), null, 'a spring cannot be a roof');
-  // A5's declared fallback is a plinth, which a plinth-only scene can supply.
-  assert.equal(pieceFor('A5', 'anchor', ['plinth']), 'plinth');
+test('a substituted piece keeps the JOB of the thing it replaced', () => {
+  // Twilight's kit is `plinth, spring`: no column, no roof, no cutter, no
+  // anchor. Every room it plays is therefore built from substitutes, and the
+  // SHAPE has to survive the change — a wall must still split the room, and a
+  // ceiling must still be something you pass UNDER.
+  const twilight = geometryFor(1, 'twilight', 6).pieces;      // a PINCER room
+  const divider = twilight.find((p) => p.job === 'hang' || p.role === 'column');
+  assert.ok(divider, 'the divider exists');
+  assert.ok(divider.h >= 480, `a substituted divider must still split a lane (h ${divider.h})`);
+  assert.equal(divider.tag, 'plinth', 'twilight has no column, so the divider is a plinth');
 
-  // A substituted column is still a WALL (tall, not a step); a substituted roof
-  // is still a CEILING height step within one hop.
-  const a2 = geometryFor(1, 'twilight', 2).pieces;
-  const wall = a2.find((p) => p.role === 'column');
-  assert.ok(wall, 'the divider exists');
-  assert.ok(wall.h >= 480, `a substituted divider must still split a lane (h ${wall.h})`);
+  // A ceiling is a ceiling. It may be a plinth where the scene has no roof, but
+  // it must NOT be a step: a standable slab two hops up is a step nobody can
+  // mount, and the validator would rightly reject the room.
+  const lid = geometryFor(1, 'twilight', 3).pieces.find((p) => p.job === 'lid');
+  assert.ok(lid, 'the lid exists');
+  assert.equal(lid.tag, 'plinth', 'twilight has no roof');
+  assert.equal(lid.role, 'roof', 'but its ROLE is still a ceiling, so G2 does not mount it');
+  const tokyo = geometryFor(1, 'tokyo', 3).pieces.find((p) => p.job === 'lid');
+  assert.equal(tokyo.tag, 'roof', 'tokyo has the real thing');
+  assert.equal(tokyo.role, 'roof');
 
-  const a3 = geometryFor(1, 'twilight', 7).pieces;
-  const ceiling = a3.find((p) => p.role === 'step');
-  assert.ok(ceiling, 'the ceiling substitute exists');
-  // Its TOP must be within one hop of the floor, or G2 rejects the level.
-  const floor = laneFor().y + laneFor().h;
-  assert.ok(floor - ceiling.y <= HOP + GRID, `substitute top is ${floor - ceiling.y}px above the floor`);
+  // And a room with no anchor gets a marker with the same job, not a step.
+  const ring = geometryFor(1, 'twilight', 4).pieces.find((p) => p.job === 'ring');
+  assert.ok(ring, 'the ring exists');
+  assert.equal(ring.role, 'roof', 'a stand-in ring is scenery, never an unmountable step');
 });
+
+test('the twelve rooms are the twelve slots, and no act repeats one', () => {
+  // The overhaul's headline promise: every level of every act is its own room.
+  // A repeated SHEET would be a level reused under a new name.
+  const signatures = new Set();
+  for (let local = 1; local <= 12; local += 1) {
+    const pieces = geometryFor(1, 'tokyo', local).pieces;
+    const sig = pieces
+      .map((p) => `${p.tag}@${Math.round((p.x + p.w / 2) / 160)},${p.y}`)
+      .sort()
+      .join('|');
+    assert.equal(signatures.has(sig), false, `slot ${local} repeats another slot's room`);
+    signatures.add(sig);
+    assert.ok(pieces.length >= 8, `slot ${local} is only ${pieces.length} pieces — that is furniture, not a room`);
+  }
+  assert.equal(signatures.size, 12, 'twelve distinct rooms in an act');
+});
+

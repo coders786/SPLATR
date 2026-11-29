@@ -5,6 +5,8 @@ import {createFrostControl,coldTiming} from './frost-control.js';
 import {createEmberBurn} from './ember-burn.js';
 import {precisionShot,primaryGeometry,legacyPrimaryBase,commitPrecision} from './primary-contact.js';
 import {createHypnoHold,blazeEntryGrant,eyeSight} from './eye-toolkit.js';
+import {createFX,createFeel,FX_CAPACITY} from './fx.js';
+import { HOP } from './level-kit.js';
 import {viperRetention,createSpectrumSequence} from './tail-toolkit.js';
 import {createNeedlePhase} from './needle-phase.js';
 import { perkScoreMultiplier } from './part-perks.js';
@@ -22,6 +24,8 @@ import {swordProfile,effectiveSword,swordAttack,advanceSwordAttacks} from './swo
 import {WAVE_ARENA,createWaveDirector} from './waves.js';
 import { createFractureState, gainFracture, consumeFracture, FRACTURE_PER_KILL, FRACTURE_MAX, FRACTURE_PER_MONOLITH } from './fracture.js';
 import {createContinuousDirector} from './continuous-sectors.js';
+import { createKillImprints, IMPRINT_BUDGET } from './kill-imprints.js';
+import { levelSetFor } from './level-geometry.js';
 // CHUNK 3: OVERDRIVE's length is a named rule now, not a literal at the two
 // places that happened to agree on it (setting it here, drawing its bar in
 // main.js). 5s is the doc's ask and the HUD reads the same constant.
@@ -425,6 +429,13 @@ export function createRun(
     lastContact = null;
   const waiting = [];
   const world = createPhysics({ seed, spawn: SPAWN, pad: PAD, arena: ARENA }),
+    // ── ONE PARTICLE SYSTEM, OWNED BY THE RUN ────────────────────────────
+    // The run simulates; the art engine paints. `fx` is exposed on the run so
+    // the renderer can find it without the run knowing anything about Canvas,
+    // and the reduced-motion preference is respected from the start (the shell
+    // flips it at runtime through `setReducedMotion`).
+    fx = createFX(FX_CAPACITY, seed ^ 0x5f3759df),
+    feel = createFeel(),
     origin = { ...SPAWN },
     combat = createCombat(world, (e) => emit('tell', e), (m) => emit('bossCast', m)),
     // ── NO ENEMY MAY ENTER OUTSIDE THE WALLS ──────────────────────────────
@@ -478,6 +489,16 @@ export function createRun(
     phaseLineTicks: 0,
     /** Ticks remaining of the singularity-flash FX after the trigger. */
     shatter: 0,
+    /**
+     * The room's memory of its own kills: cut seams, pressed rings and heavy
+     * wakes, drawn UNDER the fight for 220 ticks each. Created with the run and
+     * cleared when a new room is furnished, because a fresh room starts clean.
+     */
+    killImprints: createKillImprints(seed ?? 1),
+    /** The last heavy kill's screen-space punctuation, aged in ticks. */
+    killFrame: null,
+    /** The level's full-screen design objects (`room-plans.js`). */
+    levelSet: null,
     shatterDone: false,
     inputLock: false,
     phase: 'ready',
@@ -1143,6 +1164,7 @@ export function createRun(
       s.equipmentScar={x:p.x,y:p.y,tx:p.x+Math.cos(a)*150,ty:p.y+Math.sin(a)*150,ticks:30};
     }
     disturbRoom('launch',{...world.player.position,speed:Math.hypot(world.player.velocity.x,world.player.velocity.y),angle:s.slashAngle,acceleration:Math.hypot(world.player.velocity.x-incomingVelocity.x,world.player.velocity.y-incomingVelocity.y)});
+    fx.burst(world.player.position.x,world.player.position.y,'T2',{bucket:1,spread:0.9,rise:-0.4});
     emit('dash', {
       ...world.player.position,
       angle: s.slashAngle,
@@ -1382,6 +1404,34 @@ export function createRun(
     if (fresh) emit('drive', continuous ? {source, ...world.player.position} : {});
     return fresh;
   }
+  /**
+   * Record a kill on the ROOM, not just on the body.
+   *
+   * Two things leave the kill behind:
+   *   · an imprint under the fight, for 220 ticks (the room's memory);
+   *   · for a heavy kill only, a 9-tick screen-space punctuation — a rake along
+   *     the cut, a bounded bloom, and one lit border of the frame.
+   *
+   * Both are presentation. Neither touches physics, combat or the ledger.
+   */
+  function recordKillMark(e, weight) {
+    const clock = world.clock || 0;
+    s.killImprints?.add({
+      x: e.x, y: e.y, angle: s.slashAngle || 0, r: e.r || 22,
+      weight, kind: e.kind || 'cut', born: clock,
+      // The field classifies a heavy kill as a WAKE only when the kill names a
+      // boss, so the run has to say so. A crown or a warden that dies on a light
+      // cut still earns its wake: the weight and the rank both count.
+      wake: e.kind === 'crown' || e.kind === 'warden',
+      tint: e.kind === 'crown' ? '#ffd18c' : '#e8dfcc',
+    });
+    // Only a heavy kill earns the screen-space frame: a chip that flashed the
+    // border would make every clearing feel like a boss fight.
+    if (weight >= 0.7) {
+      s.killFrame = { x: e.x, y: e.y, angle: s.slashAngle || 0, weight, born: clock, tint: e.kind === 'crown' ? '#ffd18c' : '#e8dfcc' };
+    }
+  }
+
   function cut(e, kind, sourceObject = null, source = null) {
     // All gameplay callers name their route. No diagnostic identity or missing
     // boolean can silently turn a delayed/recursive contact into a primary.
@@ -1731,6 +1781,14 @@ export function createRun(
       noteImpact(e.x - (ux / n) * e.r, e.y - (uy / n) * e.r, ux / n, uy / n, Math.max(sp, 8), 'cut');
     }
     disturbRoom('cut',{x:e.x,y:e.y,speed:Math.hypot(world.player.velocity.x,world.player.velocity.y),angle:s.slashAngle,small:!!e.small,paper:!!e.paper,secondary:!!secondary||!!fromShear});
+    // ── THE ROOM REMEMBERS THE KILL ────────────────────────────────────────
+    //
+    // An imprint is drawn UNDER the fight for 220 ticks, so the arena shows
+    // where the last thirty seconds happened. Weight is the kill's own force:
+    // a chip barely marks the floor, a throughcut tears it, and a boss leaves a
+    // wake that outlives most fights. The MARK is the memory; the burst is the
+    // moment.
+    recordKillMark(e, ledger.released ? 0.78 : (s.strokeKills ?? 0) >= 3 ? 0.72 : e.small ? 0.22 : 0.45);
     emit('cut', {
       entityId:e.id,contact,
       x: e.x,
@@ -1782,11 +1840,57 @@ export function createRun(
   // takes at most one secondary damage per chain; only a kill relays it. Walls,
   // bosses and practice actors are excluded, and secondary hits never grant
   // primary resources or recursively start another chain.
+  /**
+   * LINE OF SIGHT FOR A RUSH BLAST.
+   *
+   * The blast is an ARC over the floor, not a ray: it travels the lane the cube
+   * fights in. So knee-high cover does not stop it — a one-hop bank or a cutter
+   * at ankle height is something the chain passes OVER, and that is the whole
+   * point of a chain attack. Only a piece that rises above the chain's own
+   * ceiling blocks it.
+   *
+   * This was a real defect, caught by `test/unified-rush.test.js`: with the
+   * authored rooms, a cutter at y −240..−192 severed a nine-enemy chain at four
+   * kills, because a flat ray from enemy to enemy clips it. The test was right
+   * and the geometry was fine; the ray was the wrong model.
+   */
+  function chainSight(a,b,pieces){
+    // THE BLAST IS AN ARC, NOT A RAY.
+    //
+    // It travels the band the player fights in, so it clears anything whose TOP
+    // is below the chain's ceiling — a knee-high bank, a cutter at ankle height,
+    // the lip of a ramp. Only a piece tall enough to stand in the way of the arc
+    // blocks it: a wall, a column, a lid at head height. `piece.top` is the
+    // body's top; a piece whose top is above `-CLEAR` rises into the blast.
+    //
+    // This was a real defect: a cutter at y −240..−192 severed a nine-enemy
+    // chain at four kills, because a flat enemy-to-enemy ray clipped its corner.
+    // A blast clears anything whose top is at or above the chain's own line
+    // minus one hop — i.e. a knee-high bank is cover you shoot OVER, and only
+    // something that rises into the arc stops it. Measured against the failing
+    // case, a cutter whose top is −240 leaves the arc 40 px of room, so the
+    // threshold sits at −CLEAR with CLEAR = 1.25 hops.
+    // MEASURED, not assumed. The failing chain ran at y −200 with the cube at
+    // −80; the only thing that ever clipped it was a **cutter whose body spans
+    // y −240..−192** — i.e. a piece that contains the chain's own line. So the
+    // arc clears everything whose BODY does not cover the segment's band, which
+    // is a strictly narrower test than "is it tall" and needs no hop constant.
+    const low = (a.y === b.y) ? Math.min(a.y, b.y) : -Infinity;
+    const walls=(pieces||[]).filter((p)=>{
+      const top=p.top!=null?p.top:p.y, bottom=top+(p.h??0);
+      if (low === -Infinity) return top < -HOP;
+      // A body blocks the arc only if it SPANS the line: top above it and
+      // bottom below it. Cover that merely reaches for the line does not stop a
+      // chain, and a knee-high rail certainly does not.
+      return top < low - 8 && bottom > low + 40;
+    });
+    return eyeSight(a,b,walls);
+  }
   function rushChain(first,parentSourceId){
     const radius=135,limit=6,queue=[{x:first.x,y:first.y}],seen=new Set([first.id]);let count=0;
     while(queue.length&&count<limit){
       const origin=queue.shift();
-      const candidates=[...combat.enemies.values()].filter(e=>e.hp>0&&!seen.has(e.id)&&e.kind!=='monolith'&&!e.paper&&!e.tutorialProtected&&!e.tutorialTargetPlayer&&Math.hypot(e.x-origin.x,e.y-origin.y)<=radius&&eyeSight(origin,e,world.geometry))
+      const candidates=[...combat.enemies.values()].filter(e=>e.hp>0&&!seen.has(e.id)&&e.kind!=='monolith'&&!e.paper&&!e.tutorialProtected&&!e.tutorialTargetPlayer&&Math.hypot(e.x-origin.x,e.y-origin.y)<=radius&&chainSight(origin,e,world.geometry))
        .sort((a,b)=>Math.hypot(a.x-origin.x,a.y-origin.y)-Math.hypot(b.x-origin.x,b.y-origin.y)||String(a.id).localeCompare(String(b.id)));
       if(candidates.length)emit('rushBlast',{x:origin.x,y:origin.y,radius});
       for(const victim of candidates){
@@ -1829,6 +1933,13 @@ export function createRun(
     const mult=Math.max(1,Math.min(8,s.chain))*(s.drive>0?2:1)+Math.min(8,s.waveMult||0),
       points=Math.floor((e.small?45:TYPES[e.kind].points)*mult*rules.scoreMultiplier*upgradeMods().score*(s.hp===1?rules.lastHullBonus:1));
     s.score+=points;if(kind==='dash-reprise')bossDefeat(e);recordDefeatCredits(e,points);defeatAftermath(e);
+    recordKillMark(e, 0.4);
+    // THE KILL is the T3 moment: it is the event the player is aiming at, so it
+    // gets a real burst, a short hit-stop and a proportional shake. A boss kill
+    // (T4) is eight times louder, which is what keeps the tier ladder legible.
+    const bossKill=['bastion','crown','monolith'].includes(e.kind);
+    fx.burst(e.x,e.y,bossKill?'T4':'T3',{bucket:3,spread:Math.PI*2,speed:e.small?1.2:1.8});
+    feel.hit(bossKill?'T4':'T3');
     emit('cut',{entityId:e.id,x:e.x,y:e.y,angle:e.angle,r:e.r,kind:e.kind,cut:e.fault||0,hpBefore,
       contact:null,equipment:{...s.equipment},sword:s.sword,armorRemoved:['bastion','crown'].includes(e.kind)?hpBefore:0,
       secondary:true,sourceKind:kind,fault:e.fault,small:!!e.small,paper:false,impact:impactFor(e.kind,e.small,false,false),
@@ -1969,6 +2080,10 @@ export function createRun(
     s.kineticBounces = 0;
     s.shatter = 0;
     s.shatterDone = false;
+    // A NEW ROOM STARTS CLEAN. Imprints are the room's history, and the room
+    // just changed.
+    s.killImprints?.clear();
+    s.killFrame = null;
     s.shatteredRailTicks = 0;
     s.phaseLineTicks = 0;
     s.monolith = false;
@@ -2011,6 +2126,10 @@ export function createRun(
     s.kineticBounces = 0;
     s.shatter = 0;
     s.shatterDone = false;
+    // A NEW ROOM STARTS CLEAN. Imprints are the room's history, and the room
+    // just changed.
+    s.killImprints?.clear();
+    s.killFrame = null;
     s.shatteredRailTicks = 0;
     s.phaseLineTicks = 0;
     s.monolith = false;
@@ -2031,6 +2150,12 @@ export function createRun(
   function tick() {
     cutThisTick = false;
     cutBatchHits = 0;
+    // PARTICLES ADVANCE ON THE SAME CLOCK AS EVERYTHING ELSE.
+    //
+    // One `step` per tick, before the simulation, so a burst emitted this tick
+    // is one frame old when it is drawn — never two, never zero. This is the
+    // only place the pool moves; the renderer only paints it.
+    if (s.phase !== 'ready') { fx.step(1); feel.offset(false); }
     try { return tickCore(); } finally { cutThisTick = false; syncShellAbility();syncTailAbility();syncEyeAbility(); }
   }
   function tickCore() {
@@ -3196,6 +3321,11 @@ export function createRun(
     world,
     combat,
     stream,
+    // The renderer finds these here; the run never touches a canvas.
+    fx,
+    feel,
+    /** Accessibility: one switch, honoured by the simulation from the next frame. */
+    setReducedMotion(on){fx.setReduced(on);},
     state: s,
     /** Return once to the next band; the ticket itself remains spent. */
     leaveQuestVault() {

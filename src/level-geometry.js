@@ -22,26 +22,15 @@
 /** The arena a continuous run plays in. Mirrors `ARENA` in `run.js`. */
 export const GEOMETRY_ARENA = Object.freeze({ x: -2400, y: -3300, w: 4800, h: 3600 });
 
-/** One hop: the rise a plinth is mounted from the floor at walking speed. */
-export const HOP = 320;
-/** G1's two thresholds, in px. */
-export const MIN_PIECE = 48;
-export const MIN_GAP = 76;
-/** G3's dead band from every arena edge. */
-export const EDGE_MARGIN = 180;
-
-/** The kit. `solid` pieces stop the cube; `pad`/`ring` are read by hand. */
-export const KIT = Object.freeze({
-  plinth: Object.freeze({ solid: true, w: [120, 320], h: [48, 48] }),
-  column: Object.freeze({ solid: true, w: [48, 96], h: [320, 900] }),
-  roof: Object.freeze({ solid: true, w: [480, 900], h: [48, 48] }),
-  ramp: Object.freeze({ solid: true, w: [220, 220], h: [48, 48] }),
-  cutter: Object.freeze({ solid: true, w: [160, 160], h: [48, 48], destructible: true }),
-  spring: Object.freeze({ solid: false, w: [96, 96], h: [24, 24] }),
-  anchor: Object.freeze({ solid: false, w: [64, 64], h: [64, 64] }),
-});
-
-export const KIT_TAGS = Object.freeze(Object.keys(KIT));
+// The KIT atoms and `makePiece` live in `level-kit.js`: the ROOM PLANNER needs
+// them, and a planner that imported this file would close an import cycle
+// (geometry → planner → geometry). They are re-exported here so every existing
+// caller keeps importing this module and nothing else.
+export { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, KIT_TAGS, GRID, makePiece, snap } from './level-kit.js';
+// Re-exporting does not create local bindings, and this module uses every one
+// of these, so it imports them as well.
+import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, GRID, makePiece, snap } from './level-kit.js';
+import { buildRoom, variantRoom, ROOM_BEATS, planForSlot, setFor as setPlanFor } from './room-plans.js';
 
 /**
  * A spring rises 1 167 px, against the floor trampoline's 640 — 1.82x the HEIGHT.
@@ -143,47 +132,6 @@ function hash(a, b, c = 0) {
 /** Integer in [lo, hi], inclusive. */
 const pick = (h, lo, hi) => lo + (h % (hi - lo + 1));
 
-/**
- * Snap a rectangle so every edge sits on a 16 px grid.
- *
- * The grid has to divide the kit's own minimums, or snapping shrinks a legal
- * piece into an illegal one: a 48 px plinth rounded to a 20 px grid becomes 40
- * and fails G1. 16 divides 48, 24 and 320, so snapping is always a no-op for
- * sizes the kit allows and only ever moves a position.
- */
-export const GRID = 16;
-const snap = (v) => Math.round(v / GRID) * GRID;
-
-/**
- * Build one piece at a position, clamped inside the arena and snapped to grid.
- *
- * Pieces are described by their CENTRE, because that is what reads naturally in
- * a layout, and returned with `x`/`y` as the top-left corner, because that is
- * what `physics.js` and `sweptHit` expect.
- */
-export function makePiece(tag, cx, cy, { w, h, angle = 0 } = {}) {
-  const spec = KIT[tag];
-  if (!spec) throw new RangeError(`unknown kit tag: ${tag}`);
-  const width = snap(w ?? (spec.w[0] + spec.w[1]) / 2);
-  const height = snap(h ?? spec.h[0]);
-  const x = snap(cx - width / 2);
-  const y = snap(cy - height / 2);
-  return Object.freeze({
-    tag,
-    x,
-    y,
-    w: width,
-    h: height,
-    angle,
-    solid: spec.solid,
-    destructible: !!spec.destructible,
-    // The point the cube must be able to reach to use the piece. For a solid
-    // that is its top surface; for a ring or pad, its centre.
-    ...(tag === 'anchor'
-      ? { cx: x + width / 2, cy: y + height / 2, r: width / 2 }
-      : { top: y }),
-  });
-}
 
 /**
  * Author one archetype's furniture inside a lane.
@@ -328,7 +276,6 @@ export function layOut(archetype, lane, jitter = 0, sceneKit = null) {
  * full hop wide in every direction so a level can begin while the player is
  * moving, and no seed can put a wall where the cube wakes up.
  */
-export const SPAWN_ZONE = Object.freeze({ x: -HOP, y: -HOP, w: HOP * 2, h: HOP * 2 });
 
 /** Does this piece overlap the spawn's no-build zone? */
 function rectTouchesSpawn(p) {
@@ -446,23 +393,44 @@ export const laneFor = (arena = GEOMETRY_ARENA) => Object.freeze({
 export function geometryFor(seed, sceneId, local, arena = GEOMETRY_ARENA) {
   const row = SCENE_ARCHETYPES[sceneId];
   if (!row) throw new RangeError(`unknown scene: ${sceneId}`);
-  const archetype = row[Math.max(0, Math.min(row.length - 1, (local | 0) - 1))];
+  const slot = Math.max(1, Math.min(12, local | 0));
   const allowed = SCENE_KIT[sceneId];
-  // The seed jitters position, never the archetype: a level's shape is the
-  // design, and the seed only nudges where the furniture stands.
-  // 15 jitter states, -7..+7 grid steps. `+1` keeps seed 0 live.
-  const jitter = hash((seed | 0) + 1, local | 0, sceneId.length) % 15;
-  // The kit is enforced while the pieces are MADE, not by filtering afterwards:
-  // a dropped piece would leave a hole in the archetype's shape.
-  const pieces = layOut(archetype, laneFor(arena), jitter, allowed);
+  // ── THE TWELVE AUTHORED ROOMS ────────────────────────────────────────────
+  //
+  // One room per slot of the act replaces six archetypes plus a positional
+  // jitter. WHICH room a level gets is the design and never moves with the
+  // seed; what the seed picks is the room's MIRROR and at most one grid step of
+  // whole-sheet drift, both re-validated before they are used (see
+  // `variantRoom`). Measured before this change: 209 pieces across 72 levels,
+  // 2.9 a room. After: 8–20 a room, full-width, full-height.
+  const lane = laneFor(arena);
+  // The act is the scene's own index in the authored order. This module must not
+  // import the design module (the art engine's contract), so the order is read
+  // from the archetype table it already owns.
+  const act = Math.max(0, Object.keys(SCENE_ARCHETYPES).indexOf(sceneId));
+  const pieces = variantRoom(slot, lane, seed | 0, allowed,
+    (sheet) => validateSheet(sheet, arena).length === 0, Math.max(0, act));
+  const archetype = row[slot - 1];
   return Object.freeze({
     archetype,
+    slot,
+    beat: ROOM_BEATS[slot - 1],
     seed: seed | 0,
     local: local | 0,
     scene: sceneId,
     pieces: Object.freeze(pieces),
   });
 }
+
+/**
+ * The level's SET — the full-screen design objects behind and in front of the
+ * fight. Authored per slot (`room-plans.js`), drawn by the art engine in the
+ * scene's own materials, and never part of physics: the set is scenery.
+ */
+export const levelSetFor = (local) => setPlanFor(local);
+
+/** The authored plan for a slot, for the level select's diagram. */
+export const roomPlanFor = (local) => planForSlot(local);
 
 /**
  * The OBB test `catchCrossing` needs so a `ramp` is solid at its angle.

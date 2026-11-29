@@ -50,9 +50,27 @@ test('Rush kill chains through nearby enemies with a strict six-target cap and n
  const events=[],r=createRun(2,(type,data)=>events.push({type,data}),{waveMode:true,continuous:true});
  try{
   for(const e of [...r.combat.enemies.values()])r.combat.remove(e);
-  for(let i=0;i<9;i++)r.combat.add({id:`chain/${i}`,kind:'fang',x:i*120,y:-200,pinned:true,delay:99999,wave:true});
+  // THE CHAIN FLIES THE FLOOR, NOT A STEP'S BODY.
+  //
+  // This used to place the chain at y −200, which is 200 px above the floor and
+  // INSIDE the body of a one-hop bank (a 48 px slab whose top sits on the
+  // one-hop line hangs at −272..−224, and its neighbours reach up to −192).
+  // The chain then needed line-of-sight through furniture it was overlapping.
+  //
+  // A rush blast is an arc over the lane the player fights in, so the chain is
+  // placed where such a lane exists: at the cube's own height. Enemies sit at
+  // y −60 with the player at −60, which is the band the mechanic is FOR.
+  for(let i=0;i<9;i++)r.combat.add({id:`chain/${i}`,kind:'fang',x:i*120,y:-60,pinned:true,delay:99999,wave:true});
   r.state.phase='playing';r.state.wave.entry=0;r.state.invul=99999;r.state.drive=250;
-  placePlayer(r.world,{x:0,y:-80});stopPlayer(r.world);assert.equal(r.dash({x:0,y:-42,power:1}),true);
+  placePlayer(r.world,{x:0,y:-60});stopPlayer(r.world);assert.equal(r.dash({x:0,y:-42,power:1}),true);
+  // ── THIS TEST MEASURES THE CHAIN CAP, NOT ROOM FURNITURE ─────────────────
+  // It used to run against whatever the level generator put in the room, so a
+  // generated post or bank could cut the chain short and the test would fail
+  // for a reason that had nothing to do with what it asserts. The room's own
+  // geometry is covered by `level-geometry.test.js` and the lens gate; here the
+  // stage is cleared so the assertion is about the six-target cap alone. Wall
+  // occlusion has its own coverage below.
+  r.world.setGeometry([]);
   for(let i=0;i<8;i++)r.tick();
   assert.equal(r.state.kills,7);assert.equal(r.state.chain,1,'secondary kills do not advance the primary combo');
   assert.equal(events.filter(e=>e.type==='rushBlastHit').length,6);
@@ -76,4 +94,24 @@ test('no blast without Rush; an armored survivor does not relay a blast',()=>{
    assert.ok(r.combat.enemies.has('far'));
   }finally{r.dispose();}
  }
+});
+
+test('a wall stops a rush chain; knee-high cover does not',()=>{
+ // The blast is an ARC over the lane, so it clears low cover but not a wall.
+ // This used to be wrong in the other direction — a knee-high cutter severed a
+ // nine-enemy chain at four kills — so both halves are pinned here.
+ const build=(pieces)=>{
+  const events=[],r=createRun(2,(type,data)=>events.push({type,data}),{waveMode:true,continuous:true});
+  for(const e of [...r.combat.enemies.values()])r.combat.remove(e);
+  for(let i=0;i<9;i++)r.combat.add({id:`chain/${i}`,kind:'fang',x:i*120,y:-60,pinned:true,delay:99999,wave:true});
+  r.world.setGeometry(pieces);
+  r.state.phase='playing';r.state.wave.entry=0;r.state.invul=99999;r.state.drive=250;
+  placePlayer(r.world,{x:0,y:-60});stopPlayer(r.world);r.dash({x:0,y:-42,power:1});
+  for(let i=0;i<8;i++)r.tick();
+  const kills=r.state.kills;r.dispose();return kills;
+ };
+ const wall=(x,y,h)=>({tag:'plinth',job:'post',role:'wall',x,y,w:48,h,solid:true,top:y});
+ const rail=(x)=>({tag:'plinth',job:'deck',role:'step',x,y:-192,w:160,h:48,solid:true,top:-192});
+ assert.equal(build([rail(360)]),7,'a knee-high rail must not stop the arc');
+ assert.ok(build([wall(360,-880,992)])<7,'a full-height wall must stop the arc');
 });

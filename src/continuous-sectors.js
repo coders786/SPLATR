@@ -1,3 +1,4 @@
+import {PLAYER_SIZE} from './levels.js';
 import {createDimensionField} from './dimension-field.js';
 import {createCleanBanks} from './clean-banks.js';
 import {createSpeedPace, stepSpeedPace} from './speed-pace.js';
@@ -16,7 +17,14 @@ import {postDue,choosePost,postLine} from './post.js';
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
 import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
-import {geometryFor,validateSheet} from './level-geometry.js';
+import {geometryFor,validateSheet,levelSetFor} from './level-geometry.js';
+
+/**
+ * The cube's half-height. The arena floor datum is derived from it `railBounce`
+ * clamps the player's CENTRE at `arena.y + arena.h - half`, so the surface the
+ * feet rest on is the arena's bottom edge minus this.
+ */
+const PLAYER_HALF = 23;
 
 // CHUNK 4: `catalogRewards` and `postRewards` are DIFFERENT things and must not
 // share a flag:
@@ -92,8 +100,48 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
     state.geometry = null;
   } else {
     world.setGeometry?.(furniture.pieces);
-    state.geometry = furniture;
+    // The floor datum travels with the sheet: the furniture painter uses it to
+    // decide which pieces are standing on the ground (and so cast a contact
+    // shadow) and which are hanging in the air (and so must not).
+    // THE WALK LINE.
+    //
+    // This is the one number the whole room is composed against, and I got it
+    // wrong twice before reading it off the table:
+    //
+    //   · the BUILDABLE LANE's bottom (`arena.y + arena.h - 180`) — 1440 px above
+    //     the real floor, which painted a second floor through the middle of the
+    //     room and made the room look like a catwalk;
+    //   · the ARENA's bottom edge minus the cube's half — 12,000 px below where
+    //     the cube actually lives, which is off-screen in every frame.
+    //
+    // The table `levels.js` builds has its floor at `y = +12,000`, and the cube
+    // spawns at y = 0 — a full 12,000 px above it, because this game's arena is
+    // a giant pinball table whose bottom is a landmark, not a platform. So the
+    // surface a level is DESIGNED against is the spawn line, and the furniture
+    // is composed upward from it. That is the datum, and it is `-SPAWN.y`-free
+    // because the spawn is the origin.
+    // ── THE FLOOR DATUM IS THE FEET, NOT THE CENTRE ──────────────────────
+    //
+    // `groundY: 0` was measured from the settled BODY CENTRE and then drawn as
+    // if it were the floor. The cube is `PLAYER_SIZE` tall and its origin is its
+    // centre, so the real walk line is half a body below the centre: at a
+    // settled centre of 0, the feet are at +23. Painting the line at 0 put the
+    // cube straddling it — the single most obvious defect in every screenshot,
+    // and the third time this datum has been guessed instead of derived.
+    //
+    // Derived now: the body settles with its centre at y = 0 and its
+    // bottom at y = PLAYER_SIZE / 2.
+    state.geometry = { ...furniture, groundY: PLAYER_SIZE / 2 };
   }
+  // ── THE SET: full-screen level design, and none of it collides ──────────
+  //
+  // The furniture is what you stand on. The SET is what makes the room a place:
+  // its back wall and arches, its girders and cables, the struts the camera
+  // looks past. It is authored per slot of the act and identical across scenes;
+  // the painter supplies each scene's materials, so the same architecture reads
+  // as six different places. Never passed to `setGeometry`: the set is scenery,
+  // and scenery that stops the cube is a bug.
+  state.levelSet = levelSetFor(level.local);
   // The arcade has one Rush, not a second pace-triggered surge state.
   state.breakthrough=null;
   wave.pace=createSpeedPace(wave.number);wave.cleanBanks=createCleanBanks();

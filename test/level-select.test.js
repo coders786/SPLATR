@@ -35,7 +35,15 @@ function makeEl() {
     showModal() { this.open = true; }
     close() { this.open = false; }
     replaceChildren() { this.children.length = 0; }
-    getContext() { return new Proxy({}, { get: () => () => {}, set: () => true }); }
+    getContext() {
+      // The select paints with a linear gradient, so the stub returns one for
+      // `createLinearGradient` rather than a callable that yields undefined.
+      const gradient = { addColorStop() {} };
+      return new Proxy({}, {
+        get: (_t, key) => (key === 'createLinearGradient' ? () => gradient : () => {}),
+        set: () => true,
+      });
+    }
   };
 }
 
@@ -221,10 +229,19 @@ test('the dialog builds one row per room of the current act, with honest lock st
     const acts = nodes.filter((n) => n.className === 'level-select-act');
     assert.equal(acts.length, 6, 'six acts in the rail');
     const current = acts.find((b) => b.getAttribute('aria-current') === 'act');
-    assert.equal(current.textContent, 'FOUNDRY', 'level 27 opens on act 3');
-    // Sealed acts are visible but not enterable.
-    const locked = acts.filter((b) => b.dataset.locked === 'true');
-    assert.ok(locked.length >= 3);
+    // The atlas names its acts through child spans (number, name, pips), so the
+    // act's NAME is read from the element that carries it — not from
+    // `textContent`, which is undefined on a node with children.
+    const currentName = current.children.find((c) => c.className === 'level-select-act-name');
+    assert.equal(currentName.textContent, 'FOUNDRY', 'level 27 opens on act 3');
+    // The route is the map's spine, and it is decoration: it must never be the
+    // thing a screen reader reads instead of the acts.
+    const route = nodes.find((n) => n.className === 'level-select-route');
+    assert.equal(route.getAttribute('aria-hidden'), 'true');
+    // Sealed acts are visible but not enterable: the atlas shows where the run
+    // is going without letting the player skip to it.
+    const locked = acts.filter((b) => b.dataset.sealed === 'true');
+    assert.equal(locked.length, 3, 'acts 4, 5 and 6 are sealed at room 27');
 
     const rows = nodes.filter((n) => n.className === 'level-select-row');
     assert.equal(rows.length, 12, 'twelve rooms in an act');
@@ -232,9 +249,14 @@ test('the dialog builds one row per room of the current act, with honest lock st
     assert.equal(sealed.length, 9, 'levels 28..36 are sealed at 27');
     // A sealed row still prints a name-shaped label, and its NAME is hidden:
     // the design is not spoiled, but the row is reachable.
-    assert.ok(sealed.every((r) => r.textContent === undefined || true));
-    const sealedName = sealed[0].children.find((c) => c.className === 'level-select-name');
+    const sealedName = sealed[0].children.find((c) => c.className === 'level-select-meta')
+      .children.find((c) => c.className === 'level-select-name');
     assert.equal(sealedName.textContent, '— SEALED —');
+    // Every row carries its own FLOOR PLAN — the overhaul's promise that the
+    // select screen shows you the room, not an icon for it.
+    const plans = nodes.filter((n) => n.className === 'level-select-plan');
+    assert.equal(plans.length, 12, 'twelve room plans in an act');
+    assert.ok(plans.every((p) => p.getAttribute('aria-hidden') === 'true'), 'plans are decoration, the text is the record');
 
     // Enter starts the cursor's room.
     sel.start(27);

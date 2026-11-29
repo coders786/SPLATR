@@ -296,6 +296,10 @@ function record() {
   say(`Run over. ${s.score} points. Best ${best}. Best wave ${bestWave}. Dimension fracture ${Math.floor(fractureNow)} percent.`);
 }
 function event(type, d) {
+  // The particle system honours the same reduced-motion switch as the rest of
+  // the game, and it is re-read on every event so a mid-run change takes hold
+  // immediately rather than on the next restart.
+  run?.setReducedMotion?.(!opts.motion);
   if(type==='challenge' && customize?.unlock(d.id)) say(d.id==='oni'?'Broken Oni unlocked.':'Glass Cannon unlocked.');
   if (type === 'over') rewardUI?.over(run);
   renderer.event(type, d, opts.motion);
@@ -663,6 +667,8 @@ pref.addEventListener('change', () => {
     // Reduced motion also drops the shake a notch. It does not force it OFF:
     // the player can still choose, and the OS preference is a default.
     if (storage.get('shake', null) === null) opts.shake = pref.matches ? 'low' : 'full';
+    // Push it into the live run, not just into the next one.
+    run?.setReducedMotion?.(!opts.motion);
     dirty = true;
     syncSettings();
   }
@@ -1770,7 +1776,10 @@ if (sceneRefund) {
   pop(`${sceneRefund.line} · +${sceneRefund.amount} CREDITS · ${names.join(', ')}`, 240, 3);
 }
 rewardUI = createRoundRewardUI({wallet:shopWallet});
-customize = createCustomize({storage,unlimited:devMode,wallet:()=>shopWallet.wallet(),ownedParts:()=>shopWallet.ownedParts(),purchase:(id,cost)=>shopWallet.purchase(id,cost),aimMode:()=>opts.aimMode,resetInput:()=>input.reset(),motion:()=>opts.motion,snap:()=>audio.menu()});
+customize = createCustomize({storage,unlimited:devMode,wallet:()=>shopWallet.wallet(),ownedParts:()=>shopWallet.ownedParts(),purchase:(id,cost)=>shopWallet.purchase(id,cost),aimMode:()=>opts.aimMode,resetInput:()=>input.reset(),motion:()=>opts.motion,snap:()=>audio.menu(),
+ // "PLAY 2 RUNS" is an action, not a disabled button: the shop closes and the
+ // run starts, which is the only way a player can actually earn the price.
+ leave:()=>{const btn=document.getElementById('start-btn');if(btn&&!btn.disabled)btn.click();else btn?.focus();}});
 controlPractice = createControlPracticeUI({resetInput:()=>input.reset(),aimMode:()=>opts.aimMode,motion:()=>opts.motion&&opts.shake!=='off',onOpen:()=>{input.reset();poki.setPlaying(false);},onClose:()=>{input.reset();}});
 teaching = createTeachingUI({resetInput:()=>input.reset(),aimMode:()=>opts.aimMode,motion:()=>opts.motion&&opts.shake!=='off',onOpen:()=>{input.reset();poki.setPlaying(false);},onClose:()=>{input.reset();},openControl:()=>controlPractice?.open()});
 $('manual-teaching').onclick=()=>{home();teaching.open();};

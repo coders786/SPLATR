@@ -1,5 +1,6 @@
 import {exhibitStock} from './shop-exhibit.js';
 import {shopDecision} from './shop-decision.js';
+import {powerDelta,effortLabel,primaryAction} from './store-ux.js';
 import {visualStoryFrame,visualStudyTime} from './visual-story.js';
 import {shopAbility,playerText,playerCanvas} from './shop-language.js';
 import {SHOP_GROUPS,SLOT_LABELS,shopGroup,shopItems,classifyItem,shopStudy,shopSwapNotice} from './shop-catalog.js';
@@ -23,7 +24,7 @@ import {createGarageCombat} from './garage-combat.js';
 const choreography=(time,mode)=>evaluatePreviewPose(mode,time).pose;
 import {labPoint,labPullTarget} from './lab-input.js';
 
-export function createCustomize({storage,unlimited=false,wallet,ownedParts,purchase,resetInput,aimMode=()=> 'direct',motion=()=>true,snap=()=>{}}){
+export function createCustomize({storage,unlimited=false,wallet,ownedParts,purchase,resetInput,aimMode=()=> 'direct',motion=()=>true,snap=()=>{},leave=null}){
  let state=loadEquipment(storage.get('equipment','{}')),slot='head',selected=state.equipped.head,action='slice',openedAt=0,forgeAt=-Infinity,fusionAt=-Infinity,lastMutation='',selectedPreset=0,hovered=null,frameNo=0,lastTime=0,accumulator=0;
  let itemFilter='all',itemQuery='',raf=0,disposed=false,lastPaint=-Infinity;
  const thumbBake=createArtBake({surface:()=>document.createElement('canvas'),maxEntries:20});
@@ -156,7 +157,9 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   for(const it of shopItems(slot,{owned:state.owned,wallet:wallet(),filter:itemFilter,query:itemQuery})){
    const b=button('',()=>{recipePreview=null;lastDiscovery='';storyStep=null;selected=it.id;snapTo();render();inspect(it);const notice=shopSwapNotice(swordProfile(state.equipped),swordProfile(previewBuild()));status(`PREVIEW / ${it.name}. ${notice||powerReadout(it).short} · ${state.equipped[slot]===it.id?'Already equipped.':state.owned.includes(it.id)?'Owned. Equip to use next run.':'Try-on only. Buy and equip when ready.'}`,'preview');feedback.pulse(root.querySelector('.custom-detail'),'reveal');root.querySelector(`[data-item="${it.id}"]`)?.focus({preventScroll:true});},'custom-card');b.dataset.item=it.id;b.dataset.owned=String(state.owned.includes(it.id));b.dataset.equipped=String(state.equipped[slot]===it.id);b.setAttribute('aria-pressed',String(selected===it.id));b.setAttribute('aria-label',`${it.name}, ${state.owned.includes(it.id)?'owned':it.price===null?(it.id==='glass'?'unlock by reaching Wave 5':it.id==='oni'?'unlock by defeating a Crown at 1 health':'challenge locked'):it.price+' CREDITS'}`);
    const stockState=exhibitStock(it,{owned:state.owned.includes(it.id),equipped:state.equipped[slot]===it.id,selected:selected===it.id,coins:wallet()});b.dataset.stock=stockState.state;
-   const canvas=el('canvas');canvas.width=300;canvas.height=184;canvas.setAttribute('aria-hidden','true');const label=el('div','card-caption');const price=el('span','card-price',state.owned.includes(it.id)?'':it.price===null?(it.id==='glass'?'WAVE 5':it.id==='oni'?'CROWN / 1 HP':'CHALLENGE'):String(it.price));if(!state.owned.includes(it.id)&&it.price!==null)price.prepend(iconNode('coin'));label.append(el('strong','',it.name),el('small','shelf-benefit',powerReadout(it).short),price);const category=classifyItem(it);label.append(el('small','item-class',category.label+' · '+category.trigger));const role=storyRole(it),badge=el('span','part-role');badge.append(shopItemIconNode(it.id));badge.title=it.name+' · '+role.label+(role.cosmetic?' · No combat change':'');badge.setAttribute('aria-label',badge.title);const stock=el('span','item-stock');stock.textContent=stockState.state==='trying'?'':stockState.label;stock.hidden=!stock.textContent;const tryingTag=el('span','card-trying','Trying');tryingTag.hidden=selected!==it.id||state.equipped[slot]===it.id;b.append(canvas,label,badge,stock,tryingTag);grid.append(b);
+   const canvas=el('canvas');canvas.width=300;canvas.height=184;canvas.setAttribute('aria-hidden','true');const label=el('div','card-caption');const price=el('span','card-price',state.owned.includes(it.id)?'':it.price===null?(it.id==='glass'?'WAVE 5':it.id==='oni'?'CROWN / 1 HP':'CHALLENGE'):String(it.price));if(!state.owned.includes(it.id)&&it.price!==null)price.prepend(iconNode('coin'));label.append(el('strong','',it.name),el('small','shelf-benefit',powerReadout(it).short),price);
+   // A price is an amount; an effort is a decision. Show both.
+   if(!state.owned.includes(it.id)&&it.price!==null&&it.price>0)label.append(el('small','card-effort',effortLabel(it.price)));const category=classifyItem(it);label.append(el('small','item-class',category.label+' · '+category.trigger));const role=storyRole(it),badge=el('span','part-role');badge.append(shopItemIconNode(it.id));badge.title=it.name+' · '+role.label+(role.cosmetic?' · No combat change':'');badge.setAttribute('aria-label',badge.title);const stock=el('span','item-stock');stock.textContent=stockState.state==='trying'?'':stockState.label;stock.hidden=!stock.textContent;const tryingTag=el('span','card-trying','Trying');tryingTag.hidden=selected!==it.id||state.equipped[slot]===it.id;b.append(canvas,label,badge,stock,tryingTag);grid.append(b);
    const entry={button:b,canvas,eq:normalizeEquipment({...state.equipped,[slot]:it.id}),slot,id:it.id,started:0,lastStory:null};cards.push(entry);b.onpointerenter=()=>{hovered=it.id;entry.started=performance.now();inspect(it);};b.onpointerleave=()=>{entry.started=0;hovered=null;inspect();};b.onblur=()=>{entry.started=0;hovered=null;};b.onfocus=()=>{hovered=it.id;entry.started=performance.now();inspect(it);};thumbBake.paint(playerCanvas(canvas.getContext('2d')),JSON.stringify(entry.eq)+':'+slot,300,184,c=>drawLabCard(c,300,184,entry.eq,slot,18,false,false));
   }
   if(!grid.children.length){const empty=el('div','shop-empty');empty.append(el('p','','No matching parts.'),button('Show all',()=>{itemFilter='all';filter.value='all';itemQuery='';search.value='';render();},'shop-show-all'));grid.append(empty);}
@@ -164,14 +167,29 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   root.dataset.selectedSlot=slot;root.dataset.selectionState=state.equipped[slot]===selected?'equipped':state.owned.includes(selected)?'owned':'preview';
   const ability=shopAbility(it.id);abilityGuide.replaceChildren();
   previewDecision.hidden=!!recipePreview;
-  const currentPart=ITEMS.find(x=>x.id===state.equipped[slot]);compareSummary.replaceChildren(el('small','compare-kicker','WHAT CHANGES'));
-  const comparisonRows=el('div','compare-rows');
-  for(const [label,part] of [['Wearing',currentPart],['Trying',it]]){
-   const row=el('article','compare-option');row.append(el('small','',label),el('h3','',part.name),el('p','',shopAbility(part.id).headline));comparisonRows.append(row);
+  // ── WHAT CHANGES: THE DELTA, NOT TWO NUMBERS TO SUBTRACT ─────────────────
+  //
+  // This panel used to render two cards — "Wearing: X" and "Trying: Y" — and
+  // leave the subtraction to the player. That is the exact complaint the store
+  // UX literature names first (users forced to do unnecessary arithmetic), and
+  // it was the panel's only content. It now leads with the change, states each
+  // cost as a cost, and collapses everything that did not move.
+  const currentPart=ITEMS.find(x=>x.id===state.equipped[slot]);
+  const currentPower=powerReadout(currentPart,eq);
+  const delta=powerDelta(currentPower,power);
+  compareSummary.replaceChildren(el('small','compare-kicker','WHAT CHANGES'));
+  if(!delta.changed){
+   compareSummary.append(el('p','compare-none','NO STAT CHANGE / this part is a different way to play the same numbers.'));
+  }else{
+   const rows=el('div','compare-rows');
+   for(const text of delta.gains){const row=el('p','compare-delta compare-gain');row.append(el('b','','+'),el('span','',text.replace(/^[^\s]+\s/,'')));row.prepend(el('small','',text.replace(/\s*[+−].*$/,'')));rows.append(row);}
+   for(const text of delta.costs){const row=el('p','compare-delta compare-cost');row.append(el('b','','−'),el('span','',text.replace(/^[^\s]+\s/,'')));row.prepend(el('small','',text.replace(/\s*[+−].*$/,'')));rows.append(row);}
+   compareSummary.append(rows);
+   if(delta.same.length){const sameRow=el('details','compare-same');sameRow.append(el('summary','',`Unchanged (${delta.same.length})`),el('p','',delta.same.join(' · ')));compareSummary.append(sameRow);}
   }
   const limits=el('details','compare-limits');limits.append(el('summary','','Trade-offs & limits'),el('p','',ability.limit));
   const swordChange=shopSwapNotice(swordProfile(state.equipped),sword);if(swordChange)limits.append(el('p','',swordChange));
-  compareSummary.append(comparisonRows,limits);
+  compareSummary.append(limits);
 
   const kicker=el('small','ability-kicker','THE LOOK → THE ABILITY'),headline=el('h3','ability-headline',ability.headline);abilityGuide.append(kicker,headline);
   const guideRows=el('dl','ability-steps');for(const [label,text]of [['WHAT IT DOES',it.id==='notched'?power.detail:ability.effect],['HOW TO USE IT',ability.use],['WATCH FOR THIS',ability.limit]]){const row=el('div');row.append(el('dt','',label),el('dd','',text));guideRows.append(row);}abilityGuide.append(guideRows);
@@ -191,7 +209,12 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
    const owned=state.owned.includes(it.id);const equip=button(owned?'EQUIP':it.price===null?'CHALLENGE LOCKED':`BUY / ${it.price} CREDITS`,()=>{
     if(!state.owned.includes(selected)){const receipt=buyEquipment(state,selected,wallet());if(!receipt)return status('NOT ENOUGH CREDITS / Earn CREDITS from cuts, score and sectors every round.','error');if(!purchase(selected,it.price))return status('PURCHASE UNAVAILABLE / Reopen to refresh.','error');state=receipt.state;state.equipped=normalizeEquipment({...state.equipped,[slot]:selected},state.owned);save();snapTo();render();root.querySelector('.equip-part')?.focus({preventScroll:true});return status(`${it.name} BOUGHT & EQUIPPED / −${it.price} CREDITS · Ready next run.`,'success');}
     const previous=ITEMS.find(x=>x.id===state.equipped[slot]),notice=shopSwapNotice(swordProfile(state.equipped),swordProfile(previewBuild()));state.equipped=normalizeEquipment({...state.equipped,[slot]:selected},state.owned);save();snapTo();render();root.querySelector('.equip-part')?.focus({preventScroll:true});status(`EQUIPPED / ${previous.name} → ${it.name} · ${notice||'Saved for next run.'}`,'success');
-   },'equip-part');equip.disabled=(!owned&&(it.price===null||wallet()<it.price))||(owned&&state.equipped[slot]===selected);if(!owned&&it.price!==null&&wallet()<it.price)equip.textContent=`NEED ${it.price-wallet()} MORE`;if(owned&&state.equipped[slot]===selected)equip.textContent='EQUIPPED';
+   },'equip-part');equip.disabled=(!owned&&(it.price===null||wallet()<it.price))||(owned&&state.equipped[slot]===selected);// The button says what will HAPPEN, and when the player cannot afford
+   // something it still does something — it starts the run that earns it.
+   const action=primaryAction({item:it,owned,equipped:state.equipped[slot]===selected,coins:wallet()});
+   equip.textContent=action.label;equip.dataset.action=action.kind;
+   if(action.kind==='earn'){equip.disabled=false;equip.onclick=()=>{root.close();leave?.(action);};equip.title=action.hint;}
+   if(owned&&state.equipped[slot]===selected)equip.textContent='EQUIPPED';
    const swapNotice=shopSwapNotice(swordProfile(state.equipped),sword);if(swapNotice){const warning=el('p','shop-swap-warning',swapNotice);warning.title=swapNotice;copy.append(warning);}
    const decision=shopDecision({item:it,owned,equipped:state.equipped[slot]===selected,coins:wallet()});
    decisionStatus.textContent=decision.status;decisionName.textContent=it.name;decisionHint.textContent=decision.hint;previewPurchase.textContent=decision.label;previewPurchase.disabled=decision.disabled;previewPurchase.setAttribute('aria-label',decision.aria);
