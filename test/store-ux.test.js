@@ -59,6 +59,10 @@ test('a price is shown as an effort, not just a number', () => {
   assert.equal(effortLabel(240), '= 2 RUNS');
   assert.equal(effortLabel(120), '= 1 RUN');
   assert.equal(effortLabel(0), '');
+  // S12: "=" is an arithmetic claim. A rounded quotient must not make it.
+  assert.equal(effortLabel(250), '\u2248 2 RUNS', 'a rounded price is approximate');
+  assert.equal(effortLabel(200), '\u2248 2 RUNS');
+  assert.equal(effortLabel(360), '= 3 RUNS');
 });
 
 test('the detail panel leads with the change, not with two numbers to subtract', () => {

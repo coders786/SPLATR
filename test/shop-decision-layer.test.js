@@ -115,7 +115,7 @@ test('S6: a shelf answers "is there anything for me here?" in one glance', () =>
   const summary = shelfSummary(items, { owned: [], coins: 250 });
   assert.equal(summary.buy, 2);
   assert.equal(summary.save, 1);
-  assert.equal(summary.label, 'BUY 2 · SAVE 1');
+  assert.equal(summary.label, 'BUY 2 · SAVE FOR 1');
   assert.equal(summary.hasAffordable, true);
   // Owned items are not a price question; they must not inflate either count.
   const owned = shelfSummary(items, { owned: ['a', 'b'], coins: 250 });
@@ -126,7 +126,7 @@ test('S6: a shelf answers "is there anything for me here?" in one glance', () =>
 
 test('S6: a shelf with nothing affordable says only so, and never "BUY 0"', () => {
   const summary = shelfSummary([{ id: 'x', price: 900 }], { coins: 10 });
-  assert.equal(summary.label, 'SAVE 1');
+  assert.equal(summary.label, 'SAVE FOR 1');
   assert.equal(summary.hasAffordable, false);
   assert.doesNotMatch(summary.label, /BUY 0/);
   // And a shelf with nothing in it produces NO badge at all, rather than a

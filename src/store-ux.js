@@ -47,11 +47,21 @@ export function runsFor(price, perRun = CREDITS_PER_RUN) {
   return Math.max(1, Math.round(price / perRun));
 }
 
-/** "= 2 RUNS" / "= 1 RUN" — the label under a price. */
+/**
+ * "≈ 2 RUNS" / "= 1 RUN" -- the label under a price.
+ *
+ * Defect S12. This used to write "=" from a ROUNDED quotient, so Gold Halo
+ * (250) and Cyber Ears (200) both printed "= 2 RUNS" next to each other while
+ * costing different amounts. The equals sign claimed an arithmetic identity
+ * that was not true, which is the one thing a shop cannot do: it made a paying
+ * owner distrust the price. "=" is now reserved for prices that are an exact
+ * whole number of runs; everything else is approximate, and says so.
+ */
 export function effortLabel(price, perRun = CREDITS_PER_RUN) {
   const n = runsFor(price, perRun);
   if (!n) return '';
-  return `= ${n} ${n === 1 ? 'RUN' : 'RUNS'}`;
+  const exact = price % perRun === 0;
+  return `${exact ? '=' : '≈'} ${n} ${n === 1 ? 'RUN' : 'RUNS'}`;
 }
 
 /**
@@ -311,11 +321,21 @@ export function shelfSummary(items, { owned = [], coins = 0 } = {}) {
   // The label is empty when there is nothing to say, so a shelf with no
   // affordances is not decorated with "BUY 0".
   const parts = [];
+  // "SAVE 4" was read as "save 4 credits" -- the same verb shops use for a
+  // discount. The badge is counting ITEMS, and only says so once the count is
+  // ambiguous, which keeps the common "BUY 5" short.
+  // "SAVE 4" is read as "save 4 credits" -- the same verb shops use for a
+  // discount. The badge counts ITEMS, so it says so. The compact form below
+  // keeps the pill short on narrow shelves.
   if (buy) parts.push(`BUY ${buy}`);
-  if (save) parts.push(`SAVE ${save}`);
+  if (save) parts.push(`SAVE FOR ${save}`);
   return Object.freeze({
     buy, save, owned: ownedCount, total: items.length,
     label: parts.join(' · '),
+    // S12c: a shelf pill is ~100px wide at 1024. "BUY 5 · SAVE FOR 4" is 17
+    // glyphs and truncated to an ellipsis, which is worse than saying less.
+    // The compact form keeps the count that is a reason to click.
+    compact: [buy ? `BUY ${buy}` : '', save ? `+${save}` : ''].filter(Boolean).join(' '),
     // The one state worth an announcement: something in here is affordable.
     hasAffordable: buy > 0,
   });

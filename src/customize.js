@@ -132,6 +132,12 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
    b.dataset.affordable=String(summary.hasAffordable);
    const badge=b.querySelector('.shop-group-badge');
    if(badge)badge.textContent=summary.label;
+   /* S12c: the full sentence truncates in a 100px pill. CSS cannot choose
+      between two strings, so the compact form is precomputed and swapped in
+      by class; the title and aria-label keep the full wording for anyone who
+      needs it. */
+   if(badge)badge.dataset.full=summary.label||'';
+   if(badge&&summary.compact)badge.dataset.compact=summary.compact;
    b.setAttribute('aria-label',`${group.label}${summary.label?', '+summary.label.toLowerCase():''}`);
    b.title=`${group.label}${summary.label?' — '+summary.label:''}`;
   }
@@ -200,6 +206,17 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   for(const b of slotNav.children){b.hidden=!group.slots.includes(b.dataset.slot);b.setAttribute('aria-pressed',String(b.dataset.slot===slot));}
   contextState.textContent=`${SLOT_LABELS[slot]} · ${selected===state.equipped[slot]?'Equipped':state.owned.includes(selected)?'Owned':'Trying'}`;contextName.textContent=ITEMS.find(i=>i.id===selected)?.name||'';
   breadcrumb.textContent=`${group.label} / ${SLOT_LABELS[slot]} · ${ITEMS.filter(i=>i.slot===slot&&state.owned.includes(i.id)).length}/${ITEMS.filter(i=>i.slot===slot).length} owned`;
+  /* S9b: on a short window the shelf genuinely scrolls. A cut-off last row
+     reads as "that is everything"; the breadcrumb already carries the real
+     count, so it also says when the shelf is showing only part of it. Updated
+     on scroll as well as on render, because the answer changes as you look. */
+  const stateShelfCount=()=>{
+   const total=gridViewport.children.length;if(!total)return;
+   const vis=Math.min(total,[...gridViewport.children].filter(c=>{const r=c.getBoundingClientRect(),g=gridViewport.getBoundingClientRect();return r.top<g.bottom-2;}).length);
+   const base=`${group.label} / ${SLOT_LABELS[slot]} · ${ITEMS.filter(i=>i.slot===slot&&state.owned.includes(i.id)).length}/${ITEMS.filter(i=>i.slot===slot).length} owned`;
+   breadcrumb.textContent=vis<total?`${base} · showing ${vis}`:base;
+  };
+  stateShelfCount();gridViewport.onscroll=stateShelfCount;
 
   const trying=!!recipePreview||selected!==state.equipped[slot];root.dataset.preview=String(trying);root.querySelector('.custom-lab-label b').textContent=trying?'FREE PREVIEW':'YOUR EQUIPPED BUILD';root.querySelector('.custom-note').textContent=trying?'Real selected gear; practice is free and earns no credits.':aimMode()==='pull'?'Real gear practice. Pull back and release. No credits earned.':'Real gear practice. Drag toward a target and release. No credits earned.';
   discoveryNotice.textContent=lastDiscovery?`DISCOVERED / ${lastDiscovery}`:'';discoveryNotice.hidden=!lastDiscovery;
@@ -215,6 +232,7 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
    if(!state.owned.includes(it.id)&&it.price!==null&&it.price>0)label.append(el('small','card-effort',effortLabel(it.price)));const category=classifyItem(it);label.append(el('small','item-class',category.label+' · '+category.trigger));const role=storyRole(it),badge=el('span','part-role');badge.append(shopItemIconNode(it.id));badge.title=it.name+' · '+role.label+(role.cosmetic?' · No combat change':'');badge.setAttribute('aria-label',badge.title);const stock=el('span','item-stock');stock.textContent=stockState.state==='trying'?'':stockState.label;stock.hidden=!stock.textContent;const tryingTag=el('span','card-trying','Trying');tryingTag.hidden=selected!==it.id||state.equipped[slot]===it.id;b.append(canvas,label,badge,stock,tryingTag);grid.append(b);
    const entry={button:b,canvas,eq:normalizeEquipment({...state.equipped,[slot]:it.id}),slot,id:it.id,started:0,lastStory:null};cards.push(entry);b.onpointerenter=()=>{hovered=it.id;entry.started=performance.now();inspect(it);};b.onpointerleave=()=>{entry.started=0;hovered=null;inspect();};b.onblur=()=>{entry.started=0;hovered=null;};b.onfocus=()=>{hovered=it.id;entry.started=performance.now();inspect(it);};thumbBake.paint(playerCanvas(canvas.getContext('2d')),JSON.stringify(entry.eq)+':'+slot,300,184,c=>drawLabCard(c,300,184,entry.eq,slot,18,false,false));
   }
+  sizeCards();
   if(!grid.children.length){const empty=el('div','shop-empty');empty.append(el('p','','No matching parts.'),button('Show all',()=>{itemFilter='all';filter.value='all';itemQuery='';search.value='';render();},'shop-show-all'));grid.append(empty);}
   const it=ITEMS.find(x=>x.id===selected),detail=root.querySelector('.custom-detail'),power=powerReadout(it,eq);detail.replaceChildren();
   root.dataset.selectedSlot=slot;root.dataset.selectionState=state.equipped[slot]===selected?'equipped':state.owned.includes(selected)?'owned':'preview';
@@ -353,7 +371,33 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
  }if(!grid.children.length)grid.append(el('p','discovery-empty','No discoveries yet. Mix and equip parts, then test your creature. Any mutation you find will appear here.'));codex.showModal();}
  root.querySelector('.custom-recipes').textContent='YOUR DISCOVERIES';root.querySelector('.custom-recipes').onclick=openCodex;root.querySelector('.custom-hybrid').onclick=()=>swordDesk.open(previewBuild(),state.equipped);
  const gridViewport=root.querySelector('.custom-grid');
- function sizeCards(){const h=gridViewport.clientHeight;if(h>0)gridViewport.style.setProperty('--card-height',`${Math.min(230,Math.max(145,Math.floor((h-18)/2)))}px`);}
+ /* ── S9: NINE ITEMS, FOUR VISIBLE ────────────────────────────────────────
+   This used to assume the grid was ALWAYS two columns and therefore always
+   two rows tall: `(h-18)/2`. In the shipped build the grid is two columns and
+   holds nine items, so the cards were sized to a two-row window and five rows
+   of content scrolled behind it -- 1219px of cards in a 511px viewport, four
+   of nine visible, and no affordance saying so.
+   The column count now comes from the computed style (the CSS is the only
+   source of truth about columns), and the card height is derived from the
+   number of rows actually needed for the items on screen. Nine items over two
+   columns is five rows, so the cards shrink until all five fit -- a shelf you
+   can see is worth more than a card you can see. */
+ function gridColumns(){const cs=getComputedStyle(gridViewport);const raw=cs.gridTemplateColumns;const n=raw?raw.split(' ').filter(Boolean).length:2;return Math.max(1,n||2);}
+ function sizeCards(){
+  const h=gridViewport.clientHeight;if(h<=0)return;
+  const cols=gridColumns();
+  const rows=Math.max(1,Math.ceil((gridViewport.children.length||1)/cols));
+  const gap=parseFloat(getComputedStyle(gridViewport).rowGap)||10;
+  const avail=h-8-gap*(rows-1);
+  const fit=Math.floor(avail/rows);
+  /* The floor is the smallest card that can still show a canvas AND a name.
+     Measured: at 76px the caption overlapped the art and clipped the item name
+     to its last two letters -- a squashed shelf is worse than a scrolled one.
+     112px is that floor. On a short window the shelf scrolls, which is honest
+     as long as the scroll is VISIBLE (see the scroll-shadow below) and the
+     count is stated (see the shelf badge). */
+  gridViewport.style.setProperty('--card-height',`${Math.min(230,Math.max(112,fit))}px`);
+ }
  const sizeObserver=new ResizeObserver(sizeCards);sizeObserver.observe(gridViewport);
  const canvas=root.querySelector('.custom-lab canvas');
  function point(e){return labPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);}

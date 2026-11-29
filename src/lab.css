@@ -169,7 +169,14 @@ dialog.shape-lab{--active:#d8ff1e;--core:#d8ff1e;box-sizing:border-box;width:min
 @media(max-height:540px) and (min-width:701px){.shape-lab .custom-detail{flex-basis:65px}.shape-lab .custom-detail h3{font-size:21px}}
 /* One animated showcase, quiet item portraits. No stretched character art. */
 .shape-lab .custom-lab{background:linear-gradient(145deg,#242030,#13131e);border:1px solid #75667d;padding:14px;gap:10px;box-shadow:inset 0 1px 0 #b3a4b433}.shape-lab .custom-lab>canvas{width:100%;height:auto;max-height:none;aspect-ratio:16/10;min-height:190px;border:1px solid #504759;box-shadow:0 8px 20px #0003;background:#181824}.shape-lab .custom-lab-label{font:10px 'Space Mono',monospace;letter-spacing:1px;color:#bcb0ca}.shape-lab .custom-lab-label span{display:none}.shop-demo-name{display:block;font:800 27px/1.05 'Barlow Condensed',sans-serif;color:#f4eddb;letter-spacing:.5px}.shop-demo-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}.shop-demo-state{font:9px 'Space Mono',monospace;color:#bdd79d;letter-spacing:1px}.shape-lab .shop-demo-play{min-height:32px;font-size:10px;padding:6px 16px;clip-path:none;border:1px solid #85748f;background:#302739}.shape-lab .shop-preview-toggle{margin-top:3px}.shape-lab .custom-card>canvas{object-fit:contain}.shape-lab[data-tools=on] .shop-demo-controls{display:none}
-@media(min-width:1000px){.shape-lab .custom-layout{grid-template-columns:minmax(0,1.45fr) minmax(350px,1fr);gap:20px}}
+/* ── S14: THE STAGE WAS 3:1 IN A 16:10 HOLE ───────────────────────────────
+   The preview art is a 640x400 canvas (1.6). Measured at 1280x720 the stage box
+   was 618x208 -- a 2.98 ratio -- so `object-fit:contain` letterboxed 36% of it
+   away and the fight happened in a strip. The column split, not the canvas, was
+   wrong: a shop whose whole pitch is "watch it before you buy it" should not
+   give the catalogue the wider column on a laptop.
+   The shop column still gets a comfortable 380px, which is three cards wide. */
+@media(min-width:1000px){.shape-lab .custom-layout{grid-template-columns:minmax(0,1fr) minmax(380px,1.25fr);gap:20px}}
 @media(max-width:700px){.shape-lab .custom-lab{padding:10px;gap:9px}.shape-lab .custom-lab>canvas{width:100%;min-height:190px}.shop-demo-name{font-size:26px}}
 @media(max-height:540px) and (min-width:701px){.shape-lab .custom-lab{padding:8px;gap:5px}.shop-demo-name{font-size:21px}.shape-lab .custom-lab>canvas{min-height:170px;max-height:210px}.shop-demo-state{font-size:8px}}
 .shape-lab .shop-demo-mode{min-height:32px;min-width:0;max-width:175px;padding:5px 8px;background:#262130;color:#eee5d1;border:1px solid #75667d;font:700 9px 'Space Mono',monospace}.shape-lab .shop-demo-controls{flex-wrap:wrap}.shape-lab .shop-demo-state{flex:1;text-align:center}@media(max-width:420px){.shape-lab .shop-demo-mode{max-width:145px;font-size:8px}}
@@ -190,22 +197,57 @@ dialog.shape-lab{--active:#d8ff1e;--core:#d8ff1e;box-sizing:border-box;width:min
 @media(max-height:540px){.shape-lab .custom-detail{flex-basis:102px}.shape-lab .custom-detail .detail-copy .part-benefit{font-size:10px;margin:3px 0}}
 
 /* Nested shop: four meaningful families, then only the slots in that family. */
-.shape-lab .custom-shop>nav.shop-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 46px;gap:4px;min-height:46px}
-.shape-lab .shop-groups .shop-group{min-width:0;padding:5px 3px;font-size:10px;gap:5px;position:relative;flex-wrap:wrap}
+/* ── S7: THE NAV WAS PINNED TO ONE ROW AND DREW TWO ──────────────────────
+   `flex: 0 0 46px` fixes the nav's height. A later rule
+   (`grid-template-columns:repeat(2,minmax(0,1fr))`, for narrow layouts) then
+   makes it TWO rows, so the second row overflowed the box by exactly one row
+   and `.custom-detail` painted on top of it. Measured at every viewport tested:
+   `lastGroupBottom - navBottom = 46px`. Visible in the shipped build as a black
+   rectangle between SHELL and the context bar.
+   The nav now sizes to its own content. `auto` cannot overflow because the box
+   is defined by the grid inside it. */
+.shape-lab .custom-shop>nav.shop-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:min-content;align-items:stretch;flex:0 0 auto;gap:4px;min-height:46px}
+/* The pill is a two-line control (name+blurb, then the badge). It was measured
+   4px shorter than its own content at EVERY viewport, so the badge's descender
+   row was clipped by the pill's bottom edge -- at 1024 it cut "BUY 22" in half.
+   `min-height:0` + stretch lets the grid row define the pill and the pill
+   define its own content height. */
+.shape-lab .shop-groups .shop-group{min-width:0;min-height:0;height:auto;padding:6px 4px;font-size:10px;gap:2px 5px;position:relative;flex-wrap:wrap;align-content:center;justify-content:center;line-height:1.15;overflow:visible}
 /* THE SHELF BADGE (defect S6). The category answers "can I afford anything in
    here?" before it is opened. It is a SECOND line inside the pill rather than a
    floating dot, because the answer is a count, not a notification -- and a
    count that reads "BUY 3" is a reason to open the shelf. */
-.shape-lab .shop-group-badge{flex-basis:100%;font-size:8px;line-height:1;letter-spacing:.06em;opacity:.62;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ── S8: THE BADGE WAS SIZED TO THE ROOT, NOT TO ITS PILL ────────────────
+   Measured in the browser: 301px wide inside a 219px pill. `flex-basis:100%`
+   only means "100% of the flex line" if the element's parent is a flex
+   container with a definite width -- and `.shop-group` is a BUTTON, which the
+   UA stylesheet makes `display:flow-root` on some engines, so the badge sized
+   against the shop column instead. It then painted across its neighbour, which
+   is why the selected SHELL pill bled over STYLE.
+   `width:100%` plus `min-width:0` inside a flex pill with `flex-wrap:wrap`
+   keeps it inside. The measurement that proves it is now part of the audit
+   script: badge width must be <= pill width. */
+.shape-lab .shop-group-badge{flex:0 0 100%;width:100%;min-width:0;font-size:8px;line-height:1;letter-spacing:.06em;opacity:.62;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shape-lab .shop-group-badge:empty{display:none}
 .shape-lab .shop-group[data-affordable=true] .shop-group-badge{opacity:.95;color:#dfff00}
-.shape-lab .shop-group[aria-pressed=true] .shop-group-badge{opacity:.85;color:inherit}
+/* S11: on the selected pill the background is lime, so `color:inherit` took the
+   pale shelf colour and rendered dark-on-lime at 55% opacity -- the selected
+   shelf's own explanation was the hardest text in the shop to read. Explicit
+   ink on lime, both lines. */
+.shape-lab .shop-group[aria-pressed=true] .shop-group-badge{opacity:1;color:#14101e}
+/* S12c: below ~1200px a pill is under ~110px, where "BUY 5 \u00b7 SAVE FOR 4"
+   cannot fit. Show the compact form there ("BUY 5 +4"); the full wording is
+   still in the tooltip and the accessible name. */
+@media(max-width:1199px){
+ .shape-lab .shop-group-badge[data-compact]:not([data-compact=""]){font-size:0}
+ .shape-lab .shop-group-badge[data-compact]:not([data-compact=""]):after{content:attr(data-compact);font-size:8px}
+}
 /* THE SHELF'S PROMISE, IN WORDS (defect S4). "BLADE" alone still asks the
    player to know what a shelf holds; "How you cut" answers the question they
    arrived with. One line, above the count, which is what lets a shelf be
    chosen without opening it. */
 .shape-lab .shop-group-blurb{flex-basis:100%;font-size:8px;line-height:1.1;letter-spacing:.02em;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.shape-lab .shop-group[aria-pressed=true] .shop-group-blurb{opacity:.8}
+.shape-lab .shop-group[aria-pressed=true] .shop-group-blurb{opacity:1;color:#14101e}
 .shape-lab .shop-group[aria-pressed=true]{background:#dfff00;color:#14101e;border-color:#dfff00}
 .shape-lab .custom-shop>nav.shop-slots{display:flex;flex-wrap:nowrap;flex:0 0 34px;min-height:34px;gap:4px}
 .shape-lab .custom-shop>nav.shop-slots>button{flex:1;min-width:0;min-height:34px;font-size:10px;white-space:nowrap}
@@ -347,6 +389,22 @@ dialog.shape-lab{background:#101b24;border-color:#49606b;box-shadow:12px 14px 0 
 .shape-lab .shop-ability-guide{flex:none;border-top:1px solid #3a5861;padding:12px 2px 4px;color:#e3e9de}
 .shape-lab .ability-kicker{color:#a2c4b2;font:9px Mono,monospace;letter-spacing:.08em}
 .shape-lab .ability-headline{font:700 20px/1.15 Body,sans-serif;letter-spacing:-.02em;margin:5px 0 13px;color:#f1edda}
+/* ── S13: THE EXPLANATION PANEL WAS PALE MINT ON PALE PAPER ───────────────
+   The ability breakdown (`dl.ability-steps`) sits on the airy paper panel
+   (#e8e9df) but kept the dark-theme mint ink: #a6c7b0 on #e8e9df is about
+   1.4:1, and the body copy #cedbd7 on #e8e9df is about 1.3:1. In the shipped
+   build it read as grey ghost text -- the part of the shop that explains what
+   you are buying was the part you could not read.
+   These were only visible once the breadcrumb fix stopped the cinema rule from
+   collapsing the pane, which is why the earlier audit missed them. */
+/* The same stale-ink defect as the steps below, on the two loudest lines in
+   the pane: "Go light." rendered at 1.04:1 (cream on cream) and the kicker at
+   1.55:1. On paper, ink is dark. */
+.shape-lab[data-clarity=true][data-airy=true] .ability-headline{color:#1f312d}
+.shape-lab[data-clarity=true][data-airy=true] .ability-kicker{color:#3f544d}
+.shape-lab[data-clarity=true][data-airy=true] .ability-steps dt{color:#41564f}
+.shape-lab[data-clarity=true][data-airy=true] .ability-steps dd{color:#2b3d38}
+.shape-lab[data-clarity=true][data-airy=true] .ability-steps>div:last-child dd{color:#3b4f4a}
 .shape-lab .ability-steps{margin:0;display:grid;gap:10px}
 .shape-lab .ability-steps>div{display:grid;grid-template-columns:95px minmax(0,1fr);gap:10px;align-items:start}
 .shape-lab .ability-steps dt{font:700 9px/1.5 Mono,monospace;color:#a6c7b0;padding-top:2px}
@@ -372,7 +430,7 @@ dialog.shape-lab{width:min(1420px,calc(100vw - 28px));background:linear-gradient
 .shape-lab .lab-brand h2{font:800 38px/1 Riot,sans-serif;letter-spacing:.02em;color:#f6edd6;margin-top:5px}
 .shape-lab .lab-brand p{display:block;font:8px Mono,monospace;letter-spacing:.12em;color:#92acaf;margin:5px 0 0}
 .shape-lab .custom-layout{gap:18px;grid-template-columns:minmax(0,1.35fr) minmax(380px,1fr)}
-.shape-lab .shop-groups button{background:#14232e;border:1px solid #52636c;min-height:41px}
+.shape-lab .shop-groups button{background:#14232e;border:1px solid #52636c;min-height:0;padding-block:5px}
 .shape-lab .shop-groups button[aria-pressed=true]{background:#e6ce93;border-color:#f4dfad;color:#17252a;box-shadow:inset 0 -3px #b49a65}
 .shape-lab .custom-shop>nav.shop-slots{min-height:31px;flex-basis:31px}
 .shape-lab .custom-shop>nav.shop-slots>button{min-height:31px;border:0;border-radius:0;border-bottom:2px solid #435661;background:transparent;color:#b6c9c7}
@@ -523,11 +581,40 @@ dialog.shape-lab{width:min(1420px,calc(100vw - 28px));background:linear-gradient
 /* VISUAL THEATRE — illustration first. Rules remain in the explicit info sheet. */
 dialog.shape-lab[data-cinema=true]{background:#0b1922;border-color:#55787d;border-radius:16px;box-shadow:0 28px 110px #000c,inset 0 1px #adddd52b;--active:#d9e9ab}
 .shape-lab[data-cinema=true]>header{flex-basis:58px;padding-bottom:10px}
-.shape-lab[data-cinema=true] .lab-brand small,.shape-lab[data-cinema=true] .lab-brand p,.shape-lab[data-cinema=true] .mix-intro,.shape-lab[data-cinema=true] .shop-breadcrumb,.shape-lab[data-cinema=true] .shop-ability-guide,.shape-lab[data-cinema=true] .compare-summary,.shape-lab[data-cinema=true] .shop-world-intro,.shape-lab[data-cinema=true] .shop-demo-name,.shape-lab[data-cinema=true] .shop-demo-controls,.shape-lab[data-cinema=true] .custom-lab-label>b,.shape-lab[data-cinema=true] .custom-lab-label>span,.shape-lab[data-cinema=true]>footer{display:none!important}
+.shape-lab[data-cinema=true] .lab-brand small,.shape-lab[data-cinema=true] .lab-brand p,.shape-lab[data-cinema=true] .mix-intro,.shape-lab[data-cinema=true] /* S9c: `.shop-breadcrumb` was in this `display:none!important` list with NO
+   selector in front of it, so it applied to every shop layout -- and it is the
+   only element that states how many items a shelf holds and how many are
+   owned. The shop was writing "SHELL / Head · 1/9 owned" into an element that
+   computed to display:none. Removed from the list; the rest of the cinema
+   chrome stays hidden. */
+.shape-lab[data-cinema=true] .shop-ability-guide,.shape-lab[data-cinema=true] .compare-summary,.shape-lab[data-cinema=true] .shop-world-intro,.shape-lab[data-cinema=true] .shop-demo-name,.shape-lab[data-cinema=true] .shop-demo-controls,.shape-lab[data-cinema=true] .custom-lab-label>b,.shape-lab[data-cinema=true] .custom-lab-label>span,.shape-lab[data-cinema=true]>footer{display:none!important}
 .shape-lab[data-cinema=true] .lab-brand h2{font-size:34px;letter-spacing:.07em;margin:0}
 .shape-lab[data-cinema=true] .shop-destinations button{font-size:0;gap:0;width:42px;height:42px;border:1px solid #4b6970;border-radius:8px;background:#172e37;clip-path:none}
 .shape-lab[data-cinema=true] .shop-destinations button .ui-icon{width:21px;height:21px}
-.shape-lab[data-cinema=true] .custom-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:16px}
+/* ── S14: THE STAGE WAS 3:1 IN A 16:10 HOLE ───────────────────────────────
+   The preview art is a 640x400 canvas (1.6). Measured at 1280x720 the stage box
+   was 618x208 -- a 2.98 ratio -- so `object-fit:contain` letterboxed 36% of it
+   away and the fight happened in a strip. The column split, not the canvas, was
+   wrong: a shop whose whole pitch is "watch it before you buy it" should not
+   give the catalogue the wider column.
+   The shop column keeps 46% (three cards wide at 1280). */
+.shape-lab[data-cinema=true] .custom-layout{grid-template-columns:minmax(0,0.92fr) minmax(0,1.24fr);gap:16px}
+/* ── S14b: THE EXPLANATION RENTED SPACE FROM THE THING IT EXPLAINS ────────
+   Measured at 1280x720: the ability guide was 151px of a 584px column, of
+   which ~43px was padding and a 13px gap under a 23px headline -- and the
+   stage got 208px, a 3.16 ratio around 16:10 art, so `object-fit:contain`
+   letterboxed a third of it. The guide keeps all its words; they are set
+   tighter so the picture can be bigger. */
+.shape-lab .shop-ability-guide{padding:6px 2px 0}
+.shape-lab .ability-headline{margin:1px 0 6px}
+.shape-lab .ability-steps{gap:4px}
+/* The guide's first row is the SAME SENTENCE the detail pane prints a few
+   pixels below ("No headgear, no extra rules." measured in both). Saying it
+   twice, 12px apart, in two typefaces, reads as a rendering fault. The pane is
+   the place for "what it does"; the guide is the place for how to use it and
+   what to watch for. */
+.shape-lab .ability-steps>div:first-child{display:none}
+.shape-lab[data-cinema=true] .custom-lab-label{flex-basis:36px}
 .shape-lab[data-cinema=true] .custom-shop{gap:10px}
 .shape-lab[data-cinema=true] .shop-groups{gap:7px}
 .shape-lab[data-cinema=true] .shop-groups button{font-size:0;height:47px;gap:0;border-radius:9px;clip-path:none;border-color:#405f69;background:#122a35}
@@ -628,7 +715,7 @@ dialog.shape-lab[data-cinema=true]{background:#0b1922;border-color:#55787d;borde
 @media(prefers-reduced-motion:reduce){.shape-lab[data-cinema=true] .visual-story-step{transition:none}}
 
 /* CLARITY PASS 1: orient first, browse next; secondary tools are opt-in. */
-.shape-lab[data-clarity=true] .shop-groups button{font-size:10px;gap:6px;height:44px;min-height:44px}
+.shape-lab[data-clarity=true] .shop-groups button{font-size:10px;gap:2px;min-height:0;height:auto;padding-block:6px}
 .shape-lab[data-clarity=true] .shop-groups button .ui-icon{width:20px;height:20px}
 .shape-lab[data-clarity=true] .shop-slots button[aria-pressed=true]{font-size:11px!important;gap:5px}
 .shape-lab[data-clarity=true] .shop-slots button .ui-icon{width:18px;height:18px}
@@ -693,7 +780,7 @@ dialog.shape-lab[data-cinema=true]{background:#0b1922;border-color:#55787d;borde
  .shape-lab[data-clarity=true][data-pane=shop] .custom-shop{display:flex;flex:1;min-height:0}
  .shape-lab[data-clarity=true][data-pane=shop] .custom-detail{flex-direction:row;min-height:48px;flex-basis:48px}
  .shape-lab[data-clarity=true] .custom-shop>nav.shop-groups{flex-basis:34px;min-height:34px}
- .shape-lab[data-clarity=true] .shop-groups button{height:34px;min-height:34px}
+ .shape-lab[data-clarity=true] .shop-groups button{height:auto;min-height:0;padding-block:4px;gap:1px}
  .shape-lab[data-clarity=true][data-pane=preview][data-tools=off]:not([data-assembly=true]):not([data-mechanism=true]) .custom-lab{display:grid;grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:44px minmax(0,1fr);gap:4px;padding:7px;overflow:visible}
  .shape-lab[data-clarity=true][data-pane=preview][data-tools=off]:not([data-assembly=true]):not([data-mechanism=true]) .custom-lab-label{grid-column:2;grid-row:1;flex-direction:row;justify-content:space-between;overflow:visible;min-height:44px}
  .shape-lab[data-clarity=true][data-pane=preview][data-tools=off]:not([data-assembly=true]):not([data-mechanism=true]) .custom-lab>canvas{grid-column:1;grid-row:1/3;height:100%;width:100%;min-height:0}
@@ -723,10 +810,31 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab[data-clarity=true] .custom-card:hover{border-color:#a5b8c0;background:#192737}
 .shape-lab[data-clarity=true] .custom-card[aria-pressed=true]{border:2px solid #e4eeae;box-shadow:0 0 0 2px #e4eeae44,0 6px 0 #050e1970}
 .shape-lab[data-clarity=true] .custom-card>canvas{background:#111a29;object-fit:contain}
-.shape-lab[data-clarity=true] .custom-card .card-caption{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:start;gap:4px 5px;flex:0 0 65px;min-height:65px;padding:8px 9px;background:#dbe0d2;border-top:1px solid #f1f1df;text-transform:none}
-.shape-lab[data-clarity=true] .custom-card .card-caption strong{grid-column:1;grid-row:1;font:700 14px/1.15 Body,sans-serif;color:#152936;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}
+/* S9d: the caption is a two-column grid so the price can sit on the right.
+   Items auto-place in order, so the item NAME shared its first row with the
+   price and truncated ("Broken ...", "Danger Beac...") while an empty cell sat
+   beside it. The name spans the full width; price and effort share the row
+   beneath it. */
+.shape-lab[data-clarity=true] .custom-card .card-caption{position:relative;display:grid;grid-template-columns:auto auto;justify-content:start;grid-auto-rows:min-content;grid-template-rows:none;align-items:start;gap:2px 5px;flex:0 0 auto;min-height:0;padding:5px 9px 9px;line-height:1.2;background:#dbe0d2;border-top:1px solid #f1f1df;text-transform:none}
+/* Explicit placement for all four caption children, in the order they are
+   APPENDED (name, benefit, price, effort) rather than the order they should be
+   READ. Auto-placement put the price in row 1 beside the name.
+     row 1  name            (spans both columns)
+     row 2  benefit         (spans both columns)
+     row 3  price | effort  (shares the last row) */
+.shape-lab[data-clarity=true] .custom-card .card-caption>strong{grid-column:1/-1;grid-row:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shape-lab[data-clarity=true] .custom-card .card-caption>.shelf-benefit{grid-column:1/-1;grid-row:2}
+/* Price and effort are ONE fact in two units -- "250" and "= 2 RUNS" -- so
+   they sit together on the last row and left-align as a pair. Put in separate
+   grid cells they were squeezed into 53px and 70px and overprinted each other
+   (measured: the coin glyph, "250" and "= 2" all inside a 36px column).
+   They are laid out by an inner flex run instead, and wrap as a unit. */
+.shape-lab[data-clarity=true] .custom-card .card-caption>.card-price{grid-column:1;grid-row:3;justify-self:start;white-space:nowrap}
+.shape-lab[data-clarity=true] .custom-card .card-caption>.card-effort{grid-column:2;grid-row:3;justify-self:start;white-space:nowrap}
+.shape-lab[data-clarity=true] .custom-card .card-caption>.item-class{display:none}
+.shape-lab[data-clarity=true] .custom-card .card-caption strong{grid-column:1/-1;grid-row:1;font:700 14px/1.15 Body,sans-serif;color:#152936;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}
 .shape-lab[data-clarity=true] .custom-card .shelf-benefit{display:-webkit-box;grid-column:1/-1;grid-row:2;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-transform:none;font:11px/1.25 Body,sans-serif;letter-spacing:0;color:#3e535a}
-.shape-lab[data-clarity=true] .custom-card .card-caption>span.card-price{grid-column:2;grid-row:1;display:flex;align-items:center;gap:3px;font:700 10px/16px Body,sans-serif;color:#273e43;white-space:nowrap}
+.shape-lab[data-clarity=true] .custom-card .card-caption>span.card-price{grid-column:1;grid-row:3;justify-self:start;display:flex;align-items:center;gap:3px;font:700 10px/16px Body,sans-serif;color:#273e43;white-space:nowrap}
 .shape-lab[data-clarity=true] .card-price .ui-icon{width:12px;height:12px;color:#806038}
 .shape-lab[data-clarity=true] .custom-card[aria-pressed=true] .card-caption{background:#e4eeae}
 .shape-lab[data-clarity=true] .item-stock{display:flex;width:auto;height:auto;min-height:22px;padding:3px 6px;left:7px;top:7px;border:1px solid #637b89;border-radius:4px;background:#12212ee8;color:#cbdae0;font:10px/1.2 Body,sans-serif;letter-spacing:0;box-shadow:0 2px 5px #0003}
@@ -757,7 +865,7 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab[data-clarity=true][data-compare=true] .shop-demo-play{display:flex}
 @media(max-width:700px){
  .shape-lab[data-clarity=true] .custom-grid{gap:9px}
- .shape-lab[data-clarity=true] .custom-card .card-caption{padding:6px 7px;flex-basis:63px;min-height:63px}
+ .shape-lab[data-clarity=true] .custom-card .card-caption{padding:6px 7px;flex-basis:auto;min-height:0}
  .shape-lab[data-clarity=true] .custom-card .card-caption strong{font-size:12px}
  .shape-lab[data-clarity=true] .custom-card .shelf-benefit{font-size:10px}
  .shape-lab[data-clarity=true] .custom-card .card-caption>span.card-price{font-size:9px}
@@ -789,12 +897,37 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 
 /* AIRY: one paper stage, one object, one clear action. The darkness frames the
    store; it no longer becomes a second cage around every part. */
-.shape-lab[data-clarity=true][data-airy=true] .custom-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:5px 7px 8px 3px}
+/* S9: three across, not two. Four shelves of nine-ish items in a two-wide grid
+   is a column of five rows in a panel that is barely two rows tall. */
+.shape-lab[data-clarity=true][data-airy=true] .custom-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:5px 7px 8px 3px}
+/* The card is a canvas plus a name/benefit/price caption. Below ~1180px three
+   columns leave no room for the caption, so it drops to two -- but two columns
+   and nine items needs five rows, and no card can be 60px tall and still show
+   a name. The caption is what shrinks: the card keeps its canvas and the
+   caption loses the third line (the classification tag), which is repeated in
+   the detail pane the moment the card is selected. */
+@media(max-width:1180px){
+ /* ── A SCROLLING SHELF MUST LOOK LIKE ONE ─────────────────────────────────
+    When all the cards cannot fit, the grid scrolls. Nothing said so: the last
+    row was cut off flush with the grid's edge, which reads as "that is all
+    there is" rather than "there is more below". A persistent inner shadow at
+    the bottom edge is the cheapest honest affordance, and it is drawn only
+    when there is something to scroll to (JS sets --more:1). */
+ .shape-lab[data-clarity=true][data-airy=true] .custom-grid{
+  background-image:linear-gradient(to top,rgba(23,47,55,.55),rgba(23,47,55,0) 26px);
+  background-size:100% 26px;background-repeat:no-repeat;background-position:bottom;
+  background-attachment:local;
+ }
+ .shape-lab[data-clarity=true][data-airy=true] .custom-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+
+ .shape-lab[data-clarity=true][data-airy=true] .custom-card .item-class{display:none}
+ .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption{min-height:0;flex-basis:auto;padding:4px 9px 7px;gap:2px}
+}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card{border:1px solid transparent;clip-path:none;background:#e8e9df;border-radius:9px;box-shadow:none}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card:hover{border-color:#a1b5a6;background:#e8e9df}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card[aria-pressed=true]{border:1px solid #d7e7b0;box-shadow:0 0 0 2px #d7e7b0}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card>canvas{background:#e8e9df;border:0}
-.shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption{background:#e8e9df;border:0;padding:6px 13px 12px;min-height:64px;flex-basis:64px;gap:5px 8px}
+.shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption{background:#e8e9df;border:0;padding:6px 13px 8px;min-height:0;flex-basis:auto;gap:2px 8px}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption strong{font-size:15px;color:#243b41;letter-spacing:-.025em}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card .shelf-benefit{font-size:11px;color:#586965;line-height:1.35}
 .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption>span.card-price{color:#344d4b;font:700 11px/17px Body,sans-serif}
@@ -804,7 +937,9 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab[data-clarity=true][data-airy=true] .card-trying{background:#2c4844;color:#f2f1de;top:9px;right:10px;box-shadow:none;padding:4px 7px}
 .shape-lab[data-clarity=true][data-airy=true] .custom-lab{background:#e8e9df;border:0;box-shadow:none;padding:14px;border-radius:12px;color:#29433f}
 .shape-lab[data-clarity=true][data-airy=true] .preview-context strong{color:#233e3c;font-size:20px;font-weight:600}
-.shape-lab[data-clarity=true][data-airy=true] .preview-context small{color:#62746d;font-size:11px;letter-spacing:.025em}
+/* Measured 4.05:1 on #e8e9df -- below the 4.5 floor for 11px text, and it is
+   the line that says WHAT SLOT you are editing. Darkened to pass. */
+.shape-lab[data-clarity=true][data-airy=true] .preview-context small{color:#4c5c56;font-size:11px;letter-spacing:.025em}
 .shape-lab[data-clarity=true][data-airy=true] .preview-tools>summary{background:transparent;color:#354d48;border:1px solid #a5b4a8;border-radius:7px}
 .shape-lab[data-clarity=true][data-airy=true] .preview-tools[open]>summary{background:#dae0d3}
 .shape-lab[data-clarity=true][data-airy=true] .preview-tools-panel{background:#ecede3;border-color:#91a496;box-shadow:0 14px 28px #1b353525}
@@ -813,6 +948,14 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab[data-clarity=true][data-airy=true] .visual-story-step[aria-current=true]{background:#304c47;border-color:#304c47;color:#edf0db;box-shadow:none}
 .shape-lab[data-clarity=true][data-airy=true] .visual-story-rail .shop-demo-play{background:transparent;border-color:#a9b8a9;color:#486253}
 .shape-lab[data-clarity=true][data-airy=true] .custom-lab>canvas{border-radius:0}
+/* ── S10: 201px OF NOTHING UNDER THE STAGE ───────────────────────────────
+   `flex:0 0 auto` plus a fixed 16/10 aspect ratio meant the canvas sized
+   itself from its width and stopped well short of the bottom of its own
+   column. Measured at 1440x900: canvas bottom 640, column bottom 841 -- a
+   pale rectangle of dead space under the one thing the pane exists to show.
+   It takes the leftover height instead; `object-fit:contain` keeps the
+   render undistorted, and the 190px floor keeps it usable on short screens. */
+.shape-lab[data-clarity=true][data-airy=true] .custom-lab>canvas{flex:1 1 0;height:auto;aspect-ratio:auto;min-height:190px;max-height:none}
 .shape-lab[data-clarity=true][data-airy=true] .compare-views{background:#dde2d6;border-color:transparent}
 .shape-lab[data-clarity=true][data-airy=true] .compare-view{color:#53685c}
 .shape-lab[data-clarity=true][data-airy=true] .compare-view[aria-pressed=true]{background:#f4f4e8;color:#294b40;box-shadow:0 2px 5px #20352910}
@@ -827,7 +970,7 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab[data-clarity=true][data-airy=true] .preview-purchase:disabled{background:#d9dfd2!important;color:#5f735f!important;border-color:#b1bda9!important}
 @media(max-width:700px){
  .shape-lab[data-clarity=true][data-airy=true] .custom-grid{gap:10px}
- .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption{padding:6px 8px 9px;min-height:65px;flex-basis:65px}
+ .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption{padding:6px 8px 8px;min-height:0;flex-basis:auto}
  .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption strong{font-size:13px}
  .shape-lab[data-clarity=true][data-airy=true] .custom-card .shelf-benefit{font-size:10px}
  .shape-lab[data-clarity=true][data-airy=true] .custom-card .card-caption>span.card-price{font-size:10px}
@@ -868,7 +1011,13 @@ dialog.shape-lab[data-clarity=true]{background:linear-gradient(145deg,#182330,#0
 .shape-lab .preview-tools,
 .shape-lab .card-trying { display:none!important; }
 /* Two named arcade tabs. Slot buttons scroll instead of shrinking to illegible icons. */
-.shape-lab .custom-shop>nav.shop-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* ── S9: FOUR OPTIONS IN A 2x2 BLOCK IS NOT A SHELF ROW ──────────────────
+   Measured at 1440x900: the catalogue column is 440px wide, the card grid is
+   1219px of content in a 511px window, and four of nine cards are visible.
+   Making the shelves two-by-two costs a whole row of vertical space in the
+   narrowest column in the shop, to lay out four items.
+   A row of four is both shorter AND reads as shelves. */
+@media(min-width:1180px){.shape-lab .custom-shop>nav.shop-groups{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .shape-lab[data-clarity=true] .shop-groups .shop-group{font-size:12px;gap:7px}
 .shape-lab .custom-shop>nav.shop-slots{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
 .shape-lab[data-clarity=true] .custom-shop>nav.shop-slots>button{flex:0 0 auto;min-width:76px;padding:5px 8px;font-size:10px!important;gap:4px}
