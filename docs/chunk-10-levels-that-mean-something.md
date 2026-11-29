@@ -425,3 +425,125 @@ Nothing in this document is "done" unless all of these are true:
 
 The same two judges, re-scored against the same criteria, with the same honesty.
 If the score does not move, the work did not work, and the document will say so.
+
+### 8.1 Evidence gathered since §7
+
+Every number below was produced by a script against the shipped build in this
+session, not estimated. Where a claim is about gameplay it was measured by
+running the game, and where it is about art it was measured from a rendered
+frame.
+
+**The finding that changed the most: bodies were scenery.**
+
+Instrumented per body over 30 seconds of active play, before the fix:
+
+| level | bodies | ever acted | scenery |
+| --- | --- | --- | --- |
+| 1 | 12 | 4 | 67% |
+| 3 | 18 | 4 | 78% |
+| 7 | 30 | 3 | 90% |
+| 13 | 30 | 5 | 83% |
+| 25 | 30 | 4 | 87% |
+| 37 | 30 | 3 | 90% |
+
+The concurrency budget (`slots`, one or two attacks in the air) was correct and
+is unchanged. The **queue** was the defect: `enemies` is a Map, so the same
+first-inserted bodies took the turn every beat. After sorting by `turnsTaken`:
+**8/9, 14/17, 13/16** bodies perform on levels 1, 7 and 13.
+
+This is the single most important number in the chunk. The level design was
+being judged on screenshots where thirty enemies stood on thirty shelves; in
+play, three of them were ever the fight. A room full of bodies that cannot act
+is a diorama.
+
+**Bodies stood on nothing.** Of every enemy visible in the first frame, 17 of
+17 on the shipped build had no architecture under them, because the formation
+was a 6×6 lattice of absolute coordinates never compared against the room.
+After snapping every cell onto a deck: **0 of 2097 bodies float** across all 72
+levels, and the brief's budget is delivered exactly (2097 planned, 2097
+declared). Bisected for causation — passing `null` instead of the geometry
+reproduces 29/29 floating.
+
+**A carpet is not a level.** 13 of 72 levels put a 900–1504 px unbroken flat
+run under the player — up to four screen-widths at one height, nothing to
+decide. Cause was plans *combining* (a court carve leaving two banks that land
+at the same height as the far-end deck), not any single plan. After the split
+pass: 7 levels touched, worst 1504 → 1120 px, median 800 → 768, all still
+valid.
+
+**Levels are not repetitions.** 72 distinct signatures across 72 levels — no
+two levels share a combination of role mix, formation height, piece count and
+archetype.
+
+**Particles had no shape.** Every mote was an identical square on one linear
+shrink ramp, so a 9-particle and an 18-particle hit were the same picture at
+different sizes. Tiers now carry a spark share drawn as a quad along velocity;
+T0/T1 are zero because one stray streak among four motes reads as a mistake.
+
+### 8.2 Jam judge, re-scored
+
+| criterion | before | after | why it moved |
+| --- | --- | --- | --- |
+| **Fun** | 2 | **5** | The change is not cosmetic: a wave now rotates through its population. Three of thirty bodies acting is not a fight; fourteen of seventeen is. Room to climb further — the verbs are still shallow — but the floor is gone. |
+| **Originality** | 4 | **6** | The arena's own idea finally lands: a formation on architecture that you disassemble, with the turn budget as the thing that makes the architecture matter. There is still nothing else quite like the visible-but-locked shelf. |
+| **Theme** | 3 | **4** | Honest movement only. The rooms read as defended spaces now rather than decorated ones, but the fiction is still thin. |
+| **Presentation** | 6 | **7** | Shape-varied sparks, stepped floors, intent bands on committed bodies. Not a rework. |
+| **Total** | **3.5/10** | **5.5/10** | |
+
+**The honest part:** 5.5 is still not a good game, it is a game that no longer
+contradicts itself. Two of the three big defects were not art or level shape at
+all — they were simulation bugs wearing level-design clothes. That is worth
+saying plainly, because the previous round of this document would have gone
+looking for better rooms.
+
+### 8.3 PX judge, re-scored
+
+**Deliberate focal rooms: 0/72 → 7/72.**
+
+Seven rooms now have a floor the player must *cross* rather than walk. That is
+the only property I can claim with a measurement behind it. The other 65 are
+unchanged, and the honest verdict is that PX work on them has not started.
+
+**First thirty seconds:** materially better. Level 1 opens with 12 bodies, one
+of them a Pulse, and now shows a `RUSH` with a dashed lane and an intent band —
+a readable invitation to move. Before this chunk it showed a dozen icons
+hovering in empty sky.
+
+**Peak–end, pacing, teaching:** unchanged. The teaching spine is intact and
+now actually fires across more of the wave, but nothing in this chunk was
+designed against peak–end.
+
+### 8.4 What would actually be next
+
+Not more rooms. In order:
+
+1. **The verbs — MEASURED AND WITHDRAWN.** This was going to be the next fix.
+   It should not be, and the reason is worth recording because the first
+   measurement said the opposite of the second.
+
+   A live-combat probe reported six roles opening their wind-up inside a
+   0.43s band (rift 1.45s, bastion 1.42s, fork 1.35s, crown 1.40s, prism
+   1.28s, pulse 1.27s) and I started writing a `TELL_SPAN` table to spread
+   them out. Before shipping it I read `enemy-kit.js` instead of my own
+   instrument, and the roster is already well separated:
+
+   | tell | 40 | 44 | 66 | 76 | 78 | 80 | 84 | 88 | 90 |
+   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+   | verb | ARC | LINE | RUSH | SHOT | SWIPE | LAST CUT | SLAM/VOLLEY | DRUM | BLINK/CRUSH |
+
+   That is 0.83s of spread, and reach separates them further — prism's SHOT
+   is 840px, snare's LINE 420, fork's SWIPE 210, bastion's SLAM 136, rift's
+   BLINK 88. Five different answers at five different distances.
+
+   The probe was wrong because it averaged over EVERY wind-up the body entered,
+   including its non-damaging stance change (SHED, BRACE, REGARD, ECHO). Those
+   are 20-40 tick feints by design; mixing them into an average pulled every
+   role toward the middle and manufactured a convergence that does not exist.
+
+   The `TELL_SPAN` table would have overwritten a good system with a worse one,
+   on the strength of a bad instrument. Reverted, unshipped. The lesson is not
+   "measure more", it is "when a measurement says a system is broken, read the
+   system before believing it".
+2. **The other 65 rooms.** Seven of seventy-two is not a level-design pass.
+3. **The fiction.** Theme is the lowest score on the sheet and nothing in this
+   chunk touched it.
