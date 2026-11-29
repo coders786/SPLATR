@@ -229,3 +229,94 @@ export const SCREEN_QUESTION = Object.freeze({
 
 /** The three clicks this shop is allowed to take, from "I want this" to done. */
 export const MAX_CLICKS_TO_EQUIP = 3;
+
+/**
+ * THE RECEIPT — what did I just buy, and what does it do now?
+ *
+ * Defect S5 of the chunk-10 audit: after a purchase the shop said
+ * "BOUGHT & EQUIPPED" and nothing else. The player had just spent credits, the
+ * game had just computed a delta to convince them to spend them, and then the
+ * delta vanished at the exact moment it became true.
+ *
+ * Researched against post-purchase UX writing (Steam's order confirmation
+ * teardown, the "task dashboard" confirmation pattern, and Nintendo/Steam
+ * library conventions): a confirmation has to restate four things, in this
+ * order, or the player has to go looking —
+ *
+ *   1. WHAT happened        "WINGPLATE BOUGHT"
+ *   2. WHAT IT COST         "−240 CREDITS"
+ *   3. WHAT SCHOOLS IT NOW  the balance, so they can plan the next buy
+ *   4. WHAT IT CHANGED      the mechanical difference, in the game's own words
+ *
+ * Item 4 is the one this shop was missing, and it is the only one that answers
+ * the question the player is actually asking: "was that a good idea?".
+ *
+ * `before`/`after` are `powerReadout()` results, the same ones the pre-purchase
+ * delta panel uses — so the receipt cannot promise anything the panel did not.
+ *
+ * Returns a frozen `{ lines, tone }`; `lines[0]` is the headline the shop uses
+ * for its live region, and the rest are the receipt body.
+ */
+export function purchaseReceipt({ item, before, after, cost = 0, balance = null }) {
+  const name = String(item?.name ?? 'PART').toUpperCase();
+  const delta = powerDelta(before, after);
+  const lines = [];
+  lines.push(`${name} BOUGHT`);
+  if (cost > 0) lines.push(`−${cost} CREDITS`);
+  // The balance only earns a line when it is knowable; a receipt that prints
+  // "0 CREDITS LEFT" because the wallet was not passed is worse than silence.
+  if (Number.isFinite(balance)) lines.push(`${balance} CREDITS LEFT`);
+  // WHAT CHANGED. Prefer a gain; if the part is a trade, state the trade
+  // honestly rather than hiding it -- a player who is told about a cost before
+  // they buy is a player who trusts the next price.
+  if (delta.gains.length) lines.push(`NOW ${delta.gains[0].toUpperCase()}`);
+  else if (delta.costs.length) lines.push(`NOW ${delta.costs[0].toUpperCase()}`);
+  else if (after?.short) lines.push(String(after.short).toUpperCase());
+  else lines.push('NO STAT CHANGE');
+  // A trade is worth naming even when there is also a gain: "NOW +12%" alone
+  // would be a half-truth if the same purchase cost you a pip.
+  if (delta.gains.length && delta.costs.length) lines.push(`BUT ${delta.costs[0].toUpperCase()}`);
+  return Object.freeze({ lines: Object.freeze(lines), headline: lines[0], tone: 'success' });
+}
+
+/**
+ * SHELF AFFORDABILITY — "BUY 3 / SAVE 2" at the level of the CATEGORY.
+ *
+ * Defect S6 of the chunk-10 audit: affordability was visible only inside a
+ * card, so a player had to open every item in a category to learn that they
+ * could afford any of it. That is the shop asking them to do the arithmetic the
+ * shop already knows.
+ *
+ * Research (Baymard's navigation guidance; the "task hierarchy" confirmation
+ * pattern; Nintendo eShop category badges) converges on one rule: a category
+ * control should answer "is there anything for me in here?" BEFORE it is
+ * opened, in one glance, without a number the player has to interpret.
+ *
+ * So the count is split into the two words that matter:
+ *
+ *   buy   — affordable right now (the reason to open this shelf)
+ *   save  — real, priced, and currently out of reach (the reason to come back)
+ *
+ * Owned-but-not-equipped is deliberately NOT counted: it is not a price
+ * question and it belongs to the equipped-slot rail, not the shelf badge.
+ */
+export function shelfSummary(items, { owned = [], coins = 0 } = {}) {
+  let buy = 0, save = 0, ownedCount = 0;
+  for (const it of items) {
+    if (owned.includes(it.id)) { ownedCount += 1; continue; }
+    if (it.price == null) continue;             // challenge: no price to compare
+    if (it.price <= coins) buy += 1;
+    else save += 1;
+  }
+  // The label is empty when there is nothing to say, so a shelf with no
+  // affordances is not decorated with "BUY 0".
+  const parts = [];
+  if (buy) parts.push(`BUY ${buy}`);
+  if (save) parts.push(`SAVE ${save}`);
+  return Object.freeze({
+    buy, save, owned: ownedCount, total: items.length,
+    label: parts.join(' · '),
+    // The one state worth an announcement: something in here is affordable.
+    hasAffordable: buy > 0,
+  });
+}

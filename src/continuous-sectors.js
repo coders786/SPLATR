@@ -58,7 +58,9 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   const x=Math.max(arena.x+1000,Math.min(arena.x+arena.w-1000,p.x));
   const y=Math.max(arena.y+1700,Math.min(arena.y+arena.h-300,p.y+350));
   const sheet=sheetFor(wave.number);
-  const plan=planEncounter(seed,wave.number,{x:p.x-x,y:p.y-y});
+  // The room's own geometry goes in, so the formation can land on it. Before
+  // this the sheet was fetched on the line above and then unused for placement.
+  const plan=planEncounter(seed,wave.number,{x:p.x-x,y:p.y-y},0,geometryFor(wave.number,sceneFor(wave.number).id,sheet.local));
   wave.brief=plan;wave.total=plan.total;wave.remaining=plan.total;
   // THE CADENCE: what level the player is on, in every vocabulary the HUD, the
   // receipt and the break ritual need. Derived, never stored — a resumed run

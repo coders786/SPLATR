@@ -13175,6 +13175,25 @@ export function drawParticles(c, fx, hero = null) {
   const sink = {
     begin() { c.beginPath(); },
     rect(x, y, w, h) { c.rect(x, y, w, h); },
+    // ── A STREAK, WITHOUT BREAKING THE BATCH ────────────────────────────────
+    //
+    // Sparks are stretched along their velocity, so a rect will not do. The
+    // cheap shape is a quad: four line segments into the SAME path, so it costs
+    // one fill alongside every box in its colour bucket. No save/restore, no
+    // per-particle transform, no second pass.
+    //
+    // (x1,y1) is the tail and (x2,y2) the head, both on the motion axis; `hw`
+    // is the half-width, applied perpendicular.
+    quad(x1, y1, x2, y2, hw) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const d = Math.hypot(dx, dy) || 1;
+      const px = (-dy / d) * hw, py = (dx / d) * hw;
+      c.moveTo(x1 + px, y1 + py);
+      c.lineTo(x2 + px, y2 + py);
+      c.lineTo(x2 - px, y2 - py);
+      c.lineTo(x1 - px, y1 - py);
+      c.closePath();
+    },
     fill(index) { c.fillStyle = PARTICLE_COLORS[index] || PARTICLE_COLORS[0]; c.fill(); },
   };
   return fx.paint(sink, hero);

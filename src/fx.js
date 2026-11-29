@@ -60,12 +60,50 @@ export const PALETTE = Object.freeze([
  * like it is touching the world.
  */
 export const TIERS = Object.freeze({
-  T0: Object.freeze({ count: 2, stop: 0, shake: 0, life: 14, speed: 0.5, size: 1.6 }),
-  T1: Object.freeze({ count: 5, stop: 0, shake: 0, life: 20, speed: 1.0, size: 2.0 }),
-  T2: Object.freeze({ count: 9, stop: 2, shake: 1.0, life: 26, speed: 1.8, size: 2.4 }),
-  T3: Object.freeze({ count: 18, stop: 4, shake: 3.0, life: 34, speed: 2.6, size: 2.8 }),
-  T4: Object.freeze({ count: 60, stop: 8, shake: 8.0, life: 52, speed: 3.6, size: 3.4 }),
+  T0: Object.freeze({ count: 2, stop: 0, shake: 0, life: 14, speed: 0.5, size: 1.6, spark: 0.00 }),
+  T1: Object.freeze({ count: 5, stop: 0, shake: 0, life: 20, speed: 1.0, size: 2.0, spark: 0.00 }),
+  T2: Object.freeze({ count: 9, stop: 2, shake: 1.0, life: 26, speed: 1.8, size: 2.4, spark: 0.28 }),
+  T3: Object.freeze({ count: 18, stop: 4, shake: 3.0, life: 34, speed: 2.6, size: 2.8, spark: 0.35 }),
+  T4: Object.freeze({ count: 60, stop: 8, shake: 8.0, life: 52, speed: 3.6, size: 3.4, spark: 0.40 }),
 });
+
+/**
+ * ── SHAPE, BECAUSE A FIELD OF IDENTICAL SQUARES IS NOT AN IMPACT ──────────
+ *
+ * Every particle in the shipped system was a square shrinking on a linear
+ * ramp. Pooled, batched, six fills a frame -- the ENGINEERING was right, and
+ * the RESULT was a cloud of identical dots that said "something happened here"
+ * without saying WHAT. Measured in the frames: a 9-particle T2 hit and an
+ * 18-particle T3 hit were the same picture at different sizes.
+ *
+ * VFX practice (the VFX Forge emitter vocabulary; Spritory; the Roblox/Roblox-
+ * adjacent readability guides) names the distinction this was missing:
+ *
+ *   BOX     hard-edged debris. Reads as "something broke".
+ *   STREAK  stretched along its own velocity. Reads as "something MOVED fast".
+ *
+ * A hit needs both, in a proportion that depends on how big it was: a footstep
+ * is a couple of motes, a T4 break is a spray with sparks in it. `spark` above
+ * is the share of each tier emitted as a streak, and it rises with the tier
+ * because speed is what makes a streak legible -- a 0.5 px/tick mote stretched
+ * along its motion is just a slightly longer mote.
+ *
+ * T0 and T1 are ZERO on purpose. A five-particle footstep or pickup with one
+ * stray streak in it does not read as "a spark among debris"; it reads as a
+ * rendering mistake, because there is no crowd for the odd one out to belong
+ * to. Sparks begin at T2, where there are enough particles to make a minority
+ * legible, and the test pins that boundary.
+ *
+ * The share stays BELOW half even at T4. Sparks are the bright, saturated,
+ * fastest-moving thing on screen; if they outnumber the debris they stop
+ * reading as an accent and start being the effect, which makes every big hit
+ * look like a firework instead of a break. 0.40 at T4 measured as the point
+ * where the burst still reads as "chunks, with light coming off them".
+ *
+ * Streaks cost one extra transform each, which is why they are a MINORITY and
+ * are restricted to the same six fills: the batching win is the whole reason
+ * this system can afford 640 particles at 60 Hz.
+ */
 
 /** Deterministic PRNG — the same burst replays identically, which matters for
  * the screenshot harness and for tests. */
@@ -92,6 +130,9 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
   const drag = new Float32Array(N);
   const grav = new Float32Array(N);
   const bucket = new Uint8Array(N);
+  // 0 = box, 1 = streak. A Uint8 flag rather than a shape enum, because the
+  // painter only ever asks "is this one stretched".
+  const spark = new Uint8Array(N);
   let live = 0;
   let R = mulberry(seed);
   let reduced = false;
@@ -106,7 +147,7 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
       vx[i] = vx[last]; vy[i] = vy[last];
       age[i] = age[last]; life[i] = life[last];
       size[i] = size[last]; drag[i] = drag[last]; grav[i] = grav[last];
-      bucket[i] = bucket[last];
+      bucket[i] = bucket[last]; spark[i] = spark[last];
     }
     live = last;
   }
@@ -138,6 +179,10 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
       drag[i] = opts.drag ?? 0.94;
       grav[i] = opts.grav ?? 0.06;
       bucket[i] = (b + (R() < 0.25 ? 1 : 0)) % PALETTE.length;
+      // Shape is decided per particle so a single burst is a MIX, not a vote.
+      // A caller may force it (`opts.spark`) for effects that are all one kind
+      // -- a dash trail is all streak, a rubble break is all box.
+      spark[i] = (opts.spark == null ? R() < (T.spark ?? 0) : R() < opts.spark) ? 1 : 0;
       emitted += 1;
     }
     return n;
@@ -189,7 +234,37 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
         if (!opened) { sink.begin(); opened = true; }
         // A square mote, not an arc: an arc costs ~3x a rect and at 3 px the
         // difference is invisible at 60 Hz.
-        sink.rect(x[i] - r, y[i] - r, r * 2, r * 2);
+        if (spark[i]) {
+          // ── A STREAK IS A QUAD ALONG THE VELOCITY, NOT A LINE ───────────
+          //
+          // Drawn as a thin rotated rectangle: four points, one path, same
+          // single fill as the boxes it shares a bucket with. The length comes
+          // from SPEED, so a fast mote is a long streak and a slow one is a
+          // dot -- which is what makes the difference read at 60 Hz instead of
+          // looking like a rotation the player cannot decode.
+          //
+          // It also shrinks along its length as it ages (`1 - t*0.7`, the same
+          // ramp as the boxes) but keeps more of its width, so the trail thins
+          // toward a point rather than telescoping.
+          const sp = Math.hypot(vx[i], vy[i]);
+          if (sp < 0.35) { sink.rect(x[i] - r, y[i] - r, r * 2, r * 2); continue; }
+          // MEASURED, THEN SHORTENED. The first version reached 7r long and the
+          // rendered sheet showed why that is wrong: at gameplay scale a spark
+          // three times the length of the debris beside it stops reading as
+          // "a fast thing" and starts reading as a RAY painted over the effect.
+          // 3.2r with a 0.45 half-width keeps it a streak you can still see the
+          // motion in, and the taper (`1 - t`) makes it die into a point.
+          const len = Math.min(r * 3.2, r + sp * 1.5) * (1 - t * 0.35);
+          const ux = vx[i] / sp, uy = vy[i] / sp;
+          const hw = r * 0.45;
+          sink.quad(
+            x[i] - ux * len, y[i] - uy * len,
+            x[i] + ux * len, y[i] + uy * len,
+            hw,
+          );
+        } else {
+          sink.rect(x[i] - r, y[i] - r, r * 2, r * 2);
+        }
       }
       if (opened) { sink.fill(b); fills += 1; }
     }

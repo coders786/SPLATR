@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {hijackLink,stepHijackedLinks,HIJACKED_LINK} from '../src/hijacked-link.js';
 import {createRun} from '../src/run.js';
 import {placePlayer,stopPlayer} from '../src/physics.js';
+import Matter from 'matter-js';
 
 test('a severed node turns its line friendly, warns first, hits each enemy once, and ends with its partner',()=>{
  const links=[],first={id:'a',kind:'prism',x:0,y:0},partner={id:'b',kind:'prism',x:200,y:0,hp:1},target={id:'c',kind:'fang',x:100,y:3,r:10,hp:1};
@@ -40,17 +41,34 @@ test('an actual continuous-wave Prism kill hijacks its real partner link',()=>{
   // broke the pairing, so nothing hijacked. Both prisms are already in the same
   // formation band; the cube is placed just under the lower one and dashes up,
   // which is the geometry the rule is actually about.
-  // THE PARTNER MUST SURVIVE THE DASH.
+  // ── PLACE THE PAIR WITH THE API THE GAME USES ──────────────────────────
   //
-  // A hijacked link dies the moment its partner is gone (`stepHijackedLinks`),
-  // and a dash through both prisms kills both — so the test saw a link created
-  // and immediately consumed. That is correct behaviour, not a bug: the pair is
-  // separated by 260 px vertically (further than the 40 px dash reaches) so
-  // exactly one of them dies. Their IDS are untouched, so the director's link
-  // pairing is untouched too.
+  // Two things had to be true for this test to be about LINKS rather than
+  // about geometry, and only the first was true before.
+  //
+  // 1. The bodies have to move. A kill comes from `combat.contacts`, which is
+  //    filled by Matter COLLISIONS against `enemy.body` -- a diamond sensor.
+  //    Assigning `e.x`/`e.y` moves the sprite and leaves the sensor at its
+  //    spawn point, so the test was only passing while the formation happened
+  //    to put a body exactly where the dash went. That changed when formations
+  //    moved onto room decks, and the failure had nothing to do with links.
+  //
+  // 2. `Body.setPosition` is the only thing that moves the polygon. Writing
+  //    `body.position.x` updates the centre and leaves `bounds`/`vertices`
+  //    behind, so the sensor stays where it was born -- which is why a
+  //    hand-written sync still saw no contact at all.
+  //
+  // The pair is now stacked on the dash's own axis, one above the other, with
+  // the cube starting just beneath the lower one. The dash reaches the lower
+  // prism and not the upper, so exactly one dies and the link is hijacked --
+  // which is the rule under test.
   prisms[0].pinned=prisms[1].pinned=true;
   const [a,b]=prisms;
-  a.x=b.x=90; b.y=-560; a.y=-300;
+  a.x=90; b.x=90; a.y=-300; b.y=-760;
+  for (const e of [a,b]) if (e.body) {
+    Matter.Body.setPosition(e.body,{x:e.x,y:e.y});
+    e.postX=e.x; e.postY=e.y; e.tx=e.x; e.ty=e.y;
+  }
   r.state.wave.entry=0;r.state.edge=r.state.edgeMax;
   placePlayer(r.world,{x:90,y:-190});stopPlayer(r.world);assert.ok(r.dash({x:0,y:-42,power:1}));
   for(let i=0;i<30&&!r.state.friendlyLinks.length;i++)r.tick();

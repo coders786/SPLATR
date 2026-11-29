@@ -1,6 +1,6 @@
 import {exhibitStock} from './shop-exhibit.js';
 import {shopDecision} from './shop-decision.js';
-import {powerDelta,effortLabel,primaryAction} from './store-ux.js';
+import {powerDelta,effortLabel,primaryAction,purchaseReceipt,shelfSummary} from './store-ux.js';
 import {visualStoryFrame,visualStudyTime} from './visual-story.js';
 import {shopAbility,playerText,playerCanvas} from './shop-language.js';
 import {SHOP_GROUPS,SLOT_LABELS,shopGroup,shopItems,classifyItem,shopStudy,shopSwapNotice} from './shop-catalog.js';
@@ -111,7 +111,38 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
  root.querySelector('.custom-shop>nav').before(groupNav);
  const slotNav=root.querySelector('.custom-shop>nav:not(.shop-groups)');slotNav.classList.add('shop-slots');
  function selectSlot(next){recipePreview=null;hovered=null;slot=next;selected=state.equipped[slot];demoMode.value='story';demoKey='';storyStep=null;itemFilter='all';filter.value='all';itemQuery='';search.value='';gridViewport.scrollTop=0;render();status(`${SLOT_LABELS[slot].toUpperCase()} / Select a part to preview. Nothing is bought or equipped by browsing.`);}
- for(const group of SHOP_GROUPS){const b=button(group.label,()=>selectSlot(group.slots.includes(slot)?slot:group.slots[0]),'shop-group');b.dataset.group=group.id;b.setAttribute('aria-label',group.label);b.title=group.label;prependIcon(b,group.icon);groupNav.append(b);}
+ // ── A CATEGORY ANSWERS "IS THERE ANYTHING FOR ME IN HERE?" (defect S6) ──
+ //
+ // The pill used to say just the category name, so the only way to learn
+ // whether you could afford anything inside one was to open it and read every
+ // card. The badge now carries the shop's own arithmetic: how many items in
+ // this category are buyable right now, and how many are being saved for.
+ //
+ // It is refreshed with the wallet (`updateShelfBadges`), because the whole
+ // point is that it is TRUE at the moment it is read.
+ const shelfBadge=(group)=>{
+  const items=group.slots.flatMap((sl)=>shopItems(sl,{owned:state.owned,wallet:wallet()}));
+  return shelfSummary(items,{owned:state.owned,coins:wallet()});
+ };
+ const updateShelfBadges=()=>{
+  for(const b of groupNav.children){
+   const group=SHOP_GROUPS.find((g)=>g.id===b.dataset.group);if(!group)continue;
+   const summary=shelfBadge(group);
+   b.dataset.buy=String(summary.buy);b.dataset.save=String(summary.save);
+   b.dataset.affordable=String(summary.hasAffordable);
+   const badge=b.querySelector('.shop-group-badge');
+   if(badge)badge.textContent=summary.label;
+   b.setAttribute('aria-label',`${group.label}${summary.label?', '+summary.label.toLowerCase():''}`);
+   b.title=`${group.label}${summary.label?' — '+summary.label:''}`;
+  }
+ };
+ for(const group of SHOP_GROUPS){
+  const b=button(group.label,()=>selectSlot(group.slots.includes(slot)?slot:group.slots[0]),'shop-group');
+  b.dataset.group=group.id;prependIcon(b,group.icon);
+  b.append(el('small','shop-group-badge'));
+  groupNav.append(b);
+ }
+ updateShelfBadges();
  for(const s of SLOTS){const b=button(SLOT_LABELS[s],()=>selectSlot(s));prependIcon(b,s==='slash'?'crescent':s==='dash'?'bolt':['pointer','radar','trajectory'].includes(s)?'target':s);b.dataset.slot=s;b.setAttribute('aria-label',SLOT_LABELS[s]);slotNav.append(b);}
  const browse=el('div','shop-browse'),breadcrumb=el('span','shop-breadcrumb');
  const filter=el('select','shop-filter');filter.setAttribute('aria-label','Item availability');
@@ -144,6 +175,7 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   const eq=previewBuild(),palette=corePalette(eq.core);renderedEquipment=eq;scene.configure(eq);root.dataset.motion=String(motion());root.style.setProperty('--core',palette.primary);root.style.setProperty('--core-secondary',palette.secondary);root.querySelector('.custom-wallet').textContent=unlimited?'∞':wallet().toLocaleString();prependIcon(root.querySelector('.custom-wallet'),'coin');root.querySelector('.custom-wallet').setAttribute('aria-label',`${wallet()} credits`);
   const group=shopGroup(slot);root.dataset.group=group.id;
   for(const b of groupNav.children)b.setAttribute('aria-pressed',String(b.dataset.group===group.id));
+  updateShelfBadges();
   for(const b of slotNav.children){b.hidden=!group.slots.includes(b.dataset.slot);b.setAttribute('aria-pressed',String(b.dataset.slot===slot));}
   contextState.textContent=`${SLOT_LABELS[slot]} · ${selected===state.equipped[slot]?'Equipped':state.owned.includes(selected)?'Owned':'Trying'}`;contextName.textContent=ITEMS.find(i=>i.id===selected)?.name||'';
   breadcrumb.textContent=`${group.label} / ${SLOT_LABELS[slot]} · ${ITEMS.filter(i=>i.slot===slot&&state.owned.includes(i.id)).length}/${ITEMS.filter(i=>i.slot===slot).length} owned`;
@@ -207,22 +239,73 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
    const title=el('h3','',it.name);title.prepend(shopItemIconNode(it.id));copy.append(el('small','',`${power.title} · ${power.trigger}`),title);
    const chips=el('p','power-quick');for(const text of power.chips)chips.append(el('b',text.includes('−')||text.includes('MAX HEALTH 1')?'power-cost':'',text));copy.append(chips,el('p','part-benefit',ability.effect),el('small','equip-timing','SAVED FOR YOUR NEXT RUN'));
    const owned=state.owned.includes(it.id);const equip=button(owned?'EQUIP':it.price===null?'CHALLENGE LOCKED':`BUY / ${it.price} CREDITS`,()=>{
-    if(!state.owned.includes(selected)){const receipt=buyEquipment(state,selected,wallet());if(!receipt)return status('NOT ENOUGH CREDITS / Earn CREDITS from cuts, score and sectors every round.','error');if(!purchase(selected,it.price))return status('PURCHASE UNAVAILABLE / Reopen to refresh.','error');state=receipt.state;state.equipped=normalizeEquipment({...state.equipped,[slot]:selected},state.owned);save();snapTo();render();root.querySelector('.equip-part')?.focus({preventScroll:true});return status(`${it.name} BOUGHT & EQUIPPED / −${it.price} CREDITS · Ready next run.`,'success');}
+    if(!state.owned.includes(selected)){
+     // ── WHAT IT CHANGED, NOT JUST WHAT IT COST (defect S5) ───────────────
+     //
+     // The old receipt said "BOUGHT & EQUIPPED / −240 CREDITS" -- the two facts
+     // the player already knew, and none of the one they were asking about. The
+     // delta panel had just spent the whole preview arguing that this part is
+     // worth 240 credits, and the moment it became true the argument vanished.
+     //
+     // So the readout is captured BEFORE the purchase and diffed against the
+     // readout AFTER it: the receipt repeats the shop's own claim, verified.
+     const beforeRead=powerReadout(it,previewBuild());
+     const bought=buyEquipment(state,selected,wallet());if(!bought)return status('NOT ENOUGH CREDITS / Earn CREDITS from cuts, score and sectors every round.','error');
+     if(!purchase(selected,it.price))return status('PURCHASE UNAVAILABLE / Reopen to refresh.','error');
+     const paid=wallet();
+     state=bought.state;state.equipped=normalizeEquipment({...state.equipped,[slot]:selected},state.owned);save();snapTo();
+     const afterRead=powerReadout(it,previewBuild());
+     const slip=purchaseReceipt({item:it,before:beforeRead,after:afterRead,cost:it.price,balance:paid});
+     render();root.querySelector('.equip-part')?.focus({preventScroll:true});
+     // The whole slip goes into the live region, so a screen reader hears the
+     // same four facts a sighted player reads; the status line keeps the short
+     // headline. `extra` is the body the footer renders under it.
+     status(slip.lines.join(' / '),'success');
+     return slip.lines;
+    }
     const previous=ITEMS.find(x=>x.id===state.equipped[slot]),notice=shopSwapNotice(swordProfile(state.equipped),swordProfile(previewBuild()));state.equipped=normalizeEquipment({...state.equipped,[slot]:selected},state.owned);save();snapTo();render();root.querySelector('.equip-part')?.focus({preventScroll:true});status(`EQUIPPED / ${previous.name} → ${it.name} · ${notice||'Saved for next run.'}`,'success');
-   },'equip-part');equip.disabled=(!owned&&(it.price===null||wallet()<it.price))||(owned&&state.equipped[slot]===selected);// The button says what will HAPPEN, and when the player cannot afford
-   // something it still does something — it starts the run that earns it.
-   const action=primaryAction({item:it,owned,equipped:state.equipped[slot]===selected,coins:wallet()});
-   equip.textContent=action.label;equip.dataset.action=action.kind;
-   if(action.kind==='earn'){equip.disabled=false;equip.onclick=()=>{root.close();leave?.(action);};equip.title=action.hint;}
-   if(owned&&state.equipped[slot]===selected)equip.textContent='EQUIPPED';
+   },'equip-part');
+   // The disabled state, the label and the earn action are all applied ONCE,
+   // below, from `primaryAction`. This used to be three separate passes over the
+   // same button, each disagreeing with the last (defect S2).
    const swapNotice=shopSwapNotice(swordProfile(state.equipped),sword);if(swapNotice){const warning=el('p','shop-swap-warning',swapNotice);warning.title=swapNotice;copy.append(warning);}
+   // ── ONE DECISION, ONE BUTTON, ONE LABEL ────────────────────────────────
+   //
+   // This block used to write the primary button's label FOUR TIMES, each
+   // overwriting the last: `action.label`, then `compact`, then the button's
+   // own `textContent`, then `compact` again. Only the final write survived, so
+   // the button a player actually pressed said `BUY 240` while `primaryAction`
+   // had carefully computed `BUY 240 · EQUIP` — the half of the promise that
+   // explains what the purchase DOES was computed and then thrown away.
+   //
+   // That is defect S2 in the chunk-10 audit, and its cause is the same as S1:
+   // two buttons rendering two different decisions. There are not two
+   // decisions. `primaryAction` is the decision. It is read once, rendered
+   // once, and the preview panel is a MIRROR of it — it may show the same
+   // action, never perform a second copy of it.
    const decision=shopDecision({item:it,owned,equipped:state.equipped[slot]===selected,coins:wallet()});
-   decisionStatus.textContent=decision.status;decisionName.textContent=it.name;decisionHint.textContent=decision.hint;previewPurchase.textContent=decision.label;previewPurchase.disabled=decision.disabled;previewPurchase.setAttribute('aria-label',decision.aria);
-   const compact=owned?(state.equipped[slot]===selected?'Equipped':'EQUIP'):it.price===null?'':wallet()<it.price?`${wallet()} / ${it.price}`:`BUY ${it.price}`;
-   previewPurchase.replaceChildren(iconNode(owned?'body':it.price===null?'lock':'coin'),document.createTextNode(compact));
-   equip.setAttribute('aria-label',decision.aria);equip.textContent=compact;
-   // Both buttons use the same transaction path: buying also equips for the next run.
-   previewPurchase.onclick=()=>{const refocus=document.activeElement===previewPurchase;equip.click();if(refocus&&!previewPurchase.disabled)previewPurchase.focus({preventScroll:true});};
+   const action=primaryAction({item:it,owned,equipped:state.equipped[slot]===selected,coins:wallet()});
+   decisionStatus.textContent=decision.status;decisionName.textContent=it.name;decisionHint.textContent=action.hint;
+   // S2: the label comes from the decision and is never overwritten.
+   equip.textContent=action.label;
+   equip.dataset.action=action.kind;
+   equip.disabled=action.disabled;
+   equip.setAttribute('aria-label',decision.aria);
+   equip.title=action.hint;
+   // The earn case is a real action even though the item is not affordable:
+   // it starts the run that earns the credits, so it must never be a dead end.
+   if(action.kind==='earn'){equip.disabled=false;equip.onclick=()=>{root.close();leave?.(action);};}
+   // S1: the preview panel repeats the decision, it does not transact it.
+   // Its button is a LABEL now -- a span, not a button -- so there is exactly
+   // one control on the screen that spends credits.
+   previewPurchase.disabled=decision.disabled;
+   previewPurchase.replaceChildren(
+     iconNode(owned?'body':it.price===null?'lock':'coin'),
+     document.createTextNode(action.label),
+   );
+   previewPurchase.setAttribute('aria-label',`${action.label} (use the button above)`);
+   previewPurchase.title='This panel mirrors the action above; it does not buy anything.';
+   previewPurchase.onclick=null;
    prependIcon(equip,owned?'body':it.price===null?'lock':'coin');const info=button('',()=>showPower(it),'power-info');info.setAttribute('aria-label',`Full details for ${it.name}`);
    const portrait=el('canvas','shop-product');portrait.width=300;portrait.height=184;portrait.setAttribute('role','img');portrait.setAttribute('aria-label',`${it.name}, isolated item preview`);drawLabCard(playerCanvas(portrait.getContext('2d')),300,184,eq,slot,24,true,false);
    const watch=button('SEE IT IN ACTION',()=>{clearDrag();scene.reset();hovered=null;root.dataset.tools='on';previewToggle.textContent='HIDE PRACTICE CONTROLS';previewToggle.setAttribute('aria-expanded','true');demoMode.value='story';demoKey='';root.dataset.pane='preview';root.querySelector('.custom-lab').scrollTop=0;canvas.focus({preventScroll:true});},'watch-part');

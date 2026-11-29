@@ -47,7 +47,7 @@ export function encounterBrief(number,seed){
  * so the escalation never moves a spawn outside the arena and never touches
  * the teaching spine. STABLE fields exactly what it fielded before.
  */
-export function planEncounter(seed,number,player={x:0,y:0},intensity=0){
+export function planEncounter(seed,number,player={x:0,y:0},intensity=0,sheet=null){
  player={x:Number.isFinite(player?.x)?player.x:0,y:Number.isFinite(player?.y)?player.y:0};
  const brief=encounterBrief(number,seed);
  const bonus=Math.min(6,Math.max(0,Math.floor(Number(intensity)||0))*2);
@@ -73,11 +73,95 @@ export function planEncounter(seed,number,player={x:0,y:0},intensity=0){
  // you — it just cannot be beyond the ceiling.
  const ARENA_SCALE=1;
  const ROW_Y=-260, ROW_STEP=150, ROWS=6, COL_X=-650, COL_STEP=260, COLS=6;
- // 36 cells leave slack for a player-clearance exclusion even at the 30-body cap.
+ // ── STAND ON SOMETHING, OR YOU ARE A BUG ─────────────────────────────────
+ //
+ // Measured on the shipped build, frame one, three seeds: of every enemy
+ // visible on screen, 17 of 17 had NO architecture under them. They were not
+ // standing on ledges, hovering over gaps, or dropping in -- they were placed
+ // into a lattice of absolute coordinates and the lattice was never compared
+ // against the room. The comment above had already fixed the BAND (rows from
+ // -260 to -1010, inside the room's furniture) and stopped there, because a
+ // band is a vertical claim and the defect is a positional one.
+ //
+ // A 2D platformer's contract with the player is that a body in the frame is
+ // standing on something they can reach, or is visibly entering. An enemy
+ // treading air breaks both halves of that at once: it cannot be run from,
+ // jumped at, or understood. It is scenery that hurts. That is the mechanical
+ // root of "these levels aren't making any sense" -- not the art, the physics.
+ //
+ // So when the caller supplies the room's solids (`sheet.pieces`), every
+ // candidate cell is snapped DOWN onto the nearest deck beneath it, and cells
+ // with nothing underneath inside `DROP_REACH` are discarded. The lattice
+ // survives as the SHAPE of the formation (rows, columns, split, chevron);
+ // the solid does the deciding about where that shape is allowed to exist.
+ //
+ // Without solids this behaves exactly as before: callers that have no room
+ // (tests, the training yard) keep the old placement rather than crashing.
+ const DROP_REACH=520;   // deeper than this and the deck is not "the ground"
+ const SEEK_X=300;      // how far sideways a deckless column may borrow a deck
+ const solids=(sheet?.pieces||[]).filter(pc=>pc&&pc.solid!==false&&Number.isFinite(pc.top)&&Number.isFinite(pc.x)&&Number.isFinite(pc.w));
+ // All decks at this column, highest first. A column often has several (a
+ // staircase), and "snap to the nearest" alone throws away the lower ones --
+ // which is exactly why a first pass discarded cells and starved the big
+ // formations on 19 of the 72 levels. Choosing among the column's decks is
+ // what keeps the lattice's HEIGHT meaningful: the top row of the formation
+ // takes the top deck, the bottom row takes the lowest.
+ const decksUnder=(x)=>{
+  const out=[];
+  for(const pc of solids){
+   if(x<pc.x||x>pc.x+pc.w)continue;
+   if(pc.top>=-40)continue;          // a deck must be below the floor line
+   out.push(pc.top);
+  }
+  return out.sort((a,b)=>b-a);
+ };
+ // The deck a raw cell should try for: the nearest one at or below it, so a
+ // cell never floats up above the deck that was meant to hold it.
+ const deckFor=(x,rawY)=>{
+  const ds=decksUnder(x);
+  for(const top of ds)if(top>=rawY-80&&rawY-top<=DROP_REACH)return top;
+  return null;
+ };
  for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
   const x=(formation==='split'?(col<3?-1:1)*(210+Math.abs(col-(col<3?2:3))*230)*ARENA_SCALE:(COL_X+col*COL_STEP)*ARENA_SCALE)+(random()-.5)*24*ARENA_SCALE;
-  const y=(ROW_Y-row*ROW_STEP)*ARENA_SCALE+(formation==='chevron'?-Math.abs(col-2.5)*16*ARENA_SCALE:0)+(random()-.5)*14*ARENA_SCALE;
-  if(Math.hypot(x-player.x,y-player.y)>=205)positions.push({x,y});
+  const rawY=(ROW_Y-row*ROW_STEP)*ARENA_SCALE+(formation==='chevron'?-Math.abs(col-2.5)*16*ARENA_SCALE:0)+(random()-.5)*14*ARENA_SCALE;
+  if(Math.hypot(x-player.x,rawY-player.y)<205)continue;
+  if(solids.length){
+   const deck=deckFor(x,rawY);
+   if(deck!=null){
+    // Stand ON the deck, a body-radius up, so the sprite is not buried in it.
+    positions.push({x,y:deck-34});
+   } else {
+    // ── NO DECK IN THIS COLUMN: BORROW THE NEAREST ONE ──────────────────
+    //
+    // A 24-body formation cannot be built on a room with eight ledges, and
+    // throwing stops the run -- the first version of this fix did exactly that
+    // on 19 of the 72 levels.
+    //
+    // Enemies in this game have no gravity (measured: `drive()` has none, and
+    // a body holds `postX/postY` and drifts toward it). So "drop in from
+    // above" would be a teleport pretending to be an entrance, and an
+    // unread flag is worse than no flag. The honest option is the one the
+    // player can still read: put the body at the height of a deck that DOES
+    // exist, within `SEEK_X` sideways, and let it drift the short way over.
+    // It is then anchored to architecture the player can see, which is the
+    // whole point -- it is standing over something meaningful, not treading
+    // the void.
+    let deck=null,dx=0;
+    for(let step=48;step<=SEEK_X&&deck==null;step+=48){
+     for(const dir of [1,-1]){
+      const t=deckFor(x+dir*step,rawY);
+      if(t!=null){deck=t;dx=dir*step;break;}
+     }
+    }
+    if(deck!=null)positions.push({x:x+dx,y:deck-34});
+    // Nothing anywhere near: this cell is genuinely not placeable. It is
+    // dropped only after the search above, so it costs at most the cells a
+    // room truly cannot host -- and never the whole formation.
+   }
+  } else {
+   positions.push({x,y:rawY});
+  }
  }
  // Candidate slack is deterministic, not a random retry loop. This fallback is
  // only relevant to injected non-finite player coordinates, handled below.

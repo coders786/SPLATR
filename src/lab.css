@@ -191,7 +191,15 @@ dialog.shape-lab{--active:#d8ff1e;--core:#d8ff1e;box-sizing:border-box;width:min
 
 /* Nested shop: four meaningful families, then only the slots in that family. */
 .shape-lab .custom-shop>nav.shop-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 38px;gap:4px;min-height:38px}
-.shape-lab .shop-groups .shop-group{min-width:0;padding:5px 3px;font-size:10px;gap:5px}
+.shape-lab .shop-groups .shop-group{min-width:0;padding:5px 3px;font-size:10px;gap:5px;position:relative;flex-wrap:wrap}
+/* THE SHELF BADGE (defect S6). The category answers "can I afford anything in
+   here?" before it is opened. It is a SECOND line inside the pill rather than a
+   floating dot, because the answer is a count, not a notification -- and a
+   count that reads "BUY 3" is a reason to open the shelf. */
+.shape-lab .shop-group-badge{flex-basis:100%;font-size:8px;line-height:1;letter-spacing:.06em;opacity:.62;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shape-lab .shop-group-badge:empty{display:none}
+.shape-lab .shop-group[data-affordable=true] .shop-group-badge{opacity:.95;color:#dfff00}
+.shape-lab .shop-group[aria-pressed=true] .shop-group-badge{opacity:.85;color:inherit}
 .shape-lab .shop-group[aria-pressed=true]{background:#dfff00;color:#14101e;border-color:#dfff00}
 .shape-lab .custom-shop>nav.shop-slots{display:flex;flex-wrap:nowrap;flex:0 0 34px;min-height:34px;gap:4px}
 .shape-lab .custom-shop>nav.shop-slots>button{flex:1;min-width:0;min-height:34px;font-size:10px;white-space:nowrap}

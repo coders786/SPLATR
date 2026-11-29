@@ -36,14 +36,18 @@ test('batched paint issues at most one fill per palette bucket', () => {
   const sink = {
     begin() { calls.push('begin'); },
     rect() { calls.push('rect'); },
+    quad() { calls.push('quad'); },
     fill() { calls.push('fill'); },
   };
   const fills = fx.paint(sink, null);
   assert.ok(fills <= PALETTE.length, `${fills} fills, budget is ${PALETTE.length}`);
   assert.equal(calls.filter((c) => c === 'fill').length, fills);
   // The important half: ONE path per fill, never one path per particle.
+  // Streaks changed the shape vocabulary but not the batching contract: a
+  // quad is four segments into the SAME path as the boxes in its bucket.
   assert.equal(calls.filter((c) => c === 'begin').length, fills);
-  assert.ok(calls.filter((c) => c === 'rect').length > fills, 'many motes, few passes');
+  const shapes = calls.filter((c) => c === 'rect' || c === 'quad').length;
+  assert.ok(shapes > fills, 'many motes, few passes');
 });
 
 test('particles never obscure the hero', () => {
@@ -56,6 +60,11 @@ test('particles never obscure the hero', () => {
     begin() {},
     rect(px, py) {
       const d = Math.hypot(px, py);
+      if (d < HERO_CLEAR) near += 1; else far += 1;
+    },
+    quad(x1, y1, x2, y2) {
+      // Both ends of the streak must clear the hero, or its tail is on him.
+      const d = Math.min(Math.hypot(x1, y1), Math.hypot(x2, y2));
       if (d < HERO_CLEAR) near += 1; else far += 1;
     },
     fill() {},
@@ -132,13 +141,70 @@ test('the engine owns the particle painter, and its palette matches', async () =
   // And it really paints: six buckets means at most six fills.
   const fx = createFX(64, 4);
   for (let i = 0; i < 10; i += 1) fx.burst(i * 7, 0, 'T3');
-  const calls = { begin: 0, rect: 0, fill: 0 };
+  const calls = { begin: 0, rect: 0, quad: 0, fill: 0 };
   const ctx = {
     beginPath() { calls.begin += 1; }, rect() { calls.rect += 1; },
+    moveTo() {}, lineTo() {}, closePath() { calls.quad += 1; },
     fill() { calls.fill += 1; }, set fillStyle(v) { this._f = v; }, get fillStyle() { return this._f; },
   };
   const fills = art.drawParticles(ctx, fx, null);
   assert.ok(fills > 0 && fills <= PALETTE.length);
   assert.equal(calls.fill, fills);
   assert.equal(calls.begin, fills);
+});
+
+test('a big hit is a MIX of debris and sparks, and a small one is not', () => {
+  // The defect this replaces: every particle was a square on the same shrink
+  // ramp, so a T2 hit and a T3 hit were the same picture at different scales.
+  // Shape is now what separates them, and the separation has to be measured --
+  // a "sparks" flag nobody reads would pass a source scan and change nothing.
+  const count = (tier) => {
+    const fx = createFX(256, 5);
+    fx.burst(0, 0, tier, { speed: 1 });
+    let boxes = 0, sparks = 0;
+    const sink = {
+      begin() {}, fill() {},
+      rect() { boxes += 1; },
+      quad() { sparks += 1; },
+    };
+    fx.paint(sink, null);
+    return { boxes, sparks };
+  };
+  const small = count('T1');
+  const big = count('T4');
+  // A footstep-size effect is debris only: a 0.5 px/tick mote stretched along
+  // its motion reads as noise, not as a spark.
+  assert.equal(small.sparks, 0, 'a small hit must not emit streaks');
+  assert.ok(small.boxes > 0);
+  // A break is a spray with sparks in it.
+  assert.ok(big.sparks > 0, 'a large hit must emit streaks');
+  assert.ok(big.boxes > big.sparks, 'sparks are a minority: they accent, not flood');
+});
+
+test('a caller can force a single shape for effects that are all one kind', () => {
+  // A dash trail is all streak; a rubble break is all box. Without this the
+  // shape mix would make every effect in the game the same texture.
+  const fx = createFX(256, 6);
+  fx.burst(0, 0, 'T3', { spark: 1 });
+  fx.burst(0, 0, 'T3', { spark: 0 });
+  let boxes = 0, sparks = 0;
+  fx.paint({ begin() {}, fill() {}, rect() { boxes += 1; }, quad() { sparks += 1; } }, null);
+  assert.ok(sparks > 0, 'forced streaks emit streaks');
+  assert.ok(boxes > 0, 'forced boxes emit boxes');
+});
+
+test('a streak follows its own velocity', () => {
+  // The streak must be ALONG the motion, or it is a rotated rectangle the
+  // player cannot decode. Emit a single forced spark moving right and check
+  // the quad's axis.
+  const fx = createFX(64, 7);
+  fx.burst(0, 0, 'T3', { spark: 1, dir: { x: 1, y: 0 }, spread: 0, speed: 2 });
+  let axis = null;
+  fx.paint({
+    begin() {}, fill() {}, rect() {},
+    quad(x1, y1, x2, y2) { axis = { dx: Math.abs(x2 - x1), dy: Math.abs(y2 - y1) }; },
+  }, null);
+  assert.ok(axis, 'a streak was drawn');
+  // Travelling along +x, the quad is long in x and thin in y.
+  assert.ok(axis.dx > axis.dy * 2, `streak axis should follow velocity, got ${JSON.stringify(axis)}`);
 });
