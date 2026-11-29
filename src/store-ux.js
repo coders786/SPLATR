@@ -321,21 +321,33 @@ export function shelfSummary(items, { owned = [], coins = 0 } = {}) {
   // The label is empty when there is nothing to say, so a shelf with no
   // affordances is not decorated with "BUY 0".
   const parts = [];
-  // "SAVE 4" was read as "save 4 credits" -- the same verb shops use for a
-  // discount. The badge is counting ITEMS, and only says so once the count is
-  // ambiguous, which keeps the common "BUY 5" short.
   // "SAVE 4" is read as "save 4 credits" -- the same verb shops use for a
   // discount. The badge counts ITEMS, so it says so. The compact form below
   // keeps the pill short on narrow shelves.
+  /* ── S15: A FRESH SAVE WAS TOLD ONLY WHAT IT COULD NOT HAVE ─────────────
+     Measured on a clean profile (0 credits, nothing owned): all four shelves
+     read "SAVE FOR 11", "SAVE FOR 9", "SAVE FOR 22", "SAVE FOR 13". Four
+     pills, four sentences about what is out of reach, and not one reason to
+     open any of them. A new player reads that as a broken shop, which is
+     exactly the report this fixed: "I can't access the upgrades."
+
+     The shells they DO own are the reason to open a shelf -- equipping what
+     you already have is the first thing a new player can actually do. So
+     "1 OWNED" leads, and it is only shown when nothing is affordable and
+     nothing is owned-in-view would otherwise be said. */
   if (buy) parts.push(`BUY ${buy}`);
   if (save) parts.push(`SAVE FOR ${save}`);
+  // When there is nothing to buy yet, what you already own is the only reason
+  // to open the shelf. It goes first in that case, and never pretends a price.
+  if (!buy && ownedCount) parts.unshift(`${ownedCount} OWNED`);
   return Object.freeze({
     buy, save, owned: ownedCount, total: items.length,
     label: parts.join(' · '),
     // S12c: a shelf pill is ~100px wide at 1024. "BUY 5 · SAVE FOR 4" is 17
     // glyphs and truncated to an ellipsis, which is worse than saying less.
     // The compact form keeps the count that is a reason to click.
-    compact: [buy ? `BUY ${buy}` : '', save ? `+${save}` : ''].filter(Boolean).join(' '),
+    compact: [buy ? `BUY ${buy}` : '', save ? `+${save}` : '', !buy && ownedCount ? `${ownedCount} OWNED` : '']
+      .filter(Boolean).join(' '),
     // The one state worth an announcement: something in here is affordable.
     hasAffordable: buy > 0,
   });

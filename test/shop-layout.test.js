@@ -194,3 +194,21 @@ test('S14d: the preview stage keeps the wider column', () => {
   assert.ok(layout, 'the cinema layout rule exists');
   assert.match(layout[1], /1\.24fr/, 'the stage keeps the wider column');
 });
+
+test('S15: a shelf with nothing affordable leads with what you already own', () => {
+  // Measured on a clean profile: all four shelves read only "SAVE FOR n", so a
+  // new player was shown four sentences about what they could not have and no
+  // reason to open any shelf.
+  const items = [
+    { id: 'a', price: 900 }, { id: 'b', price: 900 }, { id: 'c', price: 900 },
+  ];
+  const fresh = shelfSummary(items, { owned: ['a'], coins: 0 });
+  assert.equal(fresh.buy, 0);
+  assert.match(fresh.label, /^1 OWNED/,
+    'an owned item is the first thing a new player can act on');
+  assert.match(fresh.label, /SAVE FOR 2/);
+  // And once something IS affordable, the reason to click is the price again.
+  const rich = shelfSummary(items, { owned: ['a'], coins: 1000 });
+  assert.equal(rich.label, 'BUY 2');
+  assert.doesNotMatch(rich.label, /OWNED/, 'do not crowd the badge when BUY says it');
+});

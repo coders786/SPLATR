@@ -172,7 +172,8 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
  for(const [value,label]of [['all','All items'],['owned','Owned'],['affordable','Can afford'],['challenge','Challenges']]){const o=el('option','',label);o.value=value;filter.append(o);}
  filter.onchange=()=>{itemFilter=filter.value;render();};
  const search=el('input','shop-search');search.type='search';search.placeholder='Find a part…';search.setAttribute('aria-label','Search items in this slot');search.maxLength=80;
- search.oninput=()=>{itemQuery=search.value;gridViewport.scrollTop=0;render();};search.hidden=true;filter.hidden=true;browse.append(breadcrumb,search,filter);root.querySelector('.custom-detail').after(browse);
+ search.oninput=()=>{itemQuery=search.value;gridViewport.scrollTop=0;render();};search.hidden=true;filter.hidden=true;const earnHint=el('span','shop-earn-hint');earnHint.hidden=true;
+ browse.append(breadcrumb,earnHint,search,filter);root.querySelector('.custom-detail').after(browse);
 
  for(const mode of ['slice','aim','dash','bounce','hit']){const b=button(mode.toUpperCase(),()=>{clearDrag();action=mode;openedAt=performance.now();scene.reset();updateModes();});prependIcon(b,{slice:'blade',aim:'target',dash:'bolt',bounce:'bank',hit:'shield'}[mode]);b.dataset.action=mode;root.querySelector('.custom-actions').append(b);}
  function updateModes(){for(const b of root.querySelectorAll('[data-action]'))b.setAttribute('aria-pressed',String(b.dataset.action===action));}
@@ -195,7 +196,15 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   assemblyIndex=0;
   const savedScroll=root.querySelector('.custom-grid').scrollTop;
   for(const b of destinations.children)b.setAttribute('aria-pressed',String(b.classList.contains('destination-'+root.dataset.section)));
-  const eq=previewBuild(),palette=corePalette(eq.core);renderedEquipment=eq;scene.configure(eq);root.dataset.motion=String(motion());root.style.setProperty('--core',palette.primary);root.style.setProperty('--core-secondary',palette.secondary);root.querySelector('.custom-wallet').textContent=unlimited?'∞':wallet().toLocaleString();prependIcon(root.querySelector('.custom-wallet'),'coin');root.querySelector('.custom-wallet').setAttribute('aria-label',`${wallet()} credits`);
+  const eq=previewBuild(),palette=corePalette(eq.core);renderedEquipment=eq;scene.configure(eq);root.dataset.motion=String(motion());root.style.setProperty('--core',palette.primary);root.style.setProperty('--core-secondary',palette.secondary);{const wb=root.querySelector('.custom-wallet');
+   wb.textContent=unlimited?'∞':wallet().toLocaleString();
+   /* S15b: a zero balance with no explanation is a dead end. The Garage is the
+      first screen a new player opens, and 0 CR beside 60+ priced items answers
+      nothing. One line says where credits come from -- and only when the
+      balance cannot buy the cheapest thing on the shelves, so it never nags. */
+   const cheapest=Math.min(...ITEMS.filter(i=>Number.isFinite(i.price)&&i.price>0).map(i=>i.price));
+   wb.dataset.empty=String(!unlimited&&wallet()<cheapest);
+ }prependIcon(root.querySelector('.custom-wallet'),'coin');root.querySelector('.custom-wallet').setAttribute('aria-label',`${wallet()} credits`);
   // The shelf, not the old two-pill group. `shopGroup` resolves through
   // SHOP_GROUPS, which lumped eight slots into "GEAR & MODS" -- the breadcrumb
   // was still printing that name after the nav had already moved to shelves,
@@ -205,6 +214,16 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   updateShelfBadges();
   for(const b of slotNav.children){b.hidden=!group.slots.includes(b.dataset.slot);b.setAttribute('aria-pressed',String(b.dataset.slot===slot));}
   contextState.textContent=`${SLOT_LABELS[slot]} · ${selected===state.equipped[slot]?'Equipped':state.owned.includes(selected)?'Owned':'Trying'}`;contextName.textContent=ITEMS.find(i=>i.id===selected)?.name||'';
+  /* S15b: 0 CR beside sixty priced items is a dead end unless it says how to
+     change that. The line is a sibling of the breadcrumb, in the same row, and
+     it disappears the moment the wallet can afford the cheapest thing. */
+  const earnHint=root.querySelector('.shop-earn-hint');
+  if(earnHint){
+    const cheapest=Math.min(...ITEMS.filter(i=>Number.isFinite(i.price)&&i.price>0).map(i=>i.price));
+    const broke=!unlimited&&wallet()<cheapest;
+    earnHint.hidden=!broke;
+    if(broke)earnHint.textContent=`0 CR \u00b7 clear rounds in a run to earn credits`;
+  }
   breadcrumb.textContent=`${group.label} / ${SLOT_LABELS[slot]} · ${ITEMS.filter(i=>i.slot===slot&&state.owned.includes(i.id)).length}/${ITEMS.filter(i=>i.slot===slot).length} owned`;
   /* S9b: on a short window the shelf genuinely scrolls. A cut-off last row
      reads as "that is everything"; the breadcrumb already carries the real
