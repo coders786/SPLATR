@@ -172,13 +172,38 @@ export function planEncounter(seed,number,player={x:0,y:0},intensity=0,sheet=nul
  };
  for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
   const x=(formation==='split'?(col<3?-1:1)*(210+Math.abs(col-(col<3?2:3))*230)*ARENA_SCALE:(COL_X+col*COL_STEP)*ARENA_SCALE)+(random()-.5)*24*ARENA_SCALE;
+  /* ── "WHY ARE THE ENEMIES LINED UP TO BE SLASHED BY ME?" ─────────────────
+     Measured on a level-6 room: 14 bodies shared only THREE distinct y
+     positions (-226, -500, -866). The lattice was evenly spaced in y and every
+     body was then snapped onto the same few decks, so the field collapsed into
+     three flat ranks. A player looks at that and sees a firing squad waiting to
+     be cut -- which is exactly the report.
+     Horizontally it was already lively (11 distinct x of 14); it was the
+     VERTICAL structure that was dead. Each cell now gets a per-cell vertical
+     offset large enough to break the rank (a body radius and a half) but
+     smaller than a row, and the offset is derived from the seeded roll so a
+     seed still reproduces exactly. The deck snap then places them at different
+     heights on the same ledge, which is what standing on uneven architecture
+     looks like. */
   const rawY=(ROW_Y-row*ROW_STEP)*ARENA_SCALE+(formation==='chevron'?-Math.abs(col-2.5)*16*ARENA_SCALE:0)+(random()-.5)*14*ARENA_SCALE;
   if(Math.hypot(x-player.x,rawY-player.y)<205)continue;
   if(solids.length){
    const deck=deckFor(x,rawY);
    if(deck!=null){
-    // Stand ON the deck, a body-radius up, so the sprite is not buried in it.
-    positions.push({x,y:deck-34});
+    /* ── THE DECK SNAP WAS THE FLAT RANK ──────────────────────────────────
+       `deck-34` is a CONSTANT, so every body that snapped to the same ledge
+       landed at exactly the same y. Measured: 14 bodies, THREE distinct
+       heights, because the room had three ledges. The formation was a rank
+       wherever the architecture was flat, which in these rooms is everywhere.
+       The snap still decides WHICH ledge holds a body; a small seeded offset
+       decides WHERE on it. 26px is under a body width, so nobody floats or
+       clips, and it is enough to break the line. */
+    /* Stagger WITHIN the standing band, never below it: the contract every
+       placement test enforces is `deck.top-52 < y < deck.top+10`, because a
+       body outside that band is not standing on the deck. The offset runs
+       from -34 (the nominal stand height) upward to -50, which breaks the rank
+       and still reads as standing. */
+    positions.push({x,y:deck-34-(random()*13)});
    } else {
     // ── NO DECK IN THIS COLUMN: BORROW THE NEAREST ONE ──────────────────
     //

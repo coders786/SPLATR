@@ -140,3 +140,37 @@ test('every authored room can field its own threat', () => {
     }
   }
 });
+
+test('a formation is not a rank of bodies at three heights', () => {
+  // Measured before: 14 bodies in a level-6 room shared only THREE distinct y
+  // positions, because every body snapped to `deck-34` -- a constant -- so the
+  // formation collapsed onto however many ledges the room happened to have.
+  // "Why are the enemies lined up to be slashed by me" is what that looks like.
+  const heightsFor = (level, seed) => {
+    const sheet = sheetFor(level);
+    const geometry = geometryFor(Math.imul(level, 2654435761) >>> 0, 'twilight', sheet.local);
+    const plan = planEncounter(seed, level, { x: 0, y: 0 }, 0, { ...sheet, pieces: geometry.pieces });
+    return new Set(plan.specs.map((s) => Math.round(s.y))).size;
+  };
+  for (const level of [6, 30, 60, 72]) {
+    const heights = heightsFor(level, 999);
+    assert.ok(heights >= 5,
+      `level ${level} fielded a rank: only ${heights} distinct heights`);
+  }
+});
+
+test('breaking the rank never puts a body off its deck', () => {
+  // The standing contract: deck.top-52 < y < deck.top+10. A stagger outside
+  // the band is a body hanging in the air, which the placement test catches.
+  for (let level = 1; level <= ROOMS; level += 1) {
+    const sheet = sheetFor(level);
+    const geometry = geometryFor(Math.imul(level, 9001) >>> 0, 'twilight', sheet.local);
+    const decks = geometry.pieces.filter((p) => p && p.solid !== false && Number.isFinite(p.top));
+    const plan = planEncounter(9001, level, { x: 0, y: 0 }, 0, { ...sheet, pieces: geometry.pieces });
+    for (const spec of plan.specs) {
+      const held = decks.some((d) => spec.x >= d.x - 12 && spec.x <= d.x + d.w + 12
+        && spec.y > d.top - 52 && spec.y < d.top + 10);
+      assert.ok(held, `level ${level}: a body at (${Math.round(spec.x)}, ${Math.round(spec.y)}) is off its deck`);
+    }
+  }
+});
