@@ -446,6 +446,22 @@ export const SLOT_PLANS = Object.freeze([
     // room's only anchor. A ring at `m:2` keeps the idea (an anchor across the
     // centre of the room, where the crossing is) and has legal ground.
     { kind: 'ring', m: 2, hop: 1 },
+    // ── AN ARENA NEEDS A GALLERY ──────────────────────────────────────────
+    //
+    // Measured across the six ARENA slots: decks appeared at -192 and -512 and
+    // NOWHERE ELSE. `aerial` (anything above 1.6 hops) was 0 on four of six and
+    // 1-2 on the rest. The room named ARENA was a wide floor with a beam over
+    // it -- a corridor with a lintel. A boss arena with no upper level is a room
+    // where the boss can only ever come at you from the same height, which is
+    // the opposite of what the beat promises and the opposite of what makes a
+    // clearing tense.
+    //
+    // Two galleries, at three hops, set OFF-CENTRE and at different widths so
+    // they read as a broken circle rather than a second beam. They are the
+    // boss's high ground: you can see them from the floor and you can climb to
+    // them, and the middle stays empty because that is where the fight is.
+    { kind: 'deck', m: -3.5, hop: 3, w: 2 },             // GALLERY, left, high
+    { kind: 'deck', m: 3, hop: 3, w: 2.5 },              // GALLERY, right, higher and wider
   ],
 
   // ══ 5 · OPEN · WIDE ROOM ═════════════════════════════════════════════════
