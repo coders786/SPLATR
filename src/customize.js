@@ -1,9 +1,9 @@
 import {exhibitStock} from './shop-exhibit.js';
 import {shopDecision} from './shop-decision.js';
-import {powerDelta,effortLabel,primaryAction,purchaseReceipt,shelfSummary} from './store-ux.js';
+import {powerDelta,effortLabel,primaryAction,purchaseReceipt,shelfSummary,SHELVES} from './store-ux.js';
 import {visualStoryFrame,visualStudyTime} from './visual-story.js';
 import {shopAbility,playerText,playerCanvas} from './shop-language.js';
-import {SHOP_GROUPS,SLOT_LABELS,shopGroup,shopItems,classifyItem,shopStudy,shopSwapNotice} from './shop-catalog.js';
+import {SLOT_LABELS,shopItems,classifyItem,shopStudy,shopSwapNotice} from './shop-catalog.js';
 import {PART_PERKS} from './part-perks.js';
 import {shopDemoFrame} from './shop-demo.js';
 import {storyRole} from './equipment-stories.js';
@@ -126,7 +126,7 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
  };
  const updateShelfBadges=()=>{
   for(const b of groupNav.children){
-   const group=SHOP_GROUPS.find((g)=>g.id===b.dataset.group);if(!group)continue;
+   const group=SHELVES.find((g)=>g.id===b.dataset.group);if(!group)continue;
    const summary=shelfBadge(group);
    b.dataset.buy=String(summary.buy);b.dataset.save=String(summary.save);
    b.dataset.affordable=String(summary.hasAffordable);
@@ -136,10 +136,27 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
    b.title=`${group.label}${summary.label?' — '+summary.label:''}`;
   }
  };
- for(const group of SHOP_GROUPS){
+ // ── THE FIRST DECISION IS A SHELF, NOT A SLOT (defect S4) ────────────────
+ //
+ // The nav used to offer two pills: "GEAR & MODS" and "STYLE / SKINS". The
+ // first one contained EIGHT of the ten slots, so the category step answered
+ // nothing -- a player looking for "more focus" opened a pill that listed
+ // nearly the whole shop, and the only real structure was the slot row
+ // underneath it.
+ //
+ // `SHELVES` was written for this and then sat unused while the pills were
+ // built from `SHOP_GROUPS` instead: two taxonomies for ten slots, one of them
+ // dead. It is the better one, because it is organised by the DECISION a
+ // player arrives with ("how do I cut", "how do I read a fight") rather than
+ // by the fact that a slot exists. The slots are not deleted -- they become
+ // what they always were, a filter INSIDE a shelf.
+ //
+ // Four pills, each with the shelf's own promise in words, so the choice can
+ // be made without opening anything.
+ for(const group of SHELVES){
   const b=button(group.label,()=>selectSlot(group.slots.includes(slot)?slot:group.slots[0]),'shop-group');
   b.dataset.group=group.id;prependIcon(b,group.icon);
-  b.append(el('small','shop-group-badge'));
+  b.append(el('small','shop-group-blurb',group.blurb),el('small','shop-group-badge'));
   groupNav.append(b);
  }
  updateShelfBadges();
@@ -173,7 +190,11 @@ export function createCustomize({storage,unlimited=false,wallet,ownedParts,purch
   const savedScroll=root.querySelector('.custom-grid').scrollTop;
   for(const b of destinations.children)b.setAttribute('aria-pressed',String(b.classList.contains('destination-'+root.dataset.section)));
   const eq=previewBuild(),palette=corePalette(eq.core);renderedEquipment=eq;scene.configure(eq);root.dataset.motion=String(motion());root.style.setProperty('--core',palette.primary);root.style.setProperty('--core-secondary',palette.secondary);root.querySelector('.custom-wallet').textContent=unlimited?'∞':wallet().toLocaleString();prependIcon(root.querySelector('.custom-wallet'),'coin');root.querySelector('.custom-wallet').setAttribute('aria-label',`${wallet()} credits`);
-  const group=shopGroup(slot);root.dataset.group=group.id;
+  // The shelf, not the old two-pill group. `shopGroup` resolves through
+  // SHOP_GROUPS, which lumped eight slots into "GEAR & MODS" -- the breadcrumb
+  // was still printing that name after the nav had already moved to shelves,
+  // so the panel contradicted the pill the player had just pressed.
+  const group=SHELVES.find(g=>g.slots.includes(slot))||SHELVES[0];root.dataset.group=group.id;
   for(const b of groupNav.children)b.setAttribute('aria-pressed',String(b.dataset.group===group.id));
   updateShelfBadges();
   for(const b of slotNav.children){b.hidden=!group.slots.includes(b.dataset.slot);b.setAttribute('aria-pressed',String(b.dataset.slot===slot));}

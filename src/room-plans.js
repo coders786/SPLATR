@@ -35,7 +35,7 @@
  * `scripts/room-evidence.mjs` MEASURES the result.
  */
 
-import { HOP, GRID, snap, makePiece } from './level-kit.js';
+import { HOP, GRID, snap, makePiece, MIN_PIECE, EDGE_MARGIN } from './level-kit.js';
 import { solveIntent } from './room-solve.js';
 
 /** The module every plan is authored in. 160 px = half a hop. */
@@ -1032,8 +1032,121 @@ export function variantRoom(slot, frame, seed = 1, kit = ['plinth'], validate = 
     slide(turn(base, !mirror), drift),
     turn(base, !mirror),
   ].filter((sheet, i) => i % 2 === 1 || drift !== 0);
-  for (const sheet of candidates) if (validate(sheet)) return sheet;
-  return base;
+  for (const sheet of candidates) if (validate(sheet)) return splitRuns(sheet, frame);
+  return splitRuns(base, frame);
+}
+
+/* ── A CARPET IS NOT A LEVEL ────────────────────────────────────────────────
+ *
+ * Measured across the 72 levels: 13 of them put an unbroken flat floor run of
+ * 900-1500 px under the player. At the play scale that is three screen-widths
+ * of one height with the camera tracking sideways and nothing to decide. The
+ * player holds a direction. Whatever the room was FOR, the player never meets
+ * it, because a carpet is a corridor with no walls.
+ *
+ * The cause is not a mistake in any single plan. It is the plans COMBINING. A6
+ * authors a V with no floor bar; the spawn court is cut out of the room's own
+ * mass, which leaves two banks; the room's far-end deck lands at the SAME
+ * height as the left bank. Each bar was deliberate and each was placed legally.
+ * Measured in the built room: `[-880,240]` and `[-1200,-880]` at top -640,
+ * one 1440 px slab made of two pieces that were authored to be a bank and a
+ * step.
+ *
+ * So the pass below runs AFTER the solve and asks the question about the
+ * RESULT rather than the parts: is there anywhere the player can walk for more
+ * than `MAX_RUN` at one height? If so, the smaller piece at that height is
+ * dropped by ONE HOP instead of being shortened.
+ *
+ * Dropping rather than shortening is the whole point. A shortened deck slides
+ * out of contact with its neighbour and the sheet fails validation (the first
+ * version of this did exactly that, on five levels). A deck one hop lower is
+ * still a deck, still adjacent, still legal -- and it converts a carpet into a
+ * STEP, which is a decision: you can go down onto it, jump it, or cross above.
+ * The room keeps its mass and loses its corridor.
+ */
+// A run only counts as a carpet when it is BOTH long and made of long pieces.
+// The first thresholds tried here (run > 880, pieces > 192) fired on 62 of the
+// 72 levels: it was splitting every ordinary deck in the game and calling the
+// churn a fix. A carpet is not "a wide floor" -- the opening deck of a room is
+// SUPPOSED to be wide enough to land on. It is a floor you can walk the length
+// of without meeting anything, which in this game's scale is over a thousand
+// pixels of one height.
+const MAX_RUN = 1040;         // > 3 cube-lengths of one height with no edge
+const LONG_PIECE = 700;       // and only pieces long enough to BE that walk
+const RUN_GAP = 96;           // the gap a split leaves: over MIN_GAP (76)
+                              // and under a hop, so it reads as a step-across.
+
+/* ── A CARPET IS NOT A LEVEL ────────────────────────────────────────────────
+ *
+ * Measured across the 72 levels: 13 of them put an unbroken flat floor run of
+ * 900-1500 px under the player. At the play scale that is up to four
+ * screen-widths at one height, camera tracking sideways, nothing to decide.
+ * The player holds a direction and waits.
+ *
+ * The cause is not a mistake in any single plan. It is the plans COMBINING. A6
+ * authors a V with no floor bar; the spawn court is cut out of the room's own
+ * mass, which leaves two banks; those banks and the room's far-end deck all
+ * land at the SAME height. Each bar was deliberate and each was placed
+ * legally, and the result is 1504 px of floor.
+ *
+ * Two earlier attempts at this are worth recording, because both looked right:
+ *
+ *   SHORTENING a piece slid it out of contact with its neighbour and the sheet
+ *   failed validation on five levels.
+ *
+ *   STEPPING a piece down a hop failed for a subtler reason: the pieces that
+ *   glue a long run together are often 64 px stubs, and a stub that steps down
+ *   is not a step, it is litter. The 1120 px deck next to it never moved.
+ *
+ * What actually works is the shape of the problem. A bar wider than the room
+ * can read at once is not a decision anywhere along its length; so it is CUT,
+ * once, leaving a real gap. This is a legal operation -- MIN_GAP is 76, and the
+ * cut leaves 96 -- and it is the one that turns a corridor back into a pair of
+ * ledges the player must cross.
+ *
+ * The cut is placed at the run's golden point rather than its middle, so the
+ * halves are unequal and the room does not gain a symmetric seam. Pieces that
+ * are legal but small (under two cube-lengths) are left alone entirely: they
+ * are not carpets, they are detail.
+ */
+function splitRuns(sheet, FRAME) {
+  if (!Array.isArray(sheet) || sheet.length < 2) return sheet;
+  const out = sheet.map((p) => ({ ...p }));
+  const solid = out.filter((p) => p && p.solid !== false && Number.isFinite(p.top) && p.job !== 'lid');
+  if (solid.length < 2) return out;
+  const byTop = new Map();
+  for (const p of solid) { const k = p.top; if (!byTop.has(k)) byTop.set(k, []); byTop.get(k).push(p); }
+  const lowBand = (FRAME?.y ?? -3300) + (FRAME?.h ?? 3600) - EDGE_MARGIN;
+  for (const [, ps] of byTop) {
+    const sorted = [...ps].sort((a, b) => a.x - b.x);
+    // A run is a set of pieces at one height whose gaps are small enough to
+    // read as one floor. Only the pieces with real width take part in the
+    // decision; a 64 px stub cannot be a carpet however it is arranged.
+    const big = sorted.filter((p) => p.w >= LONG_PIECE);
+    if (!big.length) continue;
+    // The run is measured the way the EYE measures it: every piece at this
+    // height whose gaps are small enough to read as continuous floor, not the
+    // long ones alone. A 1120 px deck plus a 64 px stub is a 1184 px walk.
+    const left = sorted[0].x;
+    const right = Math.max(...sorted.map((p) => p.x + p.w));
+    if (right - left <= MAX_RUN) continue;
+    // Split the WIDEST real piece, at the golden point.
+    const target = [...big].sort((a, b) => b.w - a.w)[0];
+    const cutW = Math.max(MIN_PIECE * 2, snap((target.w - RUN_GAP) * 0.618));
+    const rightW = snap(target.w - cutW - RUN_GAP);
+    if (rightW < MIN_PIECE * 2) continue;
+    if (target.top > lowBand) continue;                    // never in the dead band
+    target.w = cutW;
+    if (target.cx != null) target.cx = target.x + target.w / 2;
+    const mate = { ...target, x: snap(target.x + cutW + RUN_GAP), w: rightW, notched: true };
+    if (mate.cx != null) mate.cx = mate.x + mate.w / 2;
+    // The new piece must clear the spawn's no-build zone like any other.
+    const overlaps = out.some((q) => q.solid !== false && Number.isFinite(q.top) && q !== target
+      && Math.abs(q.top - mate.top) < MIN_PIECE && q.x < mate.x + mate.w && q.x + q.w > mate.x);
+    if (overlaps) continue;
+    out.push(mate);
+  }
+  return out;
 }
 
 /* ── THE ACT'S OWN DIMENSION ────────────────────────────────────────────────

@@ -65,10 +65,10 @@ export function effortLabel(price, perRun = CREDITS_PER_RUN) {
  * survive one; `STYLE` changes nothing (and says so).
  */
 export const SHELVES = Object.freeze([
-  Object.freeze({ id: 'blade', label: 'BLADE', blurb: 'How you cut', slots: Object.freeze(['slash', 'core']) }),
-  Object.freeze({ id: 'sight', label: 'SIGHT', blurb: 'How you read a fight', slots: Object.freeze(['pointer', 'radar', 'trajectory']) }),
-  Object.freeze({ id: 'shell', label: 'SHELL', blurb: 'How you survive one', slots: Object.freeze(['head', 'body', 'tail']) }),
-  Object.freeze({ id: 'style', label: 'STYLE', blurb: 'No gameplay change', slots: Object.freeze(['eyes', 'dash']) }),
+  Object.freeze({ id: 'blade', label: 'BLADE', blurb: 'How you cut', icon: 'crescent', slots: Object.freeze(['slash', 'core']) }),
+  Object.freeze({ id: 'sight', label: 'SIGHT', blurb: 'How you read a fight', icon: 'target', slots: Object.freeze(['pointer', 'radar', 'trajectory']) }),
+  Object.freeze({ id: 'shell', label: 'SHELL', blurb: 'How you survive one', icon: 'shield', slots: Object.freeze(['head', 'body', 'tail']) }),
+  Object.freeze({ id: 'style', label: 'STYLE', blurb: 'No gameplay change', icon: 'bolt', slots: Object.freeze(['eyes', 'dash']) }),
 ]);
 
 export const SHELF_CARD_CAP = 6;

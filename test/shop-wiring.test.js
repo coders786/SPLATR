@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {SHELVES} from '../src/store-ux.js';
+import {SLOTS} from '../src/equipment.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // THE SHOP'S WIRING — S1 and S2, pinned where the bugs actually lived.
@@ -72,4 +74,59 @@ test('S5: the purchase path captures the readout before and after the buy', () =
   const after = SOURCE.indexOf('const afterRead=powerReadout');
   assert.ok(before > 0 && purchase > before && after > purchase,
     'readout → buy → readout, in that order');
+});
+
+test('S3: the delta is met before the ability, in DOM order', () => {
+  // The complaint was that the detail column led with what the part IS and
+  // buried what it CHANGES. A source scan cannot answer this -- both sections
+  // are assembled in the same function, and their order is decided by where
+  // they are INSERTED into the panel, not by where they are written.
+  //
+  // So this reads the insertion points: `compareSummary` is placed relative to
+  // the lab canvas, `abilityGuide` after the demo controls. If the delta ever
+  // moves below the ability, this fails.
+  const summaryAt = SOURCE.indexOf('compareSummary)');
+  const abilityAt = SOURCE.indexOf("abilityGuide=el('article'");
+  assert.ok(abilityAt > 0, 'the ability guide is built');
+  // The delta is inserted BEFORE the canvas; the ability guide AFTER it.
+  assert.ok(SOURCE.includes("canvas').before(compareViews,compareSummary)"),
+    'the delta sits above the demo canvas');
+  assert.ok(SOURCE.includes('demoControls.after(abilityGuide)'),
+    'the ability guide sits below the demo controls, i.e. below the delta');
+  // And the delta must lead with the change, not with two numbers to subtract.
+  assert.match(SOURCE, /compare-kicker','WHAT CHANGES/);
+  // "Wearing: X / Trying: Y" as a pair of CARDS is the defect; the words
+  // themselves are legitimate elsewhere ("Trying" is a card tag, and the
+  // compare view is described as "Wearing versus Trying" to screen readers).
+  // What must not come back is the pair being the panel's whole content.
+  // Strip comments first: the note explaining WHY the cards were removed
+  // necessarily quotes them, and a scan that cannot tell a comment from code
+  // would fail on its own documentation.
+  const CODE = SOURCE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(CODE, /Wearing:\s|`Wearing:/,
+    'the old two-numbers-for-the-player-to-subtract cards must not return');
+});
+
+test('S4: the shop is organised by SHELVES, and the older grouping is not the UI', () => {
+  // Two taxonomies for ten slots existed: SHOP_GROUPS (two pills, one of them
+  // holding eight slots) and SHELVES (four, organised by the decision a player
+  // arrives with). The nav was built from the first and SHELVES sat unused.
+  // A breadcrumb built from the wrong one printed "GEAR & MODS" while the pill
+  // above it said "SHELL" -- the panel contradicting its own navigation.
+  assert.match(SOURCE, /for\(const group of SHELVES\)/, 'the nav iterates shelves');
+  assert.ok(SOURCE.includes("SHELVES.find(g=>g.slots.includes(slot))||SHELVES[0]"),
+    'the breadcrumb resolves the shelf, not the legacy group');
+  assert.doesNotMatch(SOURCE, /shopGroup\(/, 'nothing in the shop resolves a slot to the legacy group');
+  assert.doesNotMatch(SOURCE, /import\s*\{[^}]*SHOP_GROUPS/,
+    'SHOP_GROUPS is no longer imported by the shop at all');
+  // Every shelf must promise something in words, or it is a label with no answer.
+  for (const shelf of SHELVES) {
+    assert.ok(shelf.blurb && shelf.blurb.length > 6, `${shelf.id} needs a blurb`);
+    assert.ok(shelf.icon, `${shelf.id} needs an icon`);
+  }
+  // And the slots inside the four shelves must be exactly the shop's slots:
+  // a shelf that quietly omits one hides it from the only navigation there is.
+  const covered = SHELVES.flatMap((s) => s.slots);
+  assert.equal(new Set(covered).size, covered.length, 'no slot may sit on two shelves');
+  assert.equal(covered.length, SLOTS.length, 'every slot is on exactly one shelf');
 });

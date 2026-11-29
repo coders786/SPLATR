@@ -190,7 +190,7 @@ dialog.shape-lab{--active:#d8ff1e;--core:#d8ff1e;box-sizing:border-box;width:min
 @media(max-height:540px){.shape-lab .custom-detail{flex-basis:102px}.shape-lab .custom-detail .detail-copy .part-benefit{font-size:10px;margin:3px 0}}
 
 /* Nested shop: four meaningful families, then only the slots in that family. */
-.shape-lab .custom-shop>nav.shop-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 38px;gap:4px;min-height:38px}
+.shape-lab .custom-shop>nav.shop-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 46px;gap:4px;min-height:46px}
 .shape-lab .shop-groups .shop-group{min-width:0;padding:5px 3px;font-size:10px;gap:5px;position:relative;flex-wrap:wrap}
 /* THE SHELF BADGE (defect S6). The category answers "can I afford anything in
    here?" before it is opened. It is a SECOND line inside the pill rather than a
@@ -200,6 +200,12 @@ dialog.shape-lab{--active:#d8ff1e;--core:#d8ff1e;box-sizing:border-box;width:min
 .shape-lab .shop-group-badge:empty{display:none}
 .shape-lab .shop-group[data-affordable=true] .shop-group-badge{opacity:.95;color:#dfff00}
 .shape-lab .shop-group[aria-pressed=true] .shop-group-badge{opacity:.85;color:inherit}
+/* THE SHELF'S PROMISE, IN WORDS (defect S4). "BLADE" alone still asks the
+   player to know what a shelf holds; "How you cut" answers the question they
+   arrived with. One line, above the count, which is what lets a shelf be
+   chosen without opening it. */
+.shape-lab .shop-group-blurb{flex-basis:100%;font-size:8px;line-height:1.1;letter-spacing:.02em;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shape-lab .shop-group[aria-pressed=true] .shop-group-blurb{opacity:.8}
 .shape-lab .shop-group[aria-pressed=true]{background:#dfff00;color:#14101e;border-color:#dfff00}
 .shape-lab .custom-shop>nav.shop-slots{display:flex;flex-wrap:nowrap;flex:0 0 34px;min-height:34px;gap:4px}
 .shape-lab .custom-shop>nav.shop-slots>button{flex:1;min-width:0;min-height:34px;font-size:10px;white-space:nowrap}
