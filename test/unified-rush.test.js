@@ -19,6 +19,15 @@ test('real continuous speed threshold enters and refreshes the same Rush, once p
  const events=[];const r=createRun(4,(type,data)=>events.push({type,data}),{waveMode:true,continuous:true});
  try{
   r.state.phase='playing';r.state.invul=9999;r.state.wave.entry=0;
+  // THE ROOM MUST NOT DECIDE THIS TEST.
+  //
+  // This asserts the SPEED rule: hold a fast pace and the Rush fires. It used to
+  // set a velocity and let the cube run, which made the assertion depend on the
+  // level's furniture — and when the rooms gained real floors (this chunk), a
+  // bank beside the spawn stopped the cube after 25 px and the test failed for a
+  // reason that had nothing to do with Rush. The arena is cleared so the rule is
+  // the only thing under test.
+  r.world.setGeometry([]);
   const p=r.state.wave.pace;p.progress=SPEED_PACE.goalTicks-1;
   setPlayerVelocity(r.world,30,0);
   for(let i=0;i<10&&!r.state.drive;i++)r.tick();

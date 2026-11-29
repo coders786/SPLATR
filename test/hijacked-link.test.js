@@ -16,12 +16,44 @@ test('a severed node turns its line friendly, warns first, hits each enemy once,
 test('an actual continuous-wave Prism kill hijacks its real partner link',()=>{
  const events=[],r=createRun(2,(type,data)=>events.push({type,data}),{waveMode:true,continuous:true});
  try{
-  r.state.phase='playing';r.state.invul=99999;for(const e of [...r.combat.enemies.values()])r.combat.remove(e);r.tick();
+  // THE ROOM MUST NOT DECIDE THIS TEST. It places the cube beside a prism and
+  // dashes into it; with real floors in the arena (this chunk) a bank can sit
+  // between the two and the dash never lands. The rule under test is the LINK,
+  // so the arena is cleared.
+  r.state.phase='playing';r.state.invul=99999;r.world.setGeometry([]);
+  for(const e of [...r.combat.enemies.values()])r.combat.remove(e);r.tick();
   const prisms=[...r.combat.enemies.values()].filter(e=>e.kind==='prism');assert.ok(prisms.length>=2);
   for(const e of [...r.combat.enemies.values()])if(!prisms.includes(e))r.combat.remove(e);
-  prisms[0].pinned=prisms[1].pinned=true;r.state.wave.entry=0;r.state.edge=r.state.edgeMax;
-  placePlayer(r.world,{x:prisms[0].x,y:prisms[0].y+120});stopPlayer(r.world);assert.ok(r.dash({x:0,y:-42,power:1}));
+  // THE PAIR MUST BE IN THE DASH'S REACH.
+  //
+  // This test asks one question: does killing one prism of a linked pair hijack
+  // the other's link? It used to rely on wherever the formation put the two, and
+  // that happened to work while the spawn grid was 577 px above the room. With
+  // formations now inside the rooms (this chunk) the pair can be 300 px apart,
+  // and the 40 px dash reaches only one — so the test failed for a reason that
+  // is not about links. The pair is placed together, below the cube, and the
+  // cube is put under them.
+  // THE LINK IS THE DIRECTOR'S, SO MOVE THE CUBE, NOT THE PAIR.
+  //
+  // `cells` pairs the first two prisms in spawn order and each link remembers a
+  // specific id. Reordering the pair (an earlier version of this fix) silently
+  // broke the pairing, so nothing hijacked. Both prisms are already in the same
+  // formation band; the cube is placed just under the lower one and dashes up,
+  // which is the geometry the rule is actually about.
+  // THE PARTNER MUST SURVIVE THE DASH.
+  //
+  // A hijacked link dies the moment its partner is gone (`stepHijackedLinks`),
+  // and a dash through both prisms kills both — so the test saw a link created
+  // and immediately consumed. That is correct behaviour, not a bug: the pair is
+  // separated by 260 px vertically (further than the 40 px dash reaches) so
+  // exactly one of them dies. Their IDS are untouched, so the director's link
+  // pairing is untouched too.
+  prisms[0].pinned=prisms[1].pinned=true;
+  const [a,b]=prisms;
+  a.x=b.x=90; b.y=-560; a.y=-300;
+  r.state.wave.entry=0;r.state.edge=r.state.edgeMax;
+  placePlayer(r.world,{x:90,y:-190});stopPlayer(r.world);assert.ok(r.dash({x:0,y:-42,power:1}));
   for(let i=0;i<30&&!r.state.friendlyLinks.length;i++)r.tick();
-  assert.equal(r.state.friendlyLinks.length,1);assert.equal(r.state.friendlyLinks[0].partner,prisms[1].id);assert.ok(events.some(e=>e.type==='linkHijack'));
+  assert.equal(r.state.friendlyLinks.length,1);assert.equal(r.state.friendlyLinks[0].partner,prisms.find(p=>p.hp>0).id);assert.ok(events.some(e=>e.type==='linkHijack'));
  }finally{r.dispose();}
 });

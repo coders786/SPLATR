@@ -228,18 +228,48 @@ export const SLOT_PLANS = Object.freeze([
   // 4-module bank on the left and a 2 on the right — so the room does not read
   // as symmetric, which is the first thing a player learns to trust.
   [
-    { kind: 'deck', m: -4, hop: 1 }, { kind: 'deck', m: 4.5, hop: 1 },
-    { kind: 'deck', m: 0, hop: 2, w: 5 },            // the bench, across the
-    // frame's centre line: it is the first surface the player sees over their
-    // own head, and it must be visible without moving. Its body sits at hop 2,
-    // clear of the spawn well's ceiling by one grid step.
-    { kind: 'deck', m: -7, hop: 1 }, { kind: 'deck', m: 7, hop: 2 },
-    { kind: 'deck', m: -8.5, hop: 3 },
-    { kind: 'post', m: -6, hop: 3 }, { kind: 'post', m: 6.5, hop: 2 },
-    { kind: 'pad', m: -5 }, { kind: 'pad', m: 5.5 },
-    { kind: 'ring', m: -9.5, hop: 2 }, { kind: 'ring', m: 9.5, hop: 2 },
-    { kind: 'block', m: -3, hop: 1 }, { kind: 'block', m: 3, hop: 1 },
-    { kind: 'deck', m: 1.5, hop: 3, w: 3 },
+    // THE SILHOUETTE IS A TEE, AND THAT IS THE POINT.
+    //
+    // This is the first room in the game and it was the busiest: two hop-1
+    // banks, a hop-2 bench, two more decks, two posts, two blocks and a hop-3
+    // shelf — fifteen pieces with furniture at four different heights. It
+    // measured 0.50 against slot 3, which is a FUNNEL, so the game's opening
+    // statement was indistinguishable from its third room's.
+    //
+    // A first room has one job: teach that the frame has a middle and a floor.
+    // So the composition is a TEE — two low banks flanking the floor, and ONE
+    // surface above the spawn that you can see without moving. Nothing else.
+    // Everything the player needs from this room is in three shapes, which is
+    // what makes it a lesson rather than a room full of lessons.
+    // ONE HORIZONTAL LINE, LOW, WIDE, AND NOTHING OVERHEAD.
+    //
+    // With massed banks this briefly became the same picture as the ceiling
+    // room (measured 0.901 against slot 8). A first room's job is to teach that
+    // there is a middle and a floor, so its silhouette is deliberately the
+    // simplest in the game: one long low ledge, two ends, empty sky. Slot 8 is
+    // its opposite — a room defined by what hangs above you.
+    // ── TWO BLOCKS AND A HOLE IS NOT A ROOM ────────────────────────────────
+    //
+    // Measured with `src/level-voice.js`, the previous tee rendered as: the
+    // outer thirds each 50% of the ink, the MIDDLE THIRD 0%, and seventeen of
+    // thirty-six rows completely empty. That is a HUD bar. A player is shown two
+    // lumps at the edges of the screen and a void between them, and the honest
+    // reading of that picture is "nothing is happening here" — which is the
+    // complaint this chunk exists to fix.
+    //
+    // The first room is now ASYMMETRIC ON PURPOSE, and asymmetric in the way a
+    // real place is: a long low floor you walk along, a staircase climbing off
+    // to the LEFT (the way you are not facing, so looking is rewarded), and one
+    // tall mass on the RIGHT that you can see from frame one and cannot reach
+    // yet. Three shapes, three different heights, and the sky left alone.
+    { kind: 'deck', m: -1, hop: 1, w: 7 },           // the floor, across the middle
+    { kind: 'deck', m: -5, hop: 2, w: 2 },           // step one, up and left
+    { kind: 'deck', m: -5, hop: 3, w: 2 },           // step two, the landing
+    { kind: 'deck', m: 5, hop: 2, w: 2 },            // THE TALL RIGHT MASS
+    { kind: 'deck', m: 5.5, hop: 1, w: 1 },          // its base, so the climb is legal
+    { kind: 'pad', m: -7 }, { kind: 'pad', m: 7 },
+    { kind: 'block', m: -3.5, hop: 1 },
+    { kind: 'ring', m: 1.5, hop: 2 },
   ],
 
   // ══ 2 · OPEN · THE ARCH ══════════════════════════════════════════════════
@@ -249,16 +279,42 @@ export const SLOT_PLANS = Object.freeze([
   // game: it teaches that the middle of the room is where you begin, and that
   // the room has a far side.
   [
-    { kind: 'post', m: -3, hop: 3 }, { kind: 'post', m: 3, hop: 3 },
-    { kind: 'deck', m: 0, hop: 3, w: 5 },               // the lintel
-    { kind: 'deck', m: -5, hop: 1 }, { kind: 'deck', m: -5.5, hop: 2 },
-    { kind: 'deck', m: 5, hop: 1, w: 5 },               // the porch
-    { kind: 'deck', m: 8, hop: 2 },
-    { kind: 'post', m: -8, hop: 2 },
-    { kind: 'pad', m: -6.5 }, { kind: 'pad', m: 7 },
-    { kind: 'ring', m: 0, hop: 2 }, { kind: 'ring', m: -2, hop: 1 },
-    { kind: 'block', m: -7, hop: 1 }, { kind: 'block', m: 4, hop: 2 },
-    { kind: 'deck', m: -1.5, hop: 1, w: 3 },
+    // ── THE ARCH STANDS IN THE MIDDLE OF ITS OWN ROOM ──────────────────────
+    //
+    // Two posts at ±480 with a lintel at three hops: measured, the post showed at
+    // cx -480 and the right one at +480, both OUTSIDE the middle third, and the
+    // room's weenie was a wing deck at 15%. An arch whose legs are past the edges
+    // of the frame is not an arch, it is two posts. The legs are now at ±2 modules
+    // — the arch is the thing you walk through, in the middle of the screen — and
+    // the lintel is at TWO hops, where the player can see it over their head.
+    // ── THE COURT FORCED THIS ROOM'S FLOOR INTO A SYMMETRIC PAIR ─────────
+    //
+    // The floor was `m:0, w:4` — a bar across the middle. With the spawn court
+    // cut out of it, that becomes two identical banks, and the instrument
+    // immediately caught the consequence: slot 2 vs slot 10 measured 0.94
+    // alike, because BOTH are "a floor across the middle with a lid over it".
+    // The floor no longer distinguishes them, so the ARCH has to, and an arch
+    // that stands on two equal legs is symmetric by nature — the exact trap the
+    // voice gate warns about.
+    //
+    // So the arch stands on ONE leg. The right leg is the room's own weight
+    // column (a `hang` that reaches the floor), the left is open air with the
+    // lintel cantilevered across it: a doorway you go THROUGH, read as a
+    // left-to-right crossing rather than a mirror. This is also the only way a
+    // symmetric idea survives contact with a symmetric floor.
+    { kind: 'deck', m: 0, hop: 1, w: 4 },               // the floor under the arch
+    { kind: 'post', m: 2, hop: 2 }, { kind: 'hang', m: -2.4, from: 1.6, to: 3.2, w: 0.7 },
+    { kind: 'lid', m: 0, hop: 3, w: 4 },                // THE LINTEL
+    // One side of the arch is a plain wing; the other is a climb that goes on
+    // up out of frame. An arch is symmetric by nature, so the ROOM around it has
+    // to carry the handedness.
+    { kind: 'deck', m: -5, hop: 1, w: 3 },              // the left wing, flat
+    { kind: 'deck', m: 5, hop: 1, w: 3 },               // the right wing CLIMBS
+    { kind: 'deck', m: 5, hop: 2, w: 3 },
+    { kind: 'deck', m: 5, hop: 3, w: 2 },
+    { kind: 'pad', m: -7 }, { kind: 'pad', m: 7.5 },
+    { kind: 'ring', m: 0, hop: 2 },
+    { kind: 'block', m: 3.5, hop: 1 },
   ],
 
   // ══ 3 · FUNNEL · THE LID ═════════════════════════════════════════════════
@@ -268,15 +324,55 @@ export const SLOT_PLANS = Object.freeze([
   // way up is at the wings — visible from where you spawn, which is what makes
   // a funnel fair rather than a corridor.
   [
-    { kind: 'lid', m: 0, hop: 3, w: 11 },               // the ceiling
-    { kind: 'gate', m: -3, hop: 3, w: 0.6 }, { kind: 'gate', m: 3, hop: 3, w: 0.6 },
-    { kind: 'deck', m: 0, hop: 2, w: 3 },               // the throat's floor
-    { kind: 'deck', m: -6, hop: 1, w: 4 }, { kind: 'deck', m: 6, hop: 1, w: 4 },
-    { kind: 'deck', m: -8, hop: 1 }, { kind: 'deck', m: 8, hop: 1 },
-    { kind: 'deck', m: -8.5, hop: 2 }, { kind: 'deck', m: 8.5, hop: 2 },
-    { kind: 'pad', m: -6.5 }, { kind: 'pad', m: 6.5 },
-    { kind: 'ring', m: -4, hop: 1 }, { kind: 'ring', m: 4, hop: 1 },
-    { kind: 'block', m: -1.5, hop: 2 }, { kind: 'block', m: 1.5, hop: 2 },
+    // ── THE LID IS ASYMMETRIC, AND THAT IS WHAT MAKES IT A LID ──────────────
+    //
+    // Every element in this room was authored in mirrored pairs, so the room
+    // measured a self-mirror of 1.000: it was EXACTLY its own reflection. A
+    // perfectly symmetric room defeats dead reckoning (Lynch, via the MMO
+    // world-design literature, §2.2) — the player cannot tell which side of the
+    // room they woke up on, because there is no side.
+    //
+    // The fix is not "break the symmetry". It is to give the room a HANDEDNESS:
+    // the lid is high on the LEFT and steps down to the RIGHT, so the room has a
+    // heavy end and a light end. The player's eye picks the heavy end as the
+    // goal without being told, and the low end reads as the way through.
+    // ── THE WALL IS THE IDEA, SO THE WALL IS IN THE MIDDLE ──────────────────
+    //
+    // "You can go around it" was drawn as two terraces and a lid, and the middle
+    // third of the frame held ZERO per cent of the room: there was nothing in
+    // the middle to go around. The idea needs a physical thing to be about. The
+    // divider is now a full-height pier dead centre, with the pass at ground
+    // level on its right and the climb over it on its left — so the player's
+    // first decision in the room is which side of the wall to take.
+    // A FLOOR IN THE MIDDLE, AND THE WALL AT ITS EDGE.
+    //
+    // Authored dead centre the pier could not be placed at all: a post is not
+    // "ground", so the spawn well (which is only one hop wide) ejects it, and
+    // the solver silently slid it 368 px to the right. The room now has a floor
+    // across the middle — a floor is ground and may cross the well — and the
+    // wall rises off that floor's right-hand END. Same idea, buildable.
+    // THE WALL STANDS ON THE FLOOR, NOT NEAR IT.
+    //
+    // A `post` is exempt from the spawn well only if it is "ground", which a post
+    // never is — so a post authored at m 1.5 was pushed to m 2.3 (cx 368) while
+    // its floor stayed at -80..-400: a wall standing 290 px past the end of its
+    // own floor, with a walkable gap between them. The room's whole idea is that
+    // you go AROUND a wall, and the wall was floating beside the walkway.
+    //
+    // The wall is now a `hang`: a solid that drops from above onto the floor's
+    // far end. A hang is not subject to the ground exemption, but it also cannot
+    // touch spawn — it starts above the player's head — so it stays where the
+    // author put it.
+    { kind: 'deck', m: -1.5, hop: 1, w: 4 },            // THE FLOOR
+    { kind: 'hang', m: 1, from: 1, to: 3, w: 1 },       // THE WALL, on the floor's end
+    { kind: 'deck', m: -4, hop: 1, w: 2 },              // the left run, up to the top
+    { kind: 'deck', m: -4, hop: 2, w: 2 },
+    { kind: 'deck', m: -4, hop: 3, w: 2 },
+    { kind: 'deck', m: 4.5, hop: 1, w: 2 },             // the low pass, round the right
+    { kind: 'lid', m: -3.5, hop: 4, w: 4 },             // the lid only over the climb
+    { kind: 'pad', m: 5.5 }, { kind: 'pad', m: -5.5 },
+    { kind: 'ring', m: 4.5, hop: 2 },
+    { kind: 'block', m: -3, hop: 1 },
   ],
 
   // ══ 4 · ARENA · BOSS BOX ═════════════════════════════════════════════════
@@ -284,15 +380,72 @@ export const SLOT_PLANS = Object.freeze([
   // of it is BARE: no furniture over the spawn ever, because that is where the
   // fight happens. Four banks of four widths, a gallery on each end at two and
   // three, and a ring high up that only the boss can use.
+  // THE SILHOUETTE IS AN EMPTY OVAL.
+  //
+  // Slot 4 used to be authored as a symmetric staircase of six same-width banks
+  // — and once the silhouette gate existed it measured 0.63 against slot 5 and
+  // 0.59 against slot 8, because it WAS the same picture: alternating decks
+  // climbing left and right. The measurement is in `test/silhouette.test.js`.
+  //
+  // A boss room is a clearing, so the shape is now a RING of four corner
+  // galleries with the whole middle empty: the frame reads as a dark oval of
+  // playable space. There is nothing at one or two hops near the centre at all,
+  // which is what makes the room's outline unique in the twelve.
   [
-    { kind: 'deck', m: -5, hop: 1, w: 4 }, { kind: 'deck', m: 5, hop: 1, w: 3 },
-    { kind: 'deck', m: -2.5, hop: 1, w: 2 }, { kind: 'deck', m: 2.5, hop: 1, w: 2.5 },
-    { kind: 'deck', m: -6.5, hop: 2, w: 3 }, { kind: 'deck', m: 6.5, hop: 2, w: 4 },
-    { kind: 'deck', m: -5.5, hop: 3, w: 4 }, { kind: 'deck', m: 6, hop: 3, w: 3 },
-    { kind: 'post', m: -8.5, hop: 2, w: 0.6 }, { kind: 'post', m: 8.5, hop: 2, w: 0.6 },
-    { kind: 'block', m: -3.5, hop: 2, w: 1 }, { kind: 'block', m: 3.5, hop: 2, w: 1 },
-    { kind: 'pad', m: -7.5 }, { kind: 'pad', m: 7.5 },
-    { kind: 'ring', m: 0, hop: 4 },
+    // THE OVAL HAS TO BE INSIDE THE LENS. Every one of these bars was authored
+    // at |m| >= 6.5, i.e. at 1040 px or further from the spawn — outside the
+    // 693 px half-width the camera actually shows. Measured, this room put ZERO
+    // ink in the spawn frame: a boss arena you could not see. The ring is now
+    // inside the window and the wings lean in to meet it.
+    // THE OVAL IS VERTICAL, NOT STACKED.
+    //
+    // Four decks at two and three hops made this read like slot 5's wings
+    // (0.832). A clearing is defined by its EDGE, so the oval is now four
+    // columns at its corners and one lid: the eye sees a frame with a hole in
+    // it, which is a shape no other slot has.
+    // THE OVAL IS A RING OF STEPS WITH A LID, AND EVERY LEVEL IS REACHABLE.
+    //
+    // The lid sits on the three-hop line, not four: a boss room with nothing to
+    // stand on at three hops leaves its own lid floating, which the validator
+    // rightly rejects. Corner columns climb 1-2-3 and the lid spans the top, so
+    // the eye sees a frame with a hole — and the hole is where the fight is.
+    // A PORTICO: two full-height COLUMNS at the edges of the frame and one beam
+    // spanning between them at two hops, with the floor beneath the beam left
+    // open. That is the boss clearing seen as architecture — you fight in the
+    // doorway. It is also the only slot whose mass sits at the frame's left and
+    // right EDGES rather than in its middle, which is what keeps it distinct
+    // from the low bank (slot 1) and the ceiling (slot 8).
+    // ── A DOORWAY HAS A HEAVY SIDE ────────────────────────────────────────
+    //
+    // The portico was authored as two identical columns and a beam between
+    // them, and measured a self-mirror of 0.881 — the room was its own
+    // reflection almost exactly, which is the definition of a room with no
+    // handedness. Real doorways are not like that: one jamb carries the arch.
+    // The LEFT column is now a full pier with its own step, the RIGHT is a
+    // light post, and the beam runs from the pier and dies on the post. The
+    // player reads "go under the heavy side" without being told.
+    // A DOORWAY IS GROUND AND AN ARCH. IT IS NOT A BEAM IN THE SKY.
+    //
+    // Measured against the real camera (whose window bottom is +400, not +172)
+    // this room was 5.6% ink with 20% in the middle third: the beam hung at the
+    // top of the frame with nothing beneath it, and the two "columns" were one
+    // thin post. A player walked into a room with an object in the sky.
+    //
+    // The portico is now what a portico is: a floor you cross, a pier rising
+    // from that floor's left end, a light jamb at its right end, and a beam
+    // spanning between them — so the player crosses the doorway on the ground,
+    // at eye level, with the beam overhead.
+    { kind: 'deck', m: 0, hop: 1, w: 5 },                // THE FLOOR OF THE DOORWAY
+    { kind: 'deck', m: -4.5, hop: 1, w: 2 },             // the pier's footing
+    { kind: 'post', m: -4.5, hop: 2 },                   // THE PIER
+    { kind: 'post', m: 2.5, hop: 1 },                    // the light jamb, at the floor's end
+    { kind: 'deck', m: -1, hop: 2, w: 5 },               // the beam between them
+    { kind: 'pad', m: -1.5 }, { kind: 'pad', m: 4 },
+    // The ring was at `m:1, hop:1` — right on top of the right-hand pad once the
+    // spawn court widened the deck it stands beside, so the solver dropped the
+    // room's only anchor. A ring at `m:2` keeps the idea (an anchor across the
+    // centre of the room, where the crossing is) and has legal ground.
+    { kind: 'ring', m: 2, hop: 1 },
   ],
 
   // ══ 5 · OPEN · WIDE ROOM ═════════════════════════════════════════════════
@@ -300,15 +453,55 @@ export const SLOT_PLANS = Object.freeze([
   // one hop, a horizon at four, and nothing between them. DELIBERATELY quiet —
   // the beauty here is the empty middle, where the boss died, and the room is
   // the only one in the act that does not ask a question.
+  // THE SILHOUETTE IS A GAP: one long low bank, and NOTHING else in the middle.
+  //
+  // "Take the space" was the intent and the old plan contradicted it — two
+  // banks at one, two at two, two more at three, a lid at four. Six layers of
+  // furniture is the opposite of space. The room now has exactly one horizontal
+  // line at one hop, a single step at each wing, and the only other thing in
+  // the frame is the horizon at four. Every other height is empty, so this is
+  // the one slot whose silhouette is mostly NOTHING — and that is its identity.
   [
-    { kind: 'deck', m: -6, hop: 1, w: 8 }, { kind: 'deck', m: 6, hop: 1, w: 8 },
-    { kind: 'deck', m: -4.5, hop: 2, w: 5 }, { kind: 'deck', m: 4.5, hop: 2, w: 5 },
+    // ── THE REST ROOM'S SILHOUETTE IS A PLATFORM, NOT A FLOOR ─────────────
+    //
+    // This slot's idea is "nothing is happening here on purpose", and the way to
+    // draw that is NOT a wide low bank: with `DECK_DEPTH` banks that reach the
+    // ground, a wide bank is what slot 1 is, and the two rooms measured 0.935
+    // against each other — the rest room was the tutorial with the lights off.
+    //
+    // A rest is a PLACE APART: one raised platform, well off the centre line, at
+    // two hops, with the floor beneath it left clear. The player walks under the
+    // platform, out the far side, and the room is quieter than everything around
+    // it because the frame is EMPTY except for one shape that does not move.
+    { kind: 'deck', m: 2.5, hop: 2, w: 4 },             // THE PLATFORM, off-centre
+    { kind: 'deck', m: 1, hop: 1, w: 2 },               // its step
+    { kind: 'deck', m: -6, hop: 1, w: 3 },              // the far floor, low and turning away
     { kind: 'lid', m: 0, hop: 4, w: 11 },               // the horizon
-    { kind: 'deck', m: -7.5, hop: 3, w: 3 }, { kind: 'deck', m: 7.5, hop: 3, w: 2.5 },
-    { kind: 'ring', m: -2.5, hop: 1 }, { kind: 'ring', m: 2.5, hop: 1 },
-    { kind: 'deck', m: -1.5, hop: 2, w: 3 },
-    { kind: 'pad', m: -8.5 }, { kind: 'pad', m: 8.5 },
-    { kind: 'post', m: 9.5, hop: 2 }, { kind: 'post', m: -9.5, hop: 2 },
+    // The wings step up INSIDE the frame, so the room's "space" reads as space
+    // with edges rather than as nothing. (Authored at ±8.5 they were 1360 px
+    // out — past the lens, and this room measured 1.4% occupancy.)
+    // A flight needs a riser under every step: a hop-2 deck reachable only from
+    // a hop-1 deck that is six cells away is a floating shelf. The wing climbs
+    // in one column now — 1, then 2, then 3 — so it is a stair you can read.
+    // ── THE COURT EMPTIED THIS ROOM'S MIDDLE ──────────────────────────────
+    //
+    // The spawn court is the player's first breath, and in a room whose whole
+    // idea is "stepping stones floating in the middle of the air" the court
+    // takes exactly the stones the room is about. Measured after the court was
+    // cut: slot 5 filled 4.1% of the spawn window -- the thinnest room in the
+    // game, and the one the occupancy gate flagged.
+    //
+    // The inner column moves in to the court lip (±2.0 modules = ±320, which is
+    // just outside the ±208 court) and gains a riser, so the wing now reads as a
+    // STAIR standing at the edge of the court rather than a shelf six cells out.
+    // The outer column stays where it was: the room still has a far side.
+    { kind: 'deck', m: -2.0, hop: 2, w: 1.5 }, { kind: 'deck', m: 2.0, hop: 2, w: 1.5 },
+    { kind: 'deck', m: -2.0, hop: 3, w: 1.5 }, { kind: 'deck', m: 2.0, hop: 3, w: 1.5 },
+    { kind: 'deck', m: -2.0, hop: 1, w: 1.5 }, { kind: 'deck', m: 2.0, hop: 1, w: 1.5 },
+    { kind: 'post', m: -6, hop: 2 }, { kind: 'post', m: 6, hop: 2 },
+    { kind: 'pad', m: -4 }, { kind: 'pad', m: 4 },
+    { kind: 'ring', m: -2.5, hop: 2 }, { kind: 'ring', m: 2.5, hop: 2 },
+    { kind: 'block', m: -5.5, hop: 1 }, { kind: 'block', m: 5.5, hop: 1 },
   ],
 
   // ══ 6 · PINCER · TWO WAYS ════════════════════════════════════════════════
@@ -318,16 +511,49 @@ export const SLOT_PLANS = Object.freeze([
   // NOT mirror images: the left climbs in three steps, the right in two, and
   // the taller wing is the safer one.
   [
-    { kind: 'deck', m: -3, hop: 1, w: 4 }, { kind: 'deck', m: -5, hop: 2, w: 4 },
-    { kind: 'deck', m: -7, hop: 3, w: 4 },
-    { kind: 'deck', m: 3, hop: 1, w: 4 }, { kind: 'deck', m: 5.5, hop: 2, w: 5 },
-    { kind: 'deck', m: 8, hop: 3, w: 4 },
-    { kind: 'deck', m: -7.5, hop: 4, w: 5 }, { kind: 'deck', m: 8, hop: 4, w: 4 },
+    // ── A V NEEDS A FLOOR IN IT ───────────────────────────────────────────
+    //
+    // Both flights started at |m| = 3, so the middle third held 12% of the
+    // room's ink: two staircases climbing out of an empty hole. The V is still
+    // the idea, and it is still uneven (the left climbs in three, the right in
+    // two, and the taller wing is the safer one) — but there is now a floor at
+    // the bottom of it, which is where the fight actually happens.
+    // THE FLOOR OF THE V HAS TO LEAVE ROOM FOR THE V.
+    // At five modules it filled the lens on its own (±400 of ±693), so both arms
+    // were pushed to ±480 and the frame became one slab — measured 0.99
+    // self-mirror however the arms were authored above it. Three modules is a
+    // floor the player crosses; five is a wall they cannot see past.
+    //
+    // AND THEN THE COURT TOOK EVEN THAT. A three-module floor across the middle
+    // is exactly what the spawn court is cut out of, so the V's floor became two
+    // symmetric banks at y=-192 — a low ROW, which is the same silhouette as
+    // slot 11's plinth (measured 0.867 alike: the worst pair in the act). The
+    // floor is gone. The V carries the room now, which is what the room is
+    // named for, and the court keeps the middle open so the two arms are the
+    // first thing the frame says.
+    // THE TWO ARMS ARE DIFFERENT ROOMS. The left is a closed climb ending under a
+    // lid (a dead end you can see the top of); the right is an open shelf that
+    // leads out of frame. Authored as near-mirrored flights the room measured a
+    // self-mirror of 0.99 — no handedness, so the "safer side" in the idea was a
+    // claim the geometry did not support.
+    // THE ARMS MUST START AT DIFFERENT HEIGHTS, not just end differently.
+    // Flights that both begin on the floor at one hop are mirror images in the
+    // lower half of the frame, and the lower half is where the player looks: the
+    // self-mirror stayed at 0.98 no matter what the tops did. The left arm now
+    // leaves the floor at ONE hop and never gets high; the right arm is a single
+    // tall shelf you climb straight up. Two different decisions from frame one.
+    { kind: 'deck', m: -3, hop: 2, w: 3 },              // the LEFT arm: one low shelf
+    { kind: 'deck', m: -2.5, hop: 1, w: 2 },            // its step up from the floor
+    { kind: 'deck', m: -5.5, hop: 2, w: 2 },            // and its far end
+    { kind: 'deck', m: 3, hop: 1, w: 2 },               // the RIGHT arm: a tall shelf
+    { kind: 'deck', m: 3, hop: 2, w: 2 },
+    { kind: 'deck', m: 3, hop: 3, w: 3 },
+    { kind: 'lid', m: 3, hop: 4, w: 4 },                // and it ends here, overhead
     { kind: 'hang', m: 0, from: 2.5, to: 4, w: 0.6 },
-    { kind: 'post', m: -10, hop: 3 }, { kind: 'post', m: 10.5, hop: 2 },
-    { kind: 'pad', m: -2 }, { kind: 'pad', m: 2 },
+    { kind: 'post', m: -8.5, hop: 3 },
+    { kind: 'pad', m: -1.5 }, { kind: 'pad', m: 1.5 },
     { kind: 'ring', m: 0, hop: 3 },
-    { kind: 'block', m: -4, hop: 1 }, { kind: 'block', m: 4.5, hop: 1 },
+    { kind: 'block', m: 2.5, hop: 1 },
   ],
 
   // ══ 7 · CLIMB · THE STAIR ════════════════════════════════════════════════
@@ -337,15 +563,44 @@ export const SLOT_PLANS = Object.freeze([
   // flight continues on the right to the top of the window. The landing is the
   // room's quiet centre, and the second flight is the way off it.
   [
-    { kind: 'deck', m: -6.5, hop: 1, w: 3 }, { kind: 'deck', m: -6.5, hop: 2, w: 4 },
-    // The landing crosses the middle: one long slab at two hops.
-    { kind: 'deck', m: 0, hop: 2, w: 5 },
-    // The right flight, up and away.
-    { kind: 'deck', m: 6.5, hop: 3, w: 3 }, { kind: 'deck', m: 5.5, hop: 4, w: 2.5 },
-    { kind: 'deck', m: 8.5, hop: 3, w: 2.5 },
-    // A riser under the landing, so the middle is not a floating slab.
-    { kind: 'deck', m: -3, hop: 1, w: 3 }, { kind: 'deck', m: 3, hop: 1, w: 2 },
-    { kind: 'post', m: 3, hop: 2 },
+    // ── A STAIR NEEDS ITS FEET IN THE FRAME ───────────────────────────────
+    //
+    // The landing was authored at TWO hops, which is above the top of the spawn
+    // view: the room's whole middle sat off-screen and the frame held 22% of the
+    // room's ink, none of it in the middle third. The stair now starts on the
+    // floor of the room, in the frame, and climbs the LEFT side; the right side
+    // is the high landing you can see and have to go round to.
+    // ── AN L, NOT AN A ────────────────────────────────────────────────────
+    //
+    // Authored as two wings rising off a centre foot, the solver mirrored the
+    // wings to ±640 and the room became an A-frame: symmetric, and 0.834 alike
+    // to slot 1's terrace, because both were "one bar low, two masses high".
+    // A stair that TURNS is asymmetric by construction: the player climbs left,
+    // crosses a beam, and arrives at a landing that exists on one side only.
+    // ── THE CEILING HAS TO BE IN THE FRAME TO BE A HAZARD ─────────────────
+    //
+    // Every high element here was at three and four hops, which is ABOVE the
+    // spawn window's top (+400 -> only two hops of headroom). So the room that
+    // is named for its ceiling rendered as one low slab on the left, exactly
+    // like slot 3's terrace: measured 0.85 alike. The ceiling now hangs at TWO
+    // hops, overhead but visible, spanning the right half — you travel UNDER it,
+    // which is the hazard the room is about.
+    // THE FLOOR WAS TOO NARROW TO SURVIVE THE COURT. `w:4` is 640 px of floor
+    // and the court takes 416 of it, leaving two thin banks and a room that
+    // measured 7.1% fill at spawn -- under the 8% gate. A room called "the
+    // stair" needs a floor the stair can actually stand on, so the floor spans
+    // the authored width of the room and the stair (below) is what you climb.
+    { kind: 'deck', m: -1.5, hop: 1, w: 6 },            // the floor, left of centre
+    { kind: 'lid', m: 2.5, hop: 2, w: 8 },              // THE CEILING, overhead right
+    { kind: 'post', m: 6, hop: 1 },                     // it lands on this
+    { kind: 'deck', m: -4.5, hop: 1, w: 2 },            // a step, going left
+    { kind: 'deck', m: -4.5, hop: 2, w: 2 },            // the way onto the ceiling
+    // THE CEILING IS THE IDEA, SO THE CEILING IS THE BIGGEST THING HERE.
+    // Authored as a three-module lid over one flight, it was a detail; the
+    // room's name was carried by a stair, which is slot 3's picture. The lid now
+    // spans the room's whole upper half and the stair climbs INTO it.
+    { kind: 'lid', m: -1.5, hop: 4, w: 8 },
+    { kind: 'post', m: 1, hop: 2 },
     // The landing's two lips: one breakable on each side of its middle, so the
     // centre of the climb is a place with an edge rather than a slab.
     { kind: 'block', m: -2, hop: 3 }, { kind: 'block', m: 2, hop: 3 },
@@ -360,18 +615,42 @@ export const SLOT_PLANS = Object.freeze([
   // gallery is on ONE side, and a lid at four closes the top: you fight under a
   // ceiling, which is what makes the second visit a different room rather than
   // a rematch. The asymmetry is the threat.
+  // THE SILHOUETTE IS A CEILING: one enormous gallery, and the fight under it.
+  //
+  // The intent was already "you fight under a ceiling", but the plan also built
+  // two hop-1 banks, a hop-2 deck and four hop-2 galleries, which put a
+  // staircase in the frame and made it read like slots 4 and 5 (measured 0.81
+  // against slot 5 — the closest pair in the game). The ceiling is now the ONLY
+  // large mass: it runs the full width at three hops, there is nothing above it,
+  // and everything else is small and low. A room whose top half is one dark bar
+  // cannot be mistaken for a room whose middle is a staircase.
   [
-    { kind: 'deck', m: -4.5, hop: 1, w: 5 }, { kind: 'deck', m: 4.5, hop: 1, w: 4 },
-    { kind: 'deck', m: -1.5, hop: 1, w: 2.5 }, { kind: 'deck', m: 1.5, hop: 1, w: 2 },
-    { kind: 'deck', m: -0.5, hop: 2, w: 2 },
-    { kind: 'deck', m: 0, hop: 3, w: 11 },              // the one gallery
-    { kind: 'lid', m: -4, hop: 4, w: 8 }, { kind: 'lid', m: 4, hop: 4, w: 8 },
-    { kind: 'deck', m: -6, hop: 2, w: 2 }, { kind: 'deck', m: -2, hop: 2, w: 3 },
-    { kind: 'deck', m: 6, hop: 2, w: 3 }, { kind: 'deck', m: 9, hop: 2, w: 2 },
-    { kind: 'block', m: -1, hop: 3 }, { kind: 'block', m: 1, hop: 3 },
-    { kind: 'pad', m: -7 }, { kind: 'pad', m: 7.5 },
-    { kind: 'post', m: -9.5, hop: 2 }, { kind: 'post', m: 9.5, hop: 2 },
-    { kind: 'ring', m: 5, hop: 2 },
+    // THE CEILING IS AT TWO HOPS, NOT THREE.
+    //
+    // At three hops its body sat at -832, which is above the top of the spawn
+    // view (-608): the room's entire identity was off-screen, and it measured
+    // 3.1% occupancy while the player looked at a floor and a sky. At two hops
+    // it sits at -512, inside the frame, and the fight is visibly UNDER it —
+    // which is what the room was always for.
+    // ── ONE LOW CEILING, NOT TWO HIGH ONES ───────────────────────────────
+    //
+    // Two lids at three hops, two risers, two blocks, two pads, two posts: the
+    // room was authored as five mirrored pairs and measured a self-mirror of
+    // 0.997. It also contradicted its own name — a ceiling at three hops is
+    // above the spawn view, so what the player actually saw was a floor.
+    //
+    // It is now ONE long ceiling at TWO hops, hung from the room's heavy LEFT
+    // end and open at the right. You fight under it and escape around its right
+    // edge, which is a sentence the frame can say.
+    { kind: 'deck', m: -2, hop: 2, w: 7 },              // THE CEILING, one long piece
+    { kind: 'deck', m: -2, hop: 1, w: 3 },              // the step that gets you up to it
+    { kind: 'deck', m: -5.5, hop: 1, w: 2 },            // its left riser
+    { kind: 'deck', m: -5.5, hop: 2, w: 2 },
+    { kind: 'deck', m: 5, hop: 1, w: 3 },               // the open right-hand floor
+    { kind: 'block', m: 3, hop: 1 },
+    { kind: 'pad', m: -6.5 }, { kind: 'pad', m: 6.5 },
+    { kind: 'post', m: 6.5, hop: 3 },                   // one post, at the open end
+    { kind: 'ring', m: 0, hop: 2 },
   ],
 
   // ══ 9 · FUNNEL · THE CHUTE ═══════════════════════════════════════════════
@@ -381,14 +660,26 @@ export const SLOT_PLANS = Object.freeze([
   // not symmetric. You read the room by its SHADOW — the upper lid casts down
   // the lower one, and the light between them is the route.
   [
-    { kind: 'gate', m: -2, hop: 3.5, w: 0.6 }, { kind: 'gate', m: 2, hop: 3.5, w: 0.6 },
-    { kind: 'lid', m: 0, hop: 2, w: 4 }, { kind: 'lid', m: 0, hop: 4, w: 11 },
-    { kind: 'deck', m: -6, hop: 1, w: 5 }, { kind: 'deck', m: 6, hop: 1, w: 5 },
-    { kind: 'deck', m: -5, hop: 2, w: 3 }, { kind: 'deck', m: -5, hop: 3, w: 4 },
-    { kind: 'deck', m: 5, hop: 2, w: 4 }, { kind: 'deck', m: 5.5, hop: 3, w: 3 },
-    { kind: 'deck', m: 0, hop: 3, w: 2 },
-    { kind: 'pad', m: -8.5 }, { kind: 'pad', m: 8.5 },
-    { kind: 'ring', m: -3.5, hop: 2.5 }, { kind: 'ring', m: 3.5, hop: 1 },
+    // ── THE CHUTE IS A CORRIDOR, SO ITS WALLS ARE IN THE FRAME ─────────────
+    //
+    // Everything about this room was authored OUTSIDE its own door: both gates at
+    // three and a half hops (above the spawn view's ceiling), both banks at ±6
+    // modules, and the only thing at the centre a lid at two hops. The middle
+    // third held 2% of the ink — the throat of a chute with no throat visible.
+    // The chute is now low, narrow and in the middle: two posts you run between,
+    // a floor that reaches under them, and the banks pushed to the wings.
+    { kind: 'deck', m: 0, hop: 1, w: 3 },               // the throat's floor
+    { kind: 'post', m: -2, hop: 2 }, { kind: 'post', m: 2, hop: 2 },
+    { kind: 'lid', m: 0, hop: 3, w: 4 },                // the throat's own lid
+    // The two banks must not be each other's reflection: the chute's whole
+    // claim is that one side of the throat is safer, and a mirrored room has no
+    // safer side. The left is a three-step flight; the right is a single shelf.
+    { kind: 'deck', m: -5.5, hop: 1, w: 3 }, { kind: 'deck', m: -5.5, hop: 2, w: 3 },
+    { kind: 'deck', m: -6.5, hop: 3, w: 2 },
+    { kind: 'deck', m: 5.5, hop: 2, w: 4 },
+    { kind: 'deck', m: 5.5, hop: 1, w: 2 },
+    { kind: 'pad', m: -9 }, { kind: 'pad', m: 9 },
+    { kind: 'ring', m: -1, hop: 2 }, { kind: 'ring', m: 3.5, hop: 1 },
   ],
 
   // ══ 10 · PINCER · CROSSFIRE ══════════════════════════════════════════════
@@ -398,17 +689,42 @@ export const SLOT_PLANS = Object.freeze([
   // is legible in a window — which is why it is the last pincer before the
   // warden.
   [
-    { kind: 'deck', m: -6, hop: 2, w: 9 },              // the left bar
-    { kind: 'deck', m: 6, hop: 3, w: 9 },               // the right bar
-    { kind: 'deck', m: -1.5, hop: 1, w: 3 }, { kind: 'deck', m: 2, hop: 1, w: 2.5 },
-    { kind: 'deck', m: -7.5, hop: 1, w: 2.5 }, { kind: 'deck', m: -7.5, hop: 2, w: 2.5 },
-    { kind: 'deck', m: 7.5, hop: 1, w: 2 }, { kind: 'deck', m: 7.5, hop: 2, w: 2.5 },
-    { kind: 'deck', m: 8.5, hop: 3, w: 2.5 },
-    { kind: 'lid', m: -6, hop: 4, w: 7 }, { kind: 'lid', m: 6, hop: 4, w: 7 },
-    { kind: 'block', m: -1, hop: 2 }, { kind: 'block', m: 1, hop: 3 },
-    { kind: 'pad', m: -9.5 }, { kind: 'pad', m: 9.5 },
+    // ── "LOOK UP" NEEDS SOMETHING TO LOOK UP AT, IN FRAME ────────────────
+    //
+    // The one thing this room asks of the player is to raise their eyes, and it
+    // put its only vertical mass at ±960 (outside the lens) and its lids at four
+    // hops (above the frame). Measured: 11% weenie, none of it central. There is
+    // now a single tall shelf standing ON the room's floor, dead centre, with its
+    // top and the lid above it both inside the window — so the room's instruction
+    // is actually in the room.
+    // ── AN X, ACTUALLY ─────────────────────────────────────────────────────
+    //
+    // The plan line above has said "the room's shape is an X" for two chunks
+    // while the furniture built a central shelf, a lid over it, and a stack on
+    // the right — which is slot 2's picture, not an X. Measured: 0.858 against
+    // slot 3 and 0.856 against slot 2, the two worst pairs in the act. A room
+    // named for a shape it does not build is exactly the "generated repetition"
+    // this chunk exists to remove.
+    //
+    // So the X is built out of its own strokes: a flight rising right-to-left
+    // and a flight rising left-to-right, crossing at the room's centre. Each
+    // stroke is three steps of rising height, so the two arms are READ as
+    // diagonals — a step at -4.5/1 under a step at -2.5/2 under the centre
+    // crossing, and its mirror on the other side. The crossing point is the one
+    // place both routes meet, which is what makes it a fight.
+    { kind: 'deck', m: -4.5, hop: 1, w: 2 },            // stroke one, rising left
+    { kind: 'deck', m: -2.5, hop: 2, w: 2 },
+    { kind: 'deck', m: -0.5, hop: 3, w: 2 },            // the crossing
+    { kind: 'deck', m: 4.5, hop: 1, w: 2 },             // stroke two, rising right
+    { kind: 'deck', m: 2.5, hop: 2, w: 2 },
+    { kind: 'deck', m: 0.5, hop: 3, w: 2 },             // the crossing, other side
+    // The two low shoulders keep the X off the floor: without them the arms
+    // float and the room is four shelves in a void rather than a crossing.
+    { kind: 'deck', m: -6.5, hop: 1, w: 2 },
+    { kind: 'deck', m: 6.5, hop: 1, w: 2 },
+    { kind: 'block', m: 0, hop: 1 },                    // the deletable centre
+    { kind: 'pad', m: -8 }, { kind: 'pad', m: 8 },
     { kind: 'ring', m: 0, hop: 2 },
-    { kind: 'post', m: -8.5, hop: 1 }, { kind: 'post', m: 8.5, hop: 1 },
   ],
 
   // ══ 11 · CLIMB · THE ASCENT ══════════════════════════════════════════════
@@ -417,16 +733,39 @@ export const SLOT_PLANS = Object.freeze([
   // floor, which is the difference between a climb and a guess. The second way
   // up is short and on the other side, so the room cannot be camped.
   [
-    { kind: 'deck', m: 6.5, hop: 1, w: 5 }, { kind: 'deck', m: 4.5, hop: 2, w: 5 },
-    { kind: 'deck', m: 6.5, hop: 3, w: 4 }, { kind: 'deck', m: 4.5, hop: 4, w: 4 },
-    { kind: 'deck', m: 0, hop: 4, w: 7 },               // the bridge
-    { kind: 'deck', m: 0, hop: 2, w: 4 },               // the landing under it
-    { kind: 'deck', m: -7, hop: 1, w: 4 }, { kind: 'deck', m: -5, hop: 2, w: 4 },
-    { kind: 'deck', m: -3, hop: 3, w: 3 },
-    { kind: 'post', m: -1, hop: 3 },
-    { kind: 'pad', m: -9 }, { kind: 'pad', m: 9 },
-    { kind: 'ring', m: 0, hop: 3 }, { kind: 'ring', m: -8, hop: 3 },
-    { kind: 'block', m: 8.5, hop: 1 }, { kind: 'block', m: -8.5, hop: 1 },
+    // ── A CLIMB NEEDS ITS FOOT IN THE FRAME ───────────────────────────────
+    //
+    // Measured against the real camera: 3.9% of the spawn window, the emptiest
+    // room in the game. Every piece was authored at |m| >= 3 and the two centre
+    // pieces at TWO and FOUR hops — above the window's top. The tower is now the
+    // room's base: a broad foot at one hop in the middle, the tower rising off
+    // its right end, and the long climb off its left. The summit is still on
+    // screen from the floor, which was the room's whole promise.
+    // ── THE TOWER NEEDED A PLINTH, NOT A FLOOR ────────────────────────────
+    //
+    // The foot was `m:0, hop:1, w:5` — a floor across the middle, which the
+    // spawn court necessarily turns into two symmetric banks. Measured against
+    // the other eleven slots, that made slot 11 THE room everyone resembled
+    // (0.86-0.88 against six different slots): a tower on a central floor is
+    // the same picture as a lid on a central floor, once the floor is cut.
+    //
+    // So the tower gets what a tower actually stands on: a PLINTH under its own
+    // foot, not a floor under the player's. The court stays empty — which is
+    // the point of a court, you launch out of it — and the room's mass is a
+    // single massed base on the right with the climb hanging off it. That is a
+    // room with a silhouette, not a room with a floor.
+    { kind: 'deck', m: 2.2, hop: 1, w: 3.5 },           // THE TOWER'S PLINTH
+    { kind: 'deck', m: 3.5, hop: 1, w: 3 },             // the tower's base
+    { kind: 'deck', m: 3.5, hop: 2, w: 3 },
+    { kind: 'deck', m: 3.5, hop: 3, w: 2 },             // the summit, visible from spawn
+    { kind: 'deck', m: -3.5, hop: 1, w: 2 },            // the long way up, on the left
+    { kind: 'deck', m: -5, hop: 2, w: 3 },
+    { kind: 'deck', m: -5, hop: 3, w: 2 },
+    { kind: 'post', m: -1.5, hop: 3 },                  // the tower's neighbour
+    { kind: 'lid', m: 3.5, hop: 4, w: 4 },              // the ceiling of the climb
+    { kind: 'pad', m: -7.5 }, { kind: 'pad', m: 7 },
+    { kind: 'ring', m: 0, hop: 2 }, { kind: 'ring', m: -6.5, hop: 3 },
+    { kind: 'block', m: 6, hop: 1 },
   ],
 
   // ══ 12 · ARENA · WARDEN BOX ══════════════════════════════════════════════
@@ -435,11 +774,24 @@ export const SLOT_PLANS = Object.freeze([
   // warden fights in the middle of all of them, and the room is a catalogue you
   // can read at a glance — the only fair way to open the act's final door.
   [
-    { kind: 'deck', m: -6, hop: 1, w: 4 }, { kind: 'deck', m: 6, hop: 1, w: 3 },
-    { kind: 'deck', m: -3, hop: 1, w: 2.5 }, { kind: 'deck', m: 3, hop: 1, w: 2 },
-    { kind: 'deck', m: -5, hop: 2, w: 3 }, { kind: 'deck', m: 5, hop: 2, w: 4 },
-    { kind: 'post', m: -2.5, hop: 4, w: 0.6 }, { kind: 'post', m: 2.5, hop: 4, w: 0.6 },
-    { kind: 'deck', m: 0, hop: 4, w: 5 },               // the arch
+    // ── THE LAST ROOM IS A STAGE, NOT A MARGIN ────────────────────────────
+    //
+    // The catalogue was authored as two banks and two posts, all of it at |m| >=
+    // 2.5, and the arch it is named for was at FOUR hops — above the spawn view.
+    // The room measured 0% in the middle third: the act's final door opened onto
+    // two edges of furniture and a void. The warden's floor is now the middle of
+    // the room, the arch stands on it at three hops where you can see all of it,
+    // and the catalogue pieces hang off the floor's two ends, unevenly.
+    { kind: 'deck', m: -1, hop: 1, w: 5 },               // THE WARDEN'S FLOOR
+    { kind: 'post', m: -3, hop: 3 }, { kind: 'post', m: 1.5, hop: 3 },
+    { kind: 'deck', m: -0.75, hop: 3, w: 4 },            // the arch, ON the floor
+    { kind: 'deck', m: -3, hop: 1, w: 2 }, { kind: 'deck', m: -3, hop: 2, w: 2 },
+    { kind: 'deck', m: 3.5, hop: 1, w: 3 },              // the right-hand catalogue
+    { kind: 'deck', m: 3.5, hop: 2, w: 3 },
+    { kind: 'deck', m: 6.5, hop: 2, w: 3 }, { kind: 'deck', m: 6.5, hop: 3, w: 3 },
+    { kind: 'lid', m: 6.5, hop: 4, w: 3 },
+    { kind: 'deck', m: -6, hop: 2, w: 3 }, { kind: 'deck', m: -6, hop: 3, w: 3 },
+    { kind: 'lid', m: -6, hop: 4, w: 3 },
     { kind: 'deck', m: -7, hop: 2, w: 3 }, { kind: 'deck', m: -7, hop: 3, w: 4 },
     { kind: 'lid', m: -7, hop: 3, w: 4 }, { kind: 'lid', m: 7, hop: 3, w: 4 },
     { kind: 'deck', m: 8.5, hop: 3, w: 2 }, { kind: 'deck', m: 7.5, hop: 4, w: 3 },

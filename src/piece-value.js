@@ -51,6 +51,28 @@ export function contrast(a, b) {
 export const VALUE_CONTRACT = Object.freeze({
   surfaceVsGround: 4.5,
   surfaceVsStrata: 2.6,
+  // ── THE FOURTH AND FIFTH TIERS: TOP AND FOOT ────────────────────────────
+  //
+  // The contract had three tiers and the rendered frames showed why three is not
+  // enough. `surface` is the FRONT FACE of a box — but a box whose front face is
+  // the only thing you draw is a CARD. In the chunk-10 screenshots the blocks
+  // were pale rectangles lying flat against an illustrated backdrop, and the
+  // backdrop — being detailed — won the frame against the thing the player has
+  // to judge distances on.
+  //
+  // Two more planes fix it, and both are measurable:
+  //
+  //   TOP    catches the key light. Must read clearly lighter than the face
+  //          (1.6:1) — below that the strip disappears at gameplay scale, which
+  //          is exactly what the first attempt did with a non-proportional strip.
+  //   FOOT   occlusion where it meets the floor. Must read darker than the face
+  //          (1.35:1) so the block is planted, not pasted.
+  //
+  // Neither may approach the walk line: the walk line is the brightest thing in
+  // the room and the player's own highlights are measured against it.
+  topVsSurface: 1.6,
+  footVsSurface: 1.35,
+  walkLineVsTop: 1.05,
   // REVISED after measurement — and the revision is the design lesson.
   //
   // The first draft demanded 1.8 between STRATA and GROUND, on the theory that
@@ -81,34 +103,41 @@ export const VALUE_CONTRACT = Object.freeze({
 export const SCENE_VALUE = Object.freeze({
   // twilight — a cold blue night, white-hot edges. The original pitch.
   twilight: Object.freeze({
-    surface: '#7789b3', strata: '#2b3252', ground: '#080b13',
+    surface: '#7789b3', top: '#c3d0ee', foot: '#3e4868', strata: '#2b3252', ground: '#080b13',
     walkLine: '#f2f7ff', danger: '#ff4d6d', lead: '#a8bde6',
   }),
   // tokyo — teal glass and neon. Reads as wet stone, not as twilight.
   tokyo: Object.freeze({
-    surface: '#3ea294', strata: '#13393a', ground: '#05100f',
+    surface: '#3ea294', top: '#8fe4d2', foot: '#1a4b47', strata: '#13393a', ground: '#05100f',
     walkLine: '#ccffef', danger: '#ff5470', lead: '#7fe0cd',
   }),
   // foundry — rust and furnace light. Warm, heavy, low.
   foundry: Object.freeze({
-    surface: '#c4753f', strata: '#4c2a1e', ground: '#0f0706',
+    surface: '#c4753f', top: '#f0a86a', foot: '#5c3520', strata: '#4c2a1e', ground: '#0f0706',
     walkLine: '#ffe3bb', danger: '#ffd23f', lead: '#ff8a4c',
   }),
   // manga — ink on paper. The one scene that inverts: surface is LIGHT, so the
   // walk line cannot be brighter than the surface. It goes DARK instead, which
   // is also the correct comic-book read: a hard ink rule under a white plate.
+  //
+  // The TOP plane inverts with it. A white plate cannot have a lighter top —
+  // the first attempt at `#ffffff` measured 1.14 : 1 and the contract caught it
+  // ("top vs surface 1.14 < 1.6"). In an inverted scheme the lit plane is the
+  // one the light does NOT hit: a grey top plane under a white face reads as
+  // thickness exactly the way a white top over a grey face does in the other
+  // five scenes. The FOOT stays dark for the same reason it is dark everywhere.
   manga: Object.freeze({
-    surface: '#eff0f5', strata: '#6f6f80', ground: '#141419',
+    surface: '#eff0f5', top: '#a6a7b6', foot: '#8e8fa0', strata: '#6f6f80', ground: '#141419',
     walkLine: '#141419', danger: '#ff2f52', lead: '#4a4a58',
   }),
   // synth — ultraviolet dusk, magenta horizon.
   synth: Object.freeze({
-    surface: '#9a6bd8', strata: '#2e2149', ground: '#08050f',
+    surface: '#9a6bd8', top: '#d6b4ff', foot: '#452a6b', strata: '#2e2149', ground: '#08050f',
     walkLine: '#ffe9ff', danger: '#ff5ec4', lead: '#d2a6ff',
   }),
   // void — almost no light at all. Surface carries the frame.
   void: Object.freeze({
-    surface: '#5f8ad0', strata: '#1d2b45', ground: '#03050b',
+    surface: '#5f8ad0', top: '#a8c4f2', foot: '#26395c', strata: '#1d2b45', ground: '#03050b',
     walkLine: '#e6f1ff', danger: '#7fd4ff', lead: '#8fb2e8',
   }),
 });
@@ -126,6 +155,16 @@ export function valueReport(scene) {
   need('surface vs strata', contrast(v.surface, v.strata), C.surfaceVsStrata);
   need('strata vs ground', contrast(v.strata, v.ground), C.strataVsGround);
   need('walk line vs surface', contrast(v.walkLine, v.surface), C.walkLineVsSurface);
+  // A volume needs its top plane and its foot to actually separate from the face.
+  // `contrast` is symmetric, so this one check covers both a light top over a
+  // dark face (five scenes) and a dark top under a light face (manga).
+  need('top vs surface', contrast(v.top, v.surface), C.topVsSurface);
+  need('foot vs surface', contrast(v.surface, v.foot), C.footVsSurface);
+  // ...and the walk line must still be the brightest thing, or the top plane
+  // starts competing with the line the player judges landings by.
+  if (contrast(v.walkLine, v.top) < C.walkLineVsTop) {
+    out.push(`${scene}: walk line ${contrast(v.walkLine, v.top).toFixed(2)} is darker than the top plane`);
+  }
   return out;
 }
 

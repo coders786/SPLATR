@@ -38,6 +38,17 @@ export const EDGE_MARGIN = 180;
  */
 export const SPAWN_ZONE = Object.freeze({ x: -HOP, y: -HOP, w: HOP * 2, h: HOP * 2 });
 
+/**
+ * THE CUBE'S OWN FOOTPRINT — one constant, shared, never copied.
+ *
+ * The spawn WELL (±320) keeps walls out of the player's first breath. The CUBE
+ * (46 px each side) keeps anything at all out of the player's body. They are
+ * different rules with different exemptions, and an earlier version of this
+ * work had a private copy in three modules; they drifted and the cube spawned
+ * inside its own floor.
+ */
+export const CUBE_HALF = 46;
+
 /** The kit. `solid` pieces stop the cube; `pad`/`ring` are read by hand. */
 export const KIT = Object.freeze({
   plinth: Object.freeze({ solid: true, w: [120, 320], h: [48, 48] }),

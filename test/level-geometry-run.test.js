@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun } from '../src/run.js';
-import { SCENE_ARCHETYPES, SCENE_KIT, validateSheet } from '../src/level-geometry.js';
+import { SCENE_ARCHETYPES, SCENE_KIT, validateSheet, rectIsGround } from '../src/level-geometry.js';
 
 /** Remove every live body and tick once, which is how a level is cleared here. */
 const clearLevel = (run) => {
@@ -98,7 +98,11 @@ test('no run ever rejects a room, and no furniture lands on the spawn', () => {
   for (const seed of [1, 2, 3, 17, 41, 88]) {
     const events = walk(seed, 12, ({ level, state }) => {
       for (const piece of state.geometry.pieces) {
-        // The spawn is the one place in the arena that can never hold furniture.
+        // The spawn is the one place in the arena that can never hold OBSTRUCTION.
+        // A floor the player stands on is not obstruction — see `rectIsGround`,
+        // which is the same predicate the validator uses. Asking the question a
+        // third time with a hand-written box is how the rule drifted twice.
+        if (rectIsGround(piece)) continue;
         const onSpawn = piece.x < 320 && piece.x + piece.w > -320 && piece.y < 320 && piece.y + piece.h > -320;
         assert.equal(onSpawn, false, `seed ${seed} L${level}: ${piece.tag} is on the spawn`);
       }

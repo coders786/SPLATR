@@ -26,10 +26,10 @@ export const GEOMETRY_ARENA = Object.freeze({ x: -2400, y: -3300, w: 4800, h: 36
 // them, and a planner that imported this file would close an import cycle
 // (geometry → planner → geometry). They are re-exported here so every existing
 // caller keeps importing this module and nothing else.
-export { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, KIT_TAGS, GRID, makePiece, snap } from './level-kit.js';
+export { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, KIT_TAGS, GRID, makePiece, snap, CUBE_HALF } from './level-kit.js';
 // Re-exporting does not create local bindings, and this module uses every one
 // of these, so it imports them as well.
-import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, GRID, makePiece, snap } from './level-kit.js';
+import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, GRID, makePiece, snap, CUBE_HALF } from './level-kit.js';
 import { buildRoom, variantRoom, ROOM_BEATS, planForSlot, setFor as setPlanFor } from './room-plans.js';
 
 /**
@@ -278,7 +278,48 @@ export function layOut(archetype, lane, jitter = 0, sceneKit = null) {
  */
 
 /** Does this piece overlap the spawn's no-build zone? */
+/**
+ * IS THIS PIECE THE GROUND?
+ *
+ * The spawn no-build zone exists so the cube is never ejected by furniture on
+ * its own start square. That rule is right for a wall or a shelf and wrong for
+ * a FLOOR: the player spawns *above* the ground, and a raised terrace that
+ * reaches the ground cannot trap anyone inside it.
+ *
+ * This matters more than it looks. Applied to floors, the rule silently deleted
+ * every central bank in the game — the solver dropped the bar, the room kept
+ * only its two wings, and the result was the thing the player complained about:
+ * a floorless room with two lumps at the edges and a void in the middle.
+ *
+ * `GROUND_TOP` is the highest a surface may be and still count as ground: one
+ * hop, i.e. a terrace you step onto rather than a ceiling you duck under.
+ */
+export const GROUND_TOP = -HOP;
+const GROUND_TOLERANCE = 60;
+
+/**
+ * THE CUBE'S OWN SQUARE.
+ *
+ * A player is 46 px wide and stands ON the ground, occupying y -46..0. Ground
+ * that covers this square is a floor the player is born inside — measured, it
+ * made the cube start embedded in its own plinth. So the spawn square stays
+ * open even for ground: a floor may come right up to it and must not cross it.
+ */
+
+export function rectIsGround(p) {
+  // Reaches the world floor (y = 0, which is 60 px below the lane's bottom).
+  const reachesGround = p.solid !== false && p.y + p.h >= -GROUND_TOLERANCE;
+  if (!reachesGround || p.y < GROUND_TOP) return false;
+  return true;
+}
+
+/** Does this piece cover the 92 px the player occupies at y -46..0? */
+export function rectCoversCube(p) {
+  return p.x < CUBE_HALF && p.x + p.w > -CUBE_HALF;
+}
+
 function rectTouchesSpawn(p) {
+  if (rectIsGround(p)) return false;
   const z = SPAWN_ZONE;
   return p.x < z.x + z.w && p.x + p.w > z.x && p.y < z.y + z.h && p.y + p.h > z.y;
 }
@@ -304,6 +345,16 @@ export function validateSheet(pieces = [], arena = GEOMETRY_ARENA) {
   // purpose (the cube plus a full hop in each direction) because the player can
   // also be standing anywhere near there when a level begins.
   for (const [i, p] of pieces.entries()) {
+    // TWO RULES, NOT ONE.
+    //
+    // The WELL (±320) keeps walls out of the player's first breath. The CUBE
+    // (92 px) keeps anything at all out of the player's body. Ground is exempt
+    // from the well — otherwise no room could have a floor in its own middle —
+    // and never exempt from the cube.
+    if (rectCoversCube(p) && p.solid !== false && p.y + p.h > -HOP * 0.5
+      && p.y < 0) {
+      problems.push(`${i}:${p.tag ?? '?'} covers the player's spawn square`);
+    }
     if (rectTouchesSpawn(p)) problems.push(`${i}:${p.tag ?? '?'} overlaps the spawn no-build zone`);
   }
   for (const [i, p] of pieces.entries()) {

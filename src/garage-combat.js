@@ -18,6 +18,15 @@ export function createGarageCombat(){
   const eq=normalizeEquipment(equipment),next=JSON.stringify(eq);if(run&&key===next)return;
   disposeRun();key=next;age=0;state.hits=0;state.manual=0;state.drag=null;
   run=createRun(712,(type,d)=>{if(type==='cut'&&targets.some(t=>t.id===d.entityId)){state.hits++;respawn.set(d.entityId,60);}}, {waveMode:true,continuous:true,equipment:eq});
+  // THE PRACTICE RANGE IS A PRACTICE RANGE.
+  //
+  // This is an isolated run with two pinned dummies on a flat lane; it is not a
+  // level. It was inheriting the live level's furniture, which was harmless while
+  // rooms were empty and became a real blocker the moment rooms gained floors: a
+  // bank between the cube and the dummy stopped every practice shot, and the
+  // Garage reported no hits. The arena is cleared, exactly as the practice
+  // contract already claims ("no credits, no stakes — real gear against dummies").
+  run.world.setGeometry([]);
   for(const e of [...run.combat.enemies.values()])run.combat.remove(e);
   // Keep the director's wave alive while the visible practice targets respawn.
   run.combat.add({id:'garage/sentinel',kind:'fang',x:2200,y:-3000,pinned:true,delay:999999,wave:true});

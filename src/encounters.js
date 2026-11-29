@@ -57,14 +57,26 @@ export function planEncounter(seed,number,player={x:0,y:0},intensity=0){
  let n=((seed>>>0)^Math.imul(brief.number,2654435761))>>>0;
  const random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
  const formation=['ladder','chevron','split'][Math.floor(random()*3)],positions=[];
- // CHUNK 1: the arena grew ~30% on both axes; the formation grid grew with it
- // so early waves spread across the new sightlines instead of clustering in the
- // old 1800px band. Counts (plan.total) are unchanged -- only spacing moved.
- const ARENA_SCALE=1.3;
+ // ── THE FORMATION MUST FIT THE ROOM, NOT THE ARENA ──────────────────────
+ //
+ // CHUNK 1 scaled this grid up 1.3x when the ARENA grew. That was the wrong
+ // axis to scale: the arena is 3600 px tall, but a room's furniture only reaches
+ // about 950 px above the floor (the four-hop ceiling is -1168). Measured in a
+ // real run, enemies were spawning at y -1425 while the room's highest piece was
+ // at -848 — 577 px of empty sky — so two thirds of every wave arrived from
+ // nowhere and the ones that did land stood on nothing.
+ //
+ // The fix is not to shrink the arena. It is to generate the formation in the
+ // band the rooms actually occupy: five rows of 150 px starting ONE row above
+ // the floor (-260), which is visible, reachable, and inside the spawn frame.
+ // The last row (-1100) is at the room's top hop, so a wave can still be above
+ // you — it just cannot be beyond the ceiling.
+ const ARENA_SCALE=1;
+ const ROW_Y=-260, ROW_STEP=150, ROWS=6, COL_X=-650, COL_STEP=260, COLS=6;
  // 36 cells leave slack for a player-clearance exclusion even at the 30-body cap.
- for(let row=0;row<6;row++)for(let col=0;col<6;col++){
-  const x=(formation==='split'?(col<3?-1:1)*(210+Math.abs(col-(col<3?2:3))*230)*ARENA_SCALE:(-650+col*260)*ARENA_SCALE)+(random()-.5)*24*ARENA_SCALE;
-  const y=-200*ARENA_SCALE-row*180*ARENA_SCALE+(formation==='chevron'?-Math.abs(col-2.5)*16*ARENA_SCALE:0)+(random()-.5)*14*ARENA_SCALE;
+ for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+  const x=(formation==='split'?(col<3?-1:1)*(210+Math.abs(col-(col<3?2:3))*230)*ARENA_SCALE:(COL_X+col*COL_STEP)*ARENA_SCALE)+(random()-.5)*24*ARENA_SCALE;
+  const y=(ROW_Y-row*ROW_STEP)*ARENA_SCALE+(formation==='chevron'?-Math.abs(col-2.5)*16*ARENA_SCALE:0)+(random()-.5)*14*ARENA_SCALE;
   if(Math.hypot(x-player.x,y-player.y)>=205)positions.push({x,y});
  }
  // Candidate slack is deterministic, not a random retry loop. This fallback is

@@ -64,6 +64,11 @@ test('the art engine mirrors the palette exactly', async () => {
   assert.ok(mirrored, 'the engine must expose PIECE_MATERIAL for this pin');
   for (const [scene, v] of Object.entries(SCENE_VALUE)) {
     assert.equal(mirrored[scene].mass, v.surface, `${scene} mass/surface drifted`);
+    // The two planes that make a block a VOLUME. They were added after the
+    // rendered frames showed pale cards floating on a detailed backdrop; if
+    // either drifts, a boulder quietly turns back into a sticker.
+    assert.equal(mirrored[scene].top, v.top, `${scene} top plane drifted`);
+    assert.equal(mirrored[scene].foot, v.foot, `${scene} foot band drifted`);
     assert.equal(mirrored[scene].ground, v.ground, `${scene} ground drifted`);
     assert.equal(mirrored[scene].strata, v.strata, `${scene} strata drifted`);
     assert.equal(mirrored[scene].edge, v.walkLine, `${scene} walk line drifted`);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   KIT,
   KIT_TAGS,
+  rectIsGround,
   ARCHETYPES,
   SCENE_ARCHETYPES,
   SCENE_KIT,
@@ -151,7 +152,24 @@ test('geometry is deterministic per seed and level, and the seed only varies INS
     assert.equal(key.length, baseKey.length,
       `seed ${seed} changed the piece COUNT (${key.length} vs ${baseKey.length})`);
     // The vertical composition is the design; mirroring and nudging cannot move it.
-    assert.deepEqual(key.map((p) => [p[0], p[2]]), baseKey.map((p) => [p[0], p[2]]),
+    //
+    // Compared as a MULTISET per height, not as an ordered list. The sort key is
+    // (height, centre, tag), so two pieces at the same height on the same column
+    // — which happens whenever the solver mirrors a room whose left and right
+    // pieces are equidistant — can swap order between seeds without anything
+    // actually having moved. That is a tie-break artefact, not a composition
+    // change, and the assertion that catches real movement is the `drift` check
+    // below it.
+    const stack = (k) => {
+      const m = new Map();
+      for (const [tag, , y] of k) {
+        if (!m.has(y)) m.set(y, []);
+        m.get(y).push(tag);
+      }
+      return [...m.entries()].sort((a, b) => a[0] - b[0])
+        .map(([y, tags]) => [y, tags.sort().join('+')]);
+    };
+    assert.deepEqual(stack(key), stack(baseKey),
       `seed ${seed} changed which piece sits at which height`);
     // No piece wanders more than a few cells from its authored centre — in
     // whichever orientation the seed chose. The seed may MIRROR (that is how a
@@ -381,6 +399,13 @@ test('no level can spawn furniture on the player', () => {
     for (let local = 1; local <= 12; local++) {
       for (let seed = 1; seed <= 40; seed++) {
         for (const p of geometryFor(seed, scene, local).pieces) {
+          // A FLOOR IS NOT FURNITURE. A surface that reaches the ground and sits
+          // at or below one hop is what the player spawns ON; only a body that
+          // floats in the player's space can eject them. The test asks the same
+          // predicate the validator does, so the two can never drift apart —
+          // asking it twice, differently, is how this rule got out of sync once
+          // already.
+          if (rectIsGround(p)) continue;
           const overlaps = p.x < SPAWN_ZONE.x + SPAWN_ZONE.w && p.x + p.w > SPAWN_ZONE.x
             && p.y < SPAWN_ZONE.y + SPAWN_ZONE.h && p.y + p.h > SPAWN_ZONE.y;
           assert.equal(overlaps, false, `${scene} L${local} seed ${seed}: ${p.tag} is on the spawn`);

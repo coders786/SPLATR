@@ -3970,8 +3970,8 @@ function drawWorldArchitecture(c,id,tier,variant,p){
   }
  }
 }
-function drawEquipmentWorld(c,w,h,id,t=0,camera={},bake=null){
- if(!WORLD_SCENERY[id]){drawIndustrialDistrict(c,w,h,camera,41,1,t,bake);drawWorldIdentity(c,w,h,{world:id,time:t});return;}
+function drawEquipmentWorld(c,w,h,id,t=0,camera={},bake=null,slot=0){
+ if(!WORLD_SCENERY[id]){drawIndustrialDistrict(c,w,h,camera,41,1,t,bake);drawWorldIdentity(c,w,h,{world:id,time:t,slot});return;}
  const p=WORLD_SCENERY[id],x=Number.isFinite(camera.x)?camera.x:0,y=Number.isFinite(camera.y)?camera.y:0;
  const scale=Math.max(.65,Math.min(1.3,camera.scale||1)),u=Math.max(.4,Math.min(w/740,h/720))*scale;
  c.save();try{
@@ -3994,7 +3994,7 @@ function drawEquipmentWorld(c,w,h,id,t=0,camera={},bake=null){
  if(id==='tokyo')for(let i=0;i<8;i++){const px=((i*173+t*.6-x*.025)%(w+24)+w+24)%(w+24)-12,py=((i*97+t*1.6-y*.03)%(h+26)+h+26)%(h+26)-13;line2(c,'#88a5ba24',1,px,py,px-4,py+13);}
  // One quiet value veil seats architecture below live combat, without a shader.
  const shade=c.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.7);shade.addColorStop(0,id==='manga'?'#211d2310':'#080c1412');shade.addColorStop(1,id==='manga'?'#211d2330':'#080c1470');c.fillStyle=shade;c.fillRect(0,0,w,h);
- drawWorldIdentity(c,w,h,{world:id,time:t});
+ drawWorldIdentity(c,w,h,{world:id,time:t,slot});
  }finally{c.restore();}
 }
 function inkCrescent(c, x, y, tx, ty, width, color, bend = -.40, start = 0, end = 1) {
@@ -6738,9 +6738,9 @@ function createBackdrop(c,surface=null) {
     }
     c.restore();
   }
-  function world(v, seed, band, time=0, identity=true) {
+  function world(v, seed, band, time=0, identity=true, slot=0) {
     drawIndustrialDistrict(c,v.width,v.height,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale},seed,band,time,bake);
-    if(identity)drawWorldIdentity(c,v.width,v.height,{time});
+    if(identity)drawWorldIdentity(c,v.width,v.height,{time,slot});
   }
   function title(w, h, time) {
     const tall = w < h * 0.85;
@@ -6983,7 +6983,9 @@ function createBackdrop(c,surface=null) {
     c.restore();
     c.restore();
   }
-  return { world, title, bench,equipment:(w,h,id,time,camera)=>drawEquipmentWorld(c,w,h,id,time,camera,bake),dispose:()=>bake.clear(),bakeStats:()=>bake.stats() };
+  // `slot` is forwarded for the same reason `world` takes it: the backdrop is
+  // the room's far layer, and a fixed one makes twelve rooms one photograph.
+  return { world, title, bench,equipment:(w,h,id,time,camera,slot)=>drawEquipmentWorld(c,w,h,id,time,camera,bake,slot),dispose:()=>bake.clear(),bakeStats:()=>bake.stats() };
 }
 
 // consolidated/renderer.js
@@ -8113,12 +8115,29 @@ function drawLevelFurniture(c, sheet, v, world, motion = true) {
  * identify the scene.
  */
 export const PIECE_MATERIAL = Object.freeze({
-  twilight: Object.freeze({ mass: '#7789b3', band: '#5f6f96', edge: '#f2f7ff', grain: 'rivet', rivet: '#a8bde6', ground: '#080b13', strata: '#2b3252' }),
-  tokyo: Object.freeze({ mass: '#3ea294', band: '#2f7d74', edge: '#ccffef', grain: 'seam', rivet: '#7fe0cd', ground: '#05100f', strata: '#13393a' }),
-  foundry: Object.freeze({ mass: '#c4753f', band: '#9a5a33', edge: '#ffe3bb', grain: 'brick', rivet: '#ff8a4c', ground: '#0f0706', strata: '#4c2a1e' }),
-  manga: Object.freeze({ mass: '#eff0f5', band: '#c9cad4', edge: '#141419', grain: 'halftone', rivet: '#141419', ground: '#141419', strata: '#6f6f80' }),
-  synth: Object.freeze({ mass: '#9a6bd8', band: '#7b53b8', edge: '#ffe9ff', grain: 'seam', rivet: '#d2a6ff', ground: '#08050f', strata: '#2e2149' }),
-  void: Object.freeze({ mass: '#5f8ad0', band: '#4f74b0', edge: '#e6f1ff', grain: 'rivet', rivet: '#8fb2e8', ground: '#03050b', strata: '#1d2b45' }),
+  // ── WHY A BLOCK NEEDS FOUR VALUES, NOT TWO ──────────────────────────────
+  //
+  // The material used to be `mass` plus a `band` that measured 1.25 : 1 against
+  // it. On a 160 px bank that is 88% covered by one flat tone — and in the
+  // rendered frames it read exactly that way: pale lavender CARDS pasted over a
+  // richly painted backdrop. Interactivity was the least solid thing on screen.
+  //
+  // A lit volume needs four planes, because the eye reads a box by the VALUE
+  // BREAK between them, not by outline:
+  //
+  //   top    catches the key light      lightest
+  //   face   the front face             the mass
+  //   foot   an occlusion band at the base   darker than face
+  //   side   the return face (right)    darkest
+  //
+  // Ordered so the top:side ratio is ~3:1 in luminance, which is what makes a
+  // 160 px slab read as standing UP out of the frame instead of lying on it.
+  twilight: Object.freeze({ top: '#c3d0ee', mass: '#7789b3', band: '#5f6f96', foot: '#3e4868', side: '#4a5474', edge: '#f2f7ff', grain: 'rivet', rivet: '#8fa2cc', ground: '#080b13', strata: '#2b3252' }),
+  tokyo: Object.freeze({ top: '#8fe4d2', mass: '#3ea294', band: '#2f7d74', foot: '#1a4b47', side: '#256b64', edge: '#ccffef', grain: 'seam', rivet: '#5fc0ad', ground: '#05100f', strata: '#13393a' }),
+  foundry: Object.freeze({ top: '#f0a86a', mass: '#c4753f', band: '#9a5a33', foot: '#5c3520', side: '#8a5030', edge: '#ffe3bb', grain: 'brick', rivet: '#b8663a', ground: '#0f0706', strata: '#4c2a1e' }),
+  manga: Object.freeze({ top: '#a6a7b6', mass: '#eff0f5', band: '#c9cad4', foot: '#8e8fa0', side: '#b4b5c2', edge: '#141419', grain: 'halftone', rivet: '#9a9bab', ground: '#141419', strata: '#6f6f80' }),
+  synth: Object.freeze({ top: '#d6b4ff', mass: '#9a6bd8', band: '#7b53b8', foot: '#452a6b', side: '#63428f', edge: '#ffe9ff', grain: 'seam', rivet: '#a97ee0', ground: '#08050f', strata: '#2e2149' }),
+  void: Object.freeze({ top: '#a8c4f2', mass: '#5f8ad0', band: '#4f74b0', foot: '#26395c', side: '#3a5480', edge: '#e6f1ff', grain: 'rivet', rivet: '#6f92c0', ground: '#03050b', strata: '#1d2b45' }),
 });
 
 /**
@@ -8142,19 +8161,58 @@ function drawSolidPiece(c, piece, x, y, w, h, scene = 'twilight') {
     poly2(c, '#04050a', [[x - 28, y + h + 4], [x + w + 28, y + h + 4], [x + w + 46, y + h + 16], [x - 46, y + h + 16]]);
     c.globalAlpha = 1;
   }
-  // The body, with the art's own outline weight.
+  // ── THE BODY IS THREE PLANES, AND EACH ONE IS DRAWN ─────────────────────
+  //
+  // This used to be `mass` + a `band` at the bottom. Measured in the render, a
+  // 160 px bank was 88% one flat tone: a pale card. The eye cannot tell how
+  // thick a slab is from a single value, so the whole level read as stickers
+  // over the backdrop — and the BACKDROP, being illustrated, won the frame
+  // against the thing the player is supposed to judge distances on.
+  //
+  // Now: a lit TOP strip (the plane facing the key light), the front FACE, a
+  // dark FOOT band where it meets the floor, and a shaded SIDE. The strip and
+  // the foot are what give it thickness; the outline closes it.
   poly2(c, mat.mass, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], INK.black, 3);
-  // The waist: a lighter band along the bottom third, which is where a light
-  // from above would NOT fall — so it reads as the underside of a lip, not as a
-  // highlight.
-  c.globalAlpha = 0.55;
-  poly2(c, mat.band, [[x + 2, y + h * (1 - trim)], [x + w - 2, y + h * (1 - trim)], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]);
+  // 1. THE TOP FACE. PROPORTIONAL, not a fixed strip.
+  //
+  // A 16 px strip on a 177 px slab is 9% of the piece — at the spawn camera's
+  // 0.69 scale that is 11 px, and the first attempt drew it and nobody could
+  // see it. The plane has to be a FRACTION of the piece for the piece to read
+  // as a volume at gameplay scale: a quarter of a bank is the plane you stand
+  // on, and it is the same fraction for a kerb and for a pillar, so the whole
+  // kit agrees about where the light is.
+  const topH = Math.max(10, h * 0.24);
+  poly2(c, mat.top, [[x + 2, y + 2], [x + w - 2, y + 2], [x + w - 2, y + topH], [x + 2, y + topH]]);
+  // A SECOND, SOFTER LIGHT under the top plane, so the face does not snap from
+  // highlight to mass in one hard step. Three values up the face is what makes
+  // the slab feel lit rather than painted.
+  c.globalAlpha = 0.34;
+  poly2(c, mat.top, [[x + 2, y + topH], [x + w - 2, y + topH], [x + w - 2, y + topH + h * 0.14], [x + 2, y + topH + h * 0.14]]);
+  c.globalAlpha = 1;
+  // The crease under the top plane: without it the plane is just a stripe.
+  c.globalAlpha = 0.5;
+  line(c, INK.black, 2, x + 2, y + topH, x + w - 2, y + topH);
+  c.globalAlpha = 1;
+  // 2. THE SIDE. One return face on the right, so the slab has a corner. It
+  //    runs the full height: a quarter-lit face with a dark right edge is the
+  //    cheapest, strongest "this is a box" cue there is.
+  if (w >= 110) {
+    const sideW = Math.max(8, w * 0.11);
+    c.globalAlpha = 0.9;
+    poly2(c, mat.side, [[x + w - sideW, y + 2], [x + w - 2, y + 2], [x + w - 2, y + h - 2], [x + w - sideW, y + h - 2]]);
+    c.globalAlpha = 1;
+  }
+  // 3. THE FOOT. A dark occlusion band at the base is the single strongest
+  //    "this is standing on that" cue in a 2D scene, and it is what the contact
+  //    shadow below only pretends to do.
+  c.globalAlpha = 0.6;
+  poly2(c, mat.foot, [[x + 2, y + h * (1 - trim)], [x + w - 2, y + h * (1 - trim)], [x + w - 2, y + h - 2], [x + 2, y + h - 2]]);
   c.globalAlpha = 1;
   // THE LIT EDGE. Two strokes: a wide soft one for weight, a thin bright one on
   // top of it for the read. One 5 px paper line (the previous version) was as
   // bright as the hero's own highlights and pulled the eye off the player.
-  line(c, mat.edge, 5, x + 1, y + 2.5, x + w - 1, y + 2.5);
-  c.globalAlpha = 0.55;
+  line(c, mat.edge, 4, x + 1, y + 2.5, x + w - 1, y + 2.5);
+  c.globalAlpha = 0.5;
   line(c, mat.edge, 2, x + 1, y + 1, x + w - 1, y + 1);
   c.globalAlpha = 1;
   // THE GRAIN, so a long plinth is a WALL and not a bar of colour.
@@ -9249,8 +9307,13 @@ function createRenderer(c, viewport) {
     // "Pro Void" flew every level in the void. The backdrop now follows the
     // scene the run's level belongs to (`state.scene`, set by the cadence), and
     // twilight keeps the procedural `back.world` it always had.
-    else if (["tokyo", "foundry", "manga", "synth", "void"].includes(s.scene)) back.equipment(w,h,s.scene,motion?time:0,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale});
-    else back.world(v, s.seed, s.band,motion?time:0,!s.visualTutorial);
+    // AND THE SLOT IS THE ROOM'S. `drawWorldIdentity` painted one landmark at
+    // one place for all twelve rooms of every act, so six screenshots of six
+    // different rooms shared a backdrop pixel for pixel — the repetition the
+    // silhouette gate was built to catch, hiding in the layer the gate does not
+    // read. The slot now reaches the backdrop and the landmark moves.
+    else if (["tokyo", "foundry", "manga", "synth", "void"].includes(s.scene)) back.equipment(w,h,s.scene,motion?time:0,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale},s.geometry?.local);
+    else back.world(v, s.seed, s.band,motion?time:0,!s.visualTutorial,s.geometry?.local);
     // CHUNK 2/3: the sky breaks before the words do. The meter is on the run;
     // once the event is spent the sky stays in shards for the rest of the run.
     if (s.arenaMode === 'SHATTERED' || s.shatter > 0) {
@@ -10856,10 +10919,25 @@ export function drawTrainingCard(ctx, width = 280, height = 150, {
   } finally { ctx.restore(); }
 }
 /** Shared arena / shop landmark. Decorative only: never a collision surface. */
-export function drawWorldIdentity(c,w,h,{world='twilight',time=0,motion=true,sector=1}={}){
+export function drawWorldIdentity(c,w,h,{world='twilight',time=0,motion=true,sector=1,slot=0}={}){
  const t=motion?time:0,id=['tokyo','foundry','manga','synth','void'].includes(world)?world:'twilight';
  const colors={twilight:['#83acb7','#d8b97e','#182c39'],tokyo:['#83b5c8','#b1e5dc','#152d42'],foundry:['#bc7154','#ffc084','#38242c'],manga:['#605a54','#665f55','#beb19a'],synth:['#aa739d','#f1b0ca','#34213f'],void:['#737cae','#b4c0ec','#141c30']}[id];
- c.save();try{const scale=Math.min(w/740,h/650);c.translate((w-1000*scale)/2,Math.max(0,(h-650*scale)*.25));c.scale(scale,scale);const [edge,light,mass]=colors;
+ c.save();try{const scale=Math.min(w/740,h/650);
+ // ── ONE LANDMARK, TWELVE PLACEMENTS ──────────────────────────────────────
+ // The identity drawing is the room's FAR BACKGROUND: a place you fight in
+ // front of. Painted at fixed coordinates it made every room in an act the
+ // same photograph, which is exactly what the twelve-up contact sheet showed
+ // (six different rooms, one backdrop, pixel for pixel). The structure is not
+ // rebuilt — the slots are the same, in the same scene's materials — but each
+ // slot shows a DIFFERENT PART of the district, because the arena is a slice
+ // of a city and not a diorama of one wall.
+ //
+ // The offsets are authored, not random: -1..+1 of a 1000-unit frame, and they
+ // step so that two adjacent slots never land on the same view.
+ const SLOT_SHIFT=[0,.34,-.28,.52,-.46,.18,.66,-.62,.42,-.12,.74,-.74];
+ const shift=SLOT_SHIFT[((slot|0)%12+12)%12];
+ c.translate((w-1000*scale)/2-Math.abs(shift)*w*.42,Math.max(0,(h-650*scale)*.25)+shift*scale*95);
+ c.scale(scale,scale);const [edge,light,mass]=colors;
  const path=(pts,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();};
  const ring=(x,y,r,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();};
  const disk=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();};
