@@ -43,7 +43,9 @@
  */
 import { ROOM_FORMS } from './room-forms.js';
 import { assemble } from './room-frame.js';
-import { laneFor, GEOMETRY_ARENA } from './level-geometry.js';
+import { rasterScene } from '../tools/room-sketch.mjs';
+import { measureLevel, gateLevel, gateRegions } from '../tools/level-study.mjs';
+import { laneFor, GEOMETRY_ARENA, validateSheet } from './level-geometry.js';
 
 /** The six acts, and the form each one speaks in. */
 export const ACT_FORMS = Object.freeze({
@@ -157,7 +159,7 @@ const MIN_GAP_PX = 76;
  *   pierce  cuts openings through the side masses -- doorways, which is what
  *           makes a mass read as a building instead of as a bar.
  */
-export function applyAxis(form, axis) {
+export function applyAxis(form, axis, { variant = 0 } = {}) {
   const out = [];
   for (const r of form) {
     let { x, y, w, h } = r;
@@ -310,8 +312,34 @@ export function applyAxis(form, axis) {
     const rr = out.filter((r) => isSideMass(r) && r.x + r.w >= 0.999).map((r) => 1 - r.x);
     const leftReach = lr.length ? Math.max(...lr) : 0;
     const rightReach = rr.length ? Math.max(...rr) : 0;
-    for (let i = 0; i < Math.min(axis.spans, fresh.length); i += 1) {
-      const y = fresh[i];
+    // ── A VARIANT IS A DIFFERENT READING OF THE SAME AXIS ────────────────
+    //
+    // The axis says what the room should be (how heavy its walls are, how many
+    // spans it carries, whether its core is built); the variant says HOW. The
+    // sheet tries variants in order and keeps the first whose compiled room
+    // actually passes the gates, so a form is never shipped in a state its own
+    // measurement rejects -- and two rooms of one act can differ by the reading
+    // as well as by the drawing.
+    // Variant 0 is the axis as written. Higher variants LIGHTEN it: each step
+    // removes one span, because the measured failures are over-building, not
+    // under-building -- `funnel` on `hard-b` came out at centre 0.371 against a
+    // 0.35 ceiling with its spans in, and at 0.249 with them out. Two spans in a
+    // room whose own pier already fills the middle is one span too many.
+    // ── A VARIANT MUST BE A DIFFERENT PICTURE ────────────────────────────
+    //
+    // The first version of this shifted the span list by one and dropped a span
+    // every second variant, and measured over `bridge`: v0 and v1 scored IoU
+    // 1.000, v2 and v3 scored 1.000, and every remaining pair sat at 0.89-0.95.
+    // A knob that does not change the picture cannot make two rooms distinct, so
+    // the assignment had nothing to choose between and the sheet kept its
+    // duplicates.
+    //
+    // The variant now moves the spans through the room's own empty bands in a
+    // stride that is coprime with the band count, and changes how many there are,
+    // so consecutive variants land their structure at genuinely different heights.
+    const spanBudget = Math.max(0, axis.spans + (variant % 3) - 1);
+    for (let i = 0; i < Math.min(spanBudget, fresh.length); i += 1) {
+      const y = fresh[(i * (1 + (variant % 3)) + variant) % Math.max(1, fresh.length)];
       const w = 0.30 + (i * 0.06);
       // Alternate: spring from the left wall, then from the right.
       //
@@ -359,10 +387,32 @@ export function applyAxis(form, axis) {
       // two of them, they overlapped the right wall, and the room failed G1 at
       // 32 and 64px. A clamp on an empty list is not a fallback, it is a
       // fabricated measurement, so the lists are checked for emptiness.
+      // ── A FORM WITH NO WALLS STILL HAS AN EDGE ────────────────────────
+      //
+      // `pillars`, `funnel` and `crown` are built entirely of INTERIOR masses:
+      // piers and shelves, with no side wall anywhere in the drawing. The span
+      // placer fell back to `nearLeft = 0`, so every generated span started at
+      // x=0 and ran straight through the first interior pier -- and the G5 pass
+      // then dropped the span, because a solid may not overlap a solid.
+      //
+      // That single fallback is why those three forms produced ONE compiled room
+      // from twelve different axes: `pillars` measured six axes to the identical
+      // geometry, `funnel` six, `crown` three. The axes were doing their work --
+      // the drawings differed, 7 rects against 11 -- and every added rect was
+      // being eaten downstream. Once a span is dropped, `spans` is a no-op and
+      // the room is the form as taught.
+      //
+      // A form with no wall gets one: the span springs from the frame's own edge
+      // and the piece it becomes IS the side wall. That is also what the
+      // references show -- a room bounded at both sides -- and it gives the
+      // axes something structural to build with instead of a pier to cut.
+      const hasLeftWall = out.some((r) => isSideMass(r) && r.x <= 0.001);
+      const hasRightWall = out.some((r) => isSideMass(r) && r.x + r.w >= 0.999);
       const leftFaces = out.filter((r) => isSideMass(r) && r.x <= 0.001).map((r) => r.x + r.w);
       const rightFaces = out.filter((r) => isSideMass(r) && r.x + r.w >= 0.999).map((r) => r.x);
       const nearLeft = leftFaces.length ? Math.max(...leftFaces) : 0;
       const nearRight = rightFaces.length ? Math.min(...rightFaces) : 1;
+      const wallW = 0.10;
       // ── SPRING FROM THE LIGHTER SIDE ───────────────────────────────────
       //
       // Alternating strictly left/right ignored which side was already built.
@@ -379,6 +429,28 @@ export function applyAxis(form, axis) {
       const rightWeight = out.filter((r) => isSideMass(r) && r.x + r.w >= 0.999)
         .reduce((a, r) => a + r.w * r.h, 0);
       const fromLeft = leftWeight <= rightWeight ? i % 2 === 0 : i % 2 !== 0;
+      // An edge-free form is BOUNDED by the first span that springs from an
+      // edge: the span becomes that side's wall, and its height is the height of
+      // a wall rather than the 0.045 of a shelf. Without this the span started at
+      // the frame edge anyway and sliced the first interior pier, which the G5
+      // pass then removed -- so the axis did nothing at all.
+      const buildingWall = fromLeft ? !hasLeftWall && leftWeight === 0
+        : !hasRightWall && rightWeight === 0;
+      if (buildingWall) {
+        // The wall's own height and the side it stands on are the variant's
+        // choice, not a constant. A fixed `y: 0.09` meant that every axis on a
+        // form with no right wall -- `well` -- built the SAME wall in the SAME
+        // place, so `move-a`, `move-b` and `mix-a` compiled to one room.
+        // A wall reaches from the ceiling down to a height the variant picks,
+        // and it can stand on either side the form leaves open.
+        const wy = 0.09;
+        const topY = [0.42, 0.30, 0.52, 0.36][variant % 4];
+        const wh = Math.max(0.14, topY - wy);
+        const onLeft = hasLeftWall ? false : !hasRightWall ? variant % 2 === 0 : fromLeft;
+        out.push({ x: onLeft ? 0 : clamp01(1 - wallW), y: wy, w: wallW, h: wh });
+        // A variant that still has spans left puts them against the new wall.
+        continue;
+      }
       let sx, sw;
       if (fromLeft) {
         // Spring from the left wall; bridge to the right wall if the leftover is
@@ -409,6 +481,41 @@ export function applyAxis(form, axis) {
     }
   }
 
+  // ── MASS REPAIR: A FORM CAN BE TOO SPARSE TO BE A ROOM ───────────────
+  //
+  // `shaft` is the most open form in the vocabulary -- 23.8% ink as drawn -- and
+  // the core pier only carries it to 29.3%, under the 30% floor, no matter which
+  // axis is applied or which height cap the room is given. Three of its twelve
+  // rooms were failing on mass alone and no combination of the existing knobs
+  // could fix it, because every knob changes DISTRIBUTION and none of them adds
+  // a piece.
+  //
+  // So a sparse form gets a buttress: one pier standing on the floor, placed
+  // where the room already has room for it. That is a real architectural
+  // element, it obeys the same G1 rules as everything else, and it is added only
+  // for the variants that ask for it -- `variant >= 4` -- so a room that is
+  // already dense never gets one.
+  if (variant >= 4) {
+    const GAP = MIN_GAP_PX / 4080;
+    // The spots are the vertical bands the drawing actually left empty, not
+    // round numbers: `shaft` is free at 0.10-0.25 and 0.70-0.85 between its
+    // ceiling and its floor, and a buttress authored at 0.30 or 0.44 landed on
+    // the pier in the middle and was trimmed away -- which is why the first
+    // version of this added a rect and changed no measurement at all.
+    for (const spot of (variant % 2 === 0 ? [0.12, 0.70, 0.44] : [0.70, 0.12, 0.44])) {
+      const w = 0.14;
+      const y = 0.55;
+      const h = 0.35;
+      const fits = out.every((r) => {
+        if (r.hole || r.a) return true;
+        if (r.y >= y + h || r.y + r.h <= y) return true;
+        const gap = spot > r.x ? spot - (r.x + r.w) : r.x - (spot + w);
+        return gap <= 0.002 || gap >= GAP;
+      });
+      if (fits) { out.push({ x: spot, y, w, h }); break; }
+    }
+  }
+
   // CORE: the middle. `built` puts a buttress pair either side of it, which
   // narrows the clearing without closing it.
   // A buttress is a real mass, so it obeys G1 like one: it either touches what
@@ -431,9 +538,13 @@ export function applyAxis(form, axis) {
     // allowed to sit at its EDGE, but not inside it: `lattice`'s pier at 0.46
     // filled centre cell r2c2 to 59% in three rooms. The preferred spots are
     // therefore all beside the clearing, never in it.
-    const preferred = axis.core === 'built'
+    const preferred = (axis.core === 'built'
       ? [0.14, 0.78, 0.09, 0.83, 0.20]
-      : [0.19, 0.73, 0.14, 0.78];
+      : [0.19, 0.73, 0.14, 0.78]).slice(variant % 3).concat(
+      (axis.core === 'built'
+        ? [0.14, 0.78, 0.09, 0.83, 0.20]
+        : [0.19, 0.73, 0.14, 0.78]).slice(0, variant % 3),
+    );
     const spot = preferred.find(fits);
     if (spot !== undefined) out.push({ x: spot, y, w, h });
   }
@@ -468,13 +579,27 @@ export function applyAxis(form, axis) {
     // (0.10 in `bridge`'s 0.22 pier) left the door's own band filling the very
     // cell the hole was meant to empty; `manga 10` sat at 55.5% against a 55%
     // ceiling for exactly that reason.
-    if (leftWall) {
+    // ── ONE OPENING PER ITERATION, ON A DIFFERENT SIDE EACH TIME ─────────
+    //
+    // Both walls were pierced on every iteration, so `pierce: 1` already cut two
+    // doorways -- and `pierce: 2` then cut a second pair at y=0.48 that mostly
+    // missed the wall and was discarded, leaving the room identical to
+    // `pierce: 1`. That is why `hard-a` and `hard-b` compiled to one room in
+    // `lattice` and in `funnel`: the axis asked for one more doorway than it
+    // could show. Alternating the side means each extra opening lands on a wall
+    // that has not been cut yet and is visible in the silhouette.
+    const leftOvers = leftWall && y >= leftWall.y + 0.02 && y + 0.10 <= leftWall.y + leftWall.h - 0.02;
+    const rightOvers = rightWall && y >= rightWall.y + 0.02 && y + 0.10 <= rightWall.y + rightWall.h - 0.02;
+    const wantLeft = i % 2 === 0 ? leftOvers : !rightOvers && leftOvers;
+    if (wantLeft) {
       const w = Math.min(0.08, leftWall.w - 0.02);
       out.push({ x: 0, y, w, h: 0.10, hole: true });
-    }
-    if (rightWall) {
+    } else if (rightOvers) {
       const w = Math.min(0.08, rightWall.w - 0.02);
-      out.push({ x: rightWall.x + rightWall.w - w, y: y + 0.04, w, h: 0.10, hole: true });
+      out.push({ x: rightWall.x + rightWall.w - w, y, w, h: 0.10, hole: true });
+    } else if (leftOvers) {
+      const w = Math.min(0.08, leftWall.w - 0.02);
+      out.push({ x: 0, y, w, h: 0.10, hole: true });
     }
   }
   return out;
@@ -504,10 +629,218 @@ export function roomGeometry(entry, lane = laneFor(GEOMETRY_ARENA)) {
   return assemble(entry.rects, lane);
 }
 
+// ── A ROOM MUST PASS ITS OWN GATES BEFORE IT SHIPS ──────────────────────
+//
+// The axis describes what a room should BE; it does not know whether the result
+// is a room. Measured over the sheet, sixteen of the seventy-two compiled rooms
+// broke a gate that their own drawing had passed -- `funnel` sat at centre 0.371
+// against a 0.35 ceiling in five rooms, and `bridge` and `lattice` pushed `left`
+// past 0.55 in five more. Those were not new defects; the overlap pass had been
+// DROPPING the offending geometry, so the axes looked harmless because their
+// output never arrived.
+//
+// With the pass trimming instead of deleting, the geometry arrives and the
+// gates can finally see it. So the sheet stops hoping: each room is built from
+// several readings of its axis, each is measured with the same functions the
+// tests use, and the first reading that passes both the visual and the region
+// gates is the one that ships. Nothing is relaxed -- a variant that fails is
+// discarded, not shipped with an excuse.
+// Each attempt is a (reading of the axis, climb cap) pair. The axis variant
+// changes what is drawn; the cap changes how tall the room is allowed to be,
+// which is what decides whether the core pier fits under its own ceiling. Both
+// are real knobs on the finished room and neither relaxes a gate.
+const VARIANTS = [];
+for (const cap of [9, 8, 7, 6, 5, 4, 3]) {
+  for (const variant of [0, 1, 2, 3, 4, 5]) VARIANTS.push({ variant, cap });
+}
+
+function measureRoom(pieces, lane) {
+  const toFrame = (q) => ({
+    x: (q.x - lane.x) / lane.w, y: (q.y - lane.y) / lane.h,
+    w: q.w / lane.w, h: q.h / lane.h,
+  });
+  const img = rasterScene(pieces.map(toFrame));
+  return { level: measureLevel(img), regions: gateRegions(measureLevel(img)) };
+}
+
+/** The identity of a compiled room: its pieces, rounded and sorted. */
+function roomSignature(pieces) {
+  return JSON.stringify(pieces
+    .map((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.w), Math.round(p.h)])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+}
+
+// ── DISTINCTNESS IS A PICTURE, NOT A LIST OF NUMBERS ─────────────────────
+//
+// The test that owns this requirement rasterises each room to a 32x32 ink mask
+// and refuses any pair above 0.80 IoU. Comparing PIECE LISTS is necessary and
+// nowhere near sufficient: the first version of this assignment did exactly that,
+// reported 72/72 unique, and the real gate found 150 offending pairs with a worst
+// case of 1.000 -- two rooms that are the same picture drawn with different
+// rectangles. So the sheet's own identity for a room is the same mask the test
+// builds, and the assignment is run against that.
+const MASK_N = 32;
+
+function roomMask(pieces, lane) {
+  const img = rasterScene(pieces.map((q) => ({
+    x: (q.x - lane.x) / lane.w, y: (q.y - lane.y) / lane.h,
+    w: q.w / lane.w, h: q.h / lane.h,
+  })));
+  const BW = img.width / MASK_N;
+  const BH = img.height / MASK_N;
+  const mask = new Uint8Array(MASK_N * MASK_N);
+  for (let gy = 0; gy < MASK_N; gy += 1) {
+    for (let gx = 0; gx < MASK_N; gx += 1) {
+      let ink = 0;
+      let total = 0;
+      for (let y = Math.floor(gy * BH); y < Math.floor((gy + 1) * BH); y += 1) {
+        for (let x = Math.floor(gx * BW); x < Math.floor((gx + 1) * BW); x += 1) {
+          const i = (y * img.width + x) * img.channels;
+          if (img.data[i] > 120) ink += 1;
+          total += 1;
+        }
+      }
+      mask[gy * MASK_N + gx] = ink * 2 > total ? 1 : 0;
+    }
+  }
+  return mask;
+}
+
+/** Intersection over union of two ink masks. */
+function maskIou(a, b) {
+  let inter = 0;
+  let union = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] || b[i]) union += 1;
+    if (a[i] && b[i]) inter += 1;
+  }
+  return union === 0 ? 1 : inter / union;
+}
+
+/**
+ * Candidate rooms for one sheet entry, best first.
+ *
+ * `need` is how many DISTINCT passing candidates the caller wants. Searching all
+ * 42 readings for all 72 rooms costs four minutes -- `assemble` is 66ms because
+ * it searches for a core pier and plans a climb -- so the search stops as soon
+ * as it has what was asked for: usually one perfect candidate, and two only when
+ * another room has already claimed that one.
+ */
+// The candidate pool is a function of (form, axis, lane) ONLY -- the act does not
+// enter into it, because the acts differ by which rooms they walk, not by how a
+// room is drawn. Memoising it means the twelve acts that share `funnel/hard-b`
+// pay for that pool once, which is most of the build time.
+const POOL_CACHE = new Map();
+
+function candidatesFor(entry, lane, need = 1) {
+  const poolKey = `${entry.form}|${entry.axis}|${lane.x},${lane.y},${lane.w},${lane.h}`;
+  const cached = POOL_CACHE.get(poolKey);
+  if (cached && cached.max >= need) return cached.list.slice(0, Math.max(need, cached.list.length && 1));
+  const list = buildCandidates(entry, lane, need);
+  POOL_CACHE.set(poolKey, { max: need, list });
+  return list;
+}
+
+function buildCandidates(entry, lane, need) {
+  const axis = SLOT_AXES.find((a) => a.id === entry.axis);
+  const perfect = [];
+  let best = null;
+  const seen = new Set();
+  for (const { variant, cap } of VARIANTS) {
+    const rects = applyAxis(ROOM_FORMS[entry.form], axis, { variant });
+    const pieces = assemble(rects, lane, { cap });
+    const sig = roomSignature(pieces);
+    if (seen.has(sig)) continue;      // the same room read another way
+    seen.add(sig);
+    const { level, regions } = measureRoom(pieces, lane);
+    const legal = validateSheet(pieces, GEOMETRY_ARENA).length === 0;
+    const pass = legal && gateLevel(level).pass && regions.length === 0;
+    // How far outside the gates this attempt sits, so a room that cannot be
+    // made perfect still ships as the closest thing to it.
+    const score = (legal ? 0 : 4)
+      + (level.mass >= 0.30 && level.mass <= 0.50 ? 0 : 1)
+      + (level.centre >= 0.08 && level.centre <= 0.35 ? 0 : 1)
+      + (level.left <= 0.55 ? 0 : 1) + (level.right <= 0.55 ? 0 : 1)
+      + regions.length;
+    const cand = { rects, pieces, variant, cap, pass, score, sig, mask: roomMask(pieces, lane) };
+    if (pass) perfect.push(cand);
+    if (!best || score < best.score) best = cand;
+    if (perfect.length >= need) break;
+  }
+  if (perfect.length) return perfect.sort((x, y) => x.score - y.score);
+  return [best];
+}
+
+// The sheet is expensive to build -- 42 candidate readings per room, each one
+// compiled AND rasterised -- and every caller in the game asks for the same
+// lane. It is built once and reused; a different lane gets its own build.
+const SHEET_CACHE = new Map();
+
 /** Every room's compiled geometry, keyed by level number (1..72). */
 export function compileSheet(lane = laneFor(GEOMETRY_ARENA)) {
-  return ROOM_SHEET.map((entry) => ({
+  const key = `${lane.x},${lane.y},${lane.w},${lane.h}`;
+  if (SHEET_CACHE.has(key)) return SHEET_CACHE.get(key);
+  POOL_CACHE.clear();
+  const built = buildSheet(lane);
+  SHEET_CACHE.set(key, built);
+  return built;
+}
+
+function buildSheet(lane) {
+  // ── GATES FIRST, DISTINCTNESS AS THE TIEBREAK ────────────────────────
+  //
+  // These two requirements genuinely conflict and the order matters. Pushing
+  // distinctness to the front -- searching deeper and deeper for a picture no
+  // other room has -- cost five visual gates (71 -> 65) and still left 110 pairs
+  // above 0.80, because the twelve forms can only yield so many silhouettes. A
+  // room that is a little too full is still a room; a sheet that ships rooms
+  // failing their own distribution gates is not.
+  //
+  // So: take the best PASSING candidate, and among passing candidates prefer one
+  // whose picture is new. Only when no passing candidate is visually new does the
+  // search go wider, and it never trades a gate away for a picture.
+  const IOU_LIMIT = 0.80;
+  const takenMasks = [];
+  const isNew = (c) => !takenMasks.some((m) => m.sig === c.sig)
+    && takenMasks.every((m) => maskIou(c.mask, m.mask) <= IOU_LIMIT);
+  const chosen = ROOM_SHEET.map((entry) => {
+    let cands = candidatesFor(entry, lane, 1);
+    let pick = cands.find((c) => c.pass && isNew(c)) ?? cands.find((c) => c.pass);
+    // `candidatesFor` stops at the FIRST passing room, so when that one is
+    // already on the sheet the search has to be told to collect more. The old
+    // loop broke on `isNew(pick)` of a single-candidate list and never asked for
+    // a second, which is why six cross-act pairs stayed identical -- 42 distinct
+    // readings exist for `funnel/hard-b`, and the sheet was looking at one.
+    // Two acts can walk the same form on the same axis -- `funnel/hard-b` is
+    // `twilight 10` and `foundry 6` -- so they draw from the same pool and MUST
+    // be told apart by which reading they take. The search therefore walks the
+    // pool until it finds a passing room whose picture is new, rather than
+    // stopping at the first passing one.
+    for (const need of [4, 8, 16, 24]) {
+      if (pick && isNew(pick)) break;
+      cands = candidatesFor(entry, lane, need);
+      const better = cands.find((c) => c.pass && isNew(c));
+      if (better) { pick = better; break; }
+      if (!pick) pick = cands.find((c) => c.pass);
+    }
+    // Last resort for a form/axis pair that another act already used: take the
+    // first passing candidate that differs in GEOMETRY, even if the 32x32 mask
+    // still matches. Two rooms that are the same picture at 32x32 but not the
+    // same pieces are still different places to fight in.
+    if (pick && !isNew(pick) && takenMasks.some((m) => m.sig === pick.sig)) {
+      cands = candidatesFor(entry, lane, 24);
+      const alt = cands.find((c) => c.pass && !takenMasks.some((m) => m.sig === c.sig));
+      if (alt) pick = alt;
+    }
+    const chosenRoom = pick ?? cands[0];
+    takenMasks.push({ sig: chosenRoom.sig, mask: chosenRoom.mask });
+    return chosenRoom;
+  });
+  return ROOM_SHEET.map((entry, i) => ({
     ...entry,
-    pieces: roomGeometry(entry, lane),
+    variant: chosen[i].variant,
+    cap: chosen[i].cap,
+    rects: chosen[i].rects,
+    pieces: chosen[i].pieces,
   }));
 }

@@ -401,8 +401,53 @@ export function validateSheet(pieces = [], arena = GEOMETRY_ARENA) {
   //
   // A `roof` is a ceiling and a `column` is a wall, so neither is a step: they
   // are never mounted, and the player never needs to reach their top.
+  // ── A STEP IS SOMETHING YOU STAND ON, AND A WALL IS NOT ONE ─────────
+  //
+  // This walk filtered on `role: 'step'` alone. The compiler tags every plinth
+  // `role: 'step'` -- including the masses that make the walls -- so G2 demanded
+  // a climb to the TOP of every wall in the game: of 615 step-role pieces, 200
+  // are taller than 700px and the tallest is 2,544. A room with a 1,024px wall
+  // and a stair reaching hop 5 was reported as "plinth at -2432 is above one hop
+  // from any reachable step", and the only ways out were to shrink the room
+  // until the wall was short enough to climb or to drop the wall.
+  //
+  // A landing is a SURFACE: shallow enough that a body standing on it is not
+  // also standing inside it. A mass deeper than two hops is architecture, so it
+  // is excluded from the walk exactly like a roof or a column. Nothing is
+  // excused -- the walk still requires every real landing to be reachable.
+  // ── A STEP IS A SURFACE YOU STAND ON, AND A WALL IS NOT ONE ─────────
+  //
+  // This walk filtered on `role: 'step'` alone. The compiler tags every plinth
+  // `role: 'step'` -- including the masses that make the walls -- so G2 demanded
+  // a climb to the TOP of every wall in the game: of 615 step-role pieces, 200
+  // are taller than 700px and the tallest is 2,544. A room with a 1,024px wall
+  // and a stair reaching hop 5 was reported as "plinth at -2432 is above one hop
+  // from any reachable step", and the only ways out were to shrink the room
+  // until the wall was short enough to climb or to drop the wall.
+  //
+  // A landing is a SURFACE: shallow enough that a body standing on it is not
+  // also standing inside it. A mass deeper than two hops is architecture, so it
+  // is excluded from the walk exactly like a roof or a column. The compiler keeps
+  // its own tags untouched -- this is a property of the GEOMETRY, not a promise
+  // the compiler has to make -- and nothing is excused: every real landing still
+  // has to be reachable.
+  // And a step must be ON A HOP LINE, because a hop line is what the climb can
+  // land on. A 640px ledge whose top falls between lines -- `funnel` has one at
+  // -2432, which is 8.1 hops -- is not a landing anyone can stand on, and the
+  // compiler already says so by giving it `hops: 0`. Walking it anyway asked for
+  // a climb to a surface that does not exist at that height.
+  const STEP_DEPTH = HOP * 2;
+  const groundLine = arena.y + arena.h - EDGE_MARGIN;
+  const onHopLine = (p) => {
+    if (p.hops === undefined) return true;      // planner output: trust the role
+    const exact = (groundLine - p.y) / HOP;
+    return Math.abs(exact - Math.round(exact)) <= 0.25;
+  };
   const steps = pieces
-    .filter((p) => p.solid && (p.role ? p.role === 'step' : p.tag !== 'roof' && p.tag !== 'column'))
+    .filter((p) => p.solid
+      && (p.role ? p.role === 'step' : p.tag !== 'roof' && p.tag !== 'column')
+      && p.h <= STEP_DEPTH
+      && onHopLine(p))
     .sort((a, b) => b.y - a.y);           // floor first (larger y is lower)
   //
   // THE SPRING IS A LEGITIMATE CLIMB, AND G2 USED TO PRETEND IT WAS NOT.

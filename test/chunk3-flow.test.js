@@ -254,7 +254,23 @@ test('a first cut inside the window turns the goal green and pays it at the clea
     r.state.invul = 99999;
     const before = r.state.killLedger.credits;
     const board = [...r.combat.enemies.values()][0];
-    placePlayer(r.world, { x: board.x, y: board.y + 120 });
+    // ── THE CUT IS TESTED IN CLEAR AIR, BECAUSE A COURSE IS IN THE WAY ───────
+    //
+    // This used to stand the cube at `board.y + 120` and cut straight up. That
+    // worked while a level was a chamber with the spawn kept clear; a course
+    // puts footholds across the arena, and the plinth above this fang blocked
+    // the dash. The test is about the GOAL's timing, not about what is overhead,
+    // so the shot is made from a column with nothing solid in it.
+    // The cube is 92 px wide, so a column is blocked if any body is within a
+    // body-width of it, at any height the shot will traverse.
+    const HALF = 46;
+    const blocked = (x, y0, y1) => r.world.geometry.some((p) =>
+      x + HALF > p.x && x - HALF < p.x + p.w && !(y1 < p.y || y0 > p.y + p.h));
+    let standX = board.x, standY = board.y + 120;
+    for (const dx of [0, 160, -160, 320, -320, 480, -480]) {
+      if (!blocked(board.x + dx, board.y - 120, board.y + 180)) { standX = board.x + dx; break; }
+    }
+    placePlayer(r.world, { x: standX, y: standY });
     stopPlayer(r.world);
     r.state.edge = r.state.edgeMax;
     r.dash({ x: 0, y: -42, power: 1 });

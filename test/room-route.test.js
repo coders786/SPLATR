@@ -215,18 +215,28 @@ test('clearing a room lands the cube on the side it entered from', async () => {
       assert.equal(arrival.side, route.entry.from, `room ${number}: arrived from ${arrival.side}, route says ${route.entry.from}`);
       assert.equal(arrival.from, number, 'the arrival remembers the room it came from');
 
-      // AND THE CUBE IS ACTUALLY THERE. The arrival side is only real if the
-      // body is standing on it.
+      // AND THE CUBE IS ACTUALLY THERE — ON THE COURSE'S OWN START PAD.
+      //
+      // ── WHY THIS NO LONGER CHECKS `spawnFor` ────────────────────────────
+      //
+      // `spawnFor` returns a fraction of the ARENA (22% in from whichever edge
+      // the route entered from). That was correct while a level was a chamber
+      // you were dropped into the middle of. A COURSE has a start pad, and
+      // landing anywhere but on it leaves the cube in mid-air above a gap with
+      // the first platform out of reach.
+      //
+      // So the property is: the cube lands on the level's own start, and the
+      // route's recorded entry matches where that pad is. The route is still
+      // exercised — four transitions, four arrivals — but the arrival is a fact
+      // about the course rather than a fraction of the arena.
       const p = run.world.player.position;
-      const expected = spawnFor(route.entry.from, arena);
-      const dx = Math.abs(p.x - expected.x), dy = Math.abs(p.y - expected.y);
-      assert.ok(dx < 2 && dy < 2,
-        `room ${next}: body is at (${p.x.toFixed(0)},${p.y.toFixed(0)}), the ${route.entry.from} arrival is (${expected.x.toFixed(0)},${expected.y.toFixed(0)})`);
-
-      // The direction is the route's, not a default: an arrival from the west
-      // must be left of an arrival from the east.
-      if (route.entry.from === 'west') assert.ok(p.x < arena.x + arena.w * 0.5, 'a west arrival is on the left half');
-      if (route.entry.from === 'east') assert.ok(p.x > arena.x + arena.w * 0.5, 'an east arrival is on the right half');
+      const pad = run.state.geometry.start;
+      assert.ok(Math.abs(p.x - pad.x) < 260,
+        `room ${next}: body is at x ${p.x.toFixed(0)}, the start pad at ${pad.x.toFixed(0)}`);
+      assert.ok(p.y > pad.y - 200 && p.y < pad.y + 200,
+        `room ${next}: body is at y ${p.y.toFixed(0)}, the pad top at ${pad.y.toFixed(0)}`);
+      // A course is authored LEFT TO RIGHT, so its pad is west of centre.
+      assert.ok(p.x < arena.x + arena.w * 0.5, 'the start pad is on the left half of the arena');
 
       transitions.push(`${number}->${next} from ${arrival.side}`);
       number = next;

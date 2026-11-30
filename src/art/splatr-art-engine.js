@@ -5406,7 +5406,23 @@ function createCamera() {
   let fieldScale = 1;
   let prevX = x, prevY = y, prevZoom = zoom;
   let home = { x: 0, y: 0 }, last = home, docked = true, room = false, forward = 1;
+  // ── THE COURSE LENS ──────────────────────────────────────────────────────
+  //
+  // The lens used to be one fixed framing, tuned for a ROOM: ~830 px of world
+  // per screen. A course is 4 080 px wide, so a room lens shows a fifth of it
+  // and the player travels off the edge of the only thing they can see. The
+  // course lens frames the whole route, and its scale is derived from the route
+  // itself — never guessed.
+  let courseSpan = null;            // { x, y, w, h } of the authored course
+  function courseScale() {
+    if (!courseSpan) return null;
+    const pad = 260;
+    // Contain: the smaller of the two axis fits, so nothing is cropped.
+    return Math.min(width / (courseSpan.w + pad * 2), height / (courseSpan.h + pad * 2));
+  }
   function frameScale() {
+    const cs = courseScale();
+    if (cs) return cs;
     const portrait = width < height * 0.85;
     return (room ? portrait ? width / 676 : Math.min(width / 830, height / 728) : portrait ? width / 792 : Math.min(width / 1330, height / 780)) * fieldScale;
   }
@@ -5459,6 +5475,12 @@ function createCamera() {
     },
     setTrainingScale(value) {trainingScale=clamp(value,1,1.5);base=frameScale()*trainingScale;snap(last,docked);},
     setFieldScale(value) {fieldScale=clamp(Number.isFinite(value)?value:1,0.75,1.1);base=frameScale()*trainingScale;snap(last,docked);},
+    setCourseSpan(span) {
+      courseSpan = span && span.w > 0 && span.h > 0
+        ? { x: span.x, y: span.y, w: span.w, h: span.h } : null;
+      base = frameScale() * trainingScale;
+      snap(last, docked);
+    },
     snap,
     /** The lens does NOT dolly. A fixed scale, with only the faintest lean
      *  into speed, because a zoom that moves while you aim is the fastest way
@@ -10616,6 +10638,14 @@ function createRenderer(c, viewport) {
     setTrainingScale(value) {camera.setTrainingScale(value);lastView=camera.view(1);},
     // CHUNK 1: arena modes pull the lens back a touch so the 1.3x table reads.
     setFieldScale(value) {camera.setFieldScale(value);lastView=camera.view(1);},
+    /**
+     * Frame a whole COURSE. `span` is `{x,y,w,h}` in world px — normally the
+     * level's own start/goal bounds. Passing null returns to the room lens.
+     */
+    setCourseSpan(span) {
+      camera.setCourseSpan(span);
+      lastView = camera.view(1);
+    },
     setShakeLevel(level) {
       shakeLevel = level === "off" || level === "low" ? level : "full";
     },

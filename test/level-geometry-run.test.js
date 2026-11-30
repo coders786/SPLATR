@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun } from '../src/run.js';
 import { SCENE_ARCHETYPES, SCENE_KIT, validateSheet, rectIsGround } from '../src/level-geometry.js';
+import { courseProblems, COURSE_W } from '../src/course.js';
+import { HOP } from '../src/level-kit.js';
 
 /** Remove every live body and tick once, which is how a level is cleared here. */
 const clearLevel = (run) => {
@@ -35,24 +37,44 @@ function walk(seed, levels, visit) {
   return events;
 }
 
-test('a continuous run furnishes all twelve twilight levels in the authored order', () => {
+test('a continuous run furnishes all twelve twilight levels as legal COURSES', () => {
+  // ── THIS TEST USED TO ASSERT THE CHAMBER THEORY ──────────────────────────
+  //
+  // It pinned `geometry.archetype` to `SCENE_ARCHETYPES.twilight` and required
+  // every piece to pass `validateSheet` — the enclosed-room gate. Both are the
+  // old design. A course is a line, not a room: it is validated by
+  // `courseProblems`, and what must hold across a run is that every level has
+  // one, it is legal, it climbs further than the level before, and the physics
+  // world holds exactly its pieces.
   const seen = [];
   walk(7, 12, ({ level, state, run }) => {
     const geometry = state.geometry;
     assert.ok(geometry, `level ${level} has geometry`);
     assert.equal(geometry.scene, 'twilight');
     assert.equal(geometry.local, level);
-    // The run fights the room the sheet authored, body for body.
-    assert.equal(geometry.archetype, SCENE_ARCHETYPES.twilight[level - 1], `level ${level} archetype`);
-    assert.deepEqual(validateSheet(geometry.pieces), [], `level ${level} is a legal room`);
+    // A course, validated by its own instrument.
+    assert.deepEqual(courseProblems(geometry), [], `level ${level} is a legal course`);
     // The physics world holds exactly those pieces, and nothing else.
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level} body count`);
+    // Every piece is a real kit tag, never a label the kit cannot make.
     for (const piece of geometry.pieces) {
-      assert.ok(SCENE_KIT.twilight.includes(piece.tag), `level ${level} uses ${piece.tag} from the kit`);
+      assert.ok(SCENE_KIT.twilight.includes(piece.tag),
+        `level ${level} uses ${piece.tag}, which is not in twilight's kit`);
     }
-    seen.push(geometry.archetype);
+    // The route must be a line with a direction.
+    assert.ok(geometry.goal.x > geometry.start.x, `level ${level} does not run left to right`);
+    seen.push({ level, climb: geometry.nodes[0].top - Math.min(...geometry.nodes.map((n) => n.top)) });
   });
-  assert.deepEqual(seen, [...SCENE_ARCHETYPES.twilight]);
+  // THE ACT IS A RAMP. The last level must summit higher than the first, or
+  // twelve levels are one difficulty with twelve names.
+  assert.equal(seen.length, 12);
+  const first = seen[0].climb, last = seen[seen.length - 1].climb;
+  assert.ok(last > first, `L12 climbs ${last}px, no more than L1's ${first}px`);
+  // The climb never goes backwards by more than a hop between adjacent levels.
+  for (let i = 1; i < seen.length; i += 1) {
+    assert.ok(seen[i].climb >= seen[i - 1].climb - HOP,
+      `L${seen[i].level} climbs ${seen[i].climb}px, less than L${seen[i - 1].level}'s ${seen[i - 1].climb}px`);
+  }
 });
 
 test('crossing a scene boundary swaps the room and its kit', () => {
@@ -68,11 +90,14 @@ test('crossing a scene boundary swaps the room and its kit', () => {
   for (let level = 1; level <= 12; level++) assert.equal(byScene.get(level).scene, 'twilight', `L${level}`);
   assert.equal(byScene.get(13).scene, 'tokyo');
   assert.equal(byScene.get(13).local, 1);
-  assert.equal(byScene.get(13).archetype, SCENE_ARCHETYPES.tokyo[0]);
-  // Tokyo's kit actually shows: at least one non-plinth piece in its twelve.
+  // A COURSE names the element it is about; it has no architectural archetype.
+  // The level-1 element is SPINE in every scene, and the course's own kit must
+  // be buildable from that scene's pieces.
+  assert.equal(byScene.get(13).element.id, 'spine');
   const tokyoBits = new Set(byScene.get(13).pieces.map((p) => p.tag));
-  assert.ok([...tokyoBits].some((tag) => SCENE_KIT.tokyo.includes(tag) && tag !== 'plinth'),
-    `tokyo L1 built ${[...tokyoBits].join('+')}`);
+  for (const tag of tokyoBits) {
+    assert.ok(SCENE_KIT.tokyo.includes(tag), `tokyo L1 built ${tag}, not in tokyo's kit`);
+  }
 });
 
 test('the same seed always rebuilds the same room, and a different seed moves it', () => {
@@ -94,18 +119,25 @@ test('the same seed always rebuilds the same room, and a different seed moves it
   assert.notDeepEqual(c, a, 'the seed still moves the furniture');
 });
 
-test('no run ever rejects a room, and no furniture lands on the spawn', () => {
+test('no run ever rejects a course, and the cube lands on its start pad', () => {
+  // ── THE SPAWN RULE INVERTED WITH THE DESIGN ──────────────────────────────
+  //
+  // A chamber had to keep the spawn CLEAR: the cube was dropped into the middle
+  // of a room and any body there ejected it on frame one. A course is the
+  // opposite — the cube is placed ON the start pad, because that is where the
+  // line begins. The property worth asserting is therefore not "nothing is near
+  // the spawn" but "the cube is standing on the level's own first platform".
   for (const seed of [1, 2, 3, 17, 41, 88]) {
-    const events = walk(seed, 12, ({ level, state }) => {
-      for (const piece of state.geometry.pieces) {
-        // The spawn is the one place in the arena that can never hold OBSTRUCTION.
-        // A floor the player stands on is not obstruction — see `rectIsGround`,
-        // which is the same predicate the validator uses. Asking the question a
-        // third time with a hand-written box is how the rule drifted twice.
-        if (rectIsGround(piece)) continue;
-        const onSpawn = piece.x < 320 && piece.x + piece.w > -320 && piece.y < 320 && piece.y + piece.h > -320;
-        assert.equal(onSpawn, false, `seed ${seed} L${level}: ${piece.tag} is on the spawn`);
-      }
+    const events = walk(seed, 12, ({ level, state, run }) => {
+      const g = state.geometry;
+      const { x, y } = run.world.player.position;
+      // The player is within the start pad's span, and no higher than a body
+      // above its surface — i.e. actually on it, not floating or buried.
+      const pad = g.start;
+      assert.ok(Math.abs(x - pad.x) < 260,
+        `seed ${seed} L${level}: the cube is at x ${Math.round(x)}, the pad at ${Math.round(pad.x)}`);
+      assert.ok(y > pad.y - 200 && y < pad.y + 200,
+        `seed ${seed} L${level}: the cube is at y ${Math.round(y)}, the pad top at ${Math.round(pad.y)}`);
     });
     assert.deepEqual(
       events.filter((e) => e.type === 'geometryRejected'),

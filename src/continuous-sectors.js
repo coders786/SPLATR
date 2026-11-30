@@ -1,5 +1,6 @@
 import {PLAYER_SIZE} from './levels.js';
 import {placePlayer,stopPlayer} from './physics.js';
+import {CUBE_HALF} from './level-kit.js';
 import {createDimensionField} from './dimension-field.js';
 import {createCleanBanks} from './clean-banks.js';
 import {createSpeedPace, stepSpeedPace} from './speed-pace.js';
@@ -18,7 +19,8 @@ import {postDue,choosePost,postLine} from './post.js';
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
 import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
-import {geometryFor,validateSheet,levelSetFor} from './level-geometry.js';
+import {geometryFor,validateSheet,levelSetFor,laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
+import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
 // it survives a save/restore by being recomputed rather than stored, and the
 // director only has to read it.
@@ -113,8 +115,20 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // at level 9 of a run is far more expensive than a failed test. It is O(n^2)
   // over at most five pieces, which is nothing next to the encounter planner.
   const level = { ...wave.level };
-  const furniture = geometryFor(seed, level.scene, level.local, arena);
-  const problems = validateSheet(furniture.pieces, arena);
+  // ── THE LEVEL IS A COURSE, NOT A ROOM ─────────────────────────────────────
+  //
+  // `geometryFor` builds an enclosed CHAMBER: floor, ceiling, four walls and a
+  // decorative pier. Measured, it returned 18 pieces with no start, no goal and
+  // no route — a box of blocks to survive in, which is why every act's rooms
+  // read as one room. `buildCourse` builds a LINE: start edge to goal edge,
+  // every hop inside the reach envelope, climbing further the later the level,
+  // gated behind the element that level introduces.
+  //
+  // The lane is the arena minus its edge band, which is exactly the space the
+  // course is authored against.
+  const lane = laneFor(arena || GEOMETRY_ARENA);
+  const furniture = buildCourse(seed, lane, level.local, { kit: SCENE_KIT[level.scene] });
+  const problems = courseProblems(furniture);
   if (problems.length) {
     // Never ship a broken room: fall back to the bare floor and say so once,
     // so the failure is visible in QA rather than silently degrading a run.
@@ -154,7 +168,35 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
     //
     // Derived now: the body settles with its centre at y = 0 and its
     // bottom at y = PLAYER_SIZE / 2.
-    state.geometry = { ...furniture, groundY: PLAYER_SIZE / 2 };
+    // The course's own bounds travel with the geometry so the camera can frame
+    // the whole route. Derived from the nodes, never guessed.
+    const cs = furniture.nodes.reduce((a, n) => ({
+      x: Math.min(a.x, n.x), y: Math.min(a.y, n.top),
+      r: Math.max(a.r, n.x + n.w), b: Math.max(a.b, n.top + n.h),
+    }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity });
+    state.geometry = {
+      ...furniture,
+      // The scene and the slot travel with the geometry: the painter uses the
+      // scene for its materials and the HUD names the level by it.
+      scene: level.scene,
+      archetype: furniture.element?.id ?? null,
+      groundY: PLAYER_SIZE / 2,
+      courseSpan: { x: cs.x, y: cs.y, w: cs.r - cs.x, h: cs.b - cs.y },
+    };
+    // ── THE CUBE IS PUT ON THE START PAD, ONCE THE COURSE EXISTS ────────────
+    //
+    // The order matters and it was wrong: `placePlayer` runs on the director's
+    // route change, which happens BEFORE this builder runs, so the cube was
+    // placed against last level's geometry — or against none. Measured on the
+    // very first sector: the player sat at x = 0 while the course ran from
+    // x = -2032 to +2032, in mid-air above nothing, and no dash could move it.
+    //
+    // Placing it here, immediately after the course is published, is the only
+    // order in which the landing point is a fact about the level it is on.
+    if (furniture.start) {
+      placePlayer(world, { x: furniture.start.x, y: furniture.start.y - CUBE_HALF - 8 });
+      stopPlayer(world);
+    }
   }
   // ── THE SET: full-screen level design, and none of it collides ──────────
   //
@@ -401,7 +443,19 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   const destination=route.continues?wave.number:route.to;
   wave.arrival={side:route.entry.from,via:route.entry.via,from:finished};
   wave.route=routeFor(destination);
-  const arrival=spawnFor(route.entry.from,arena);
+  // ── THE CUBE LANDS ON THE COURSE'S START PAD ─────────────────────────────
+  //
+  // `spawnFor` returns a fraction of the ARENA — 22% in from whichever edge you
+  // entered. That was correct while a level was a chamber you were dropped into
+  // the middle of. A course has a START, and landing anywhere but on its first
+  // pad turns the line into a walk-back before it can begin.
+  //
+  // The pad is `state.geometry.start`, published by `buildCourse`, so the cube
+  // arrives on the first platform facing the route it is about to travel.
+  const course = state.geometry?.start ? state.geometry : null;
+  const arrival = course
+    ? { x: course.start.x, y: course.start.y - CUBE_HALF - 24 }
+    : spawnFor(route.entry.from, arena);
   // Placed BEFORE startSector, because the encounter formation is positioned
   // relative to the player: arriving at the west edge and meeting a formation
   // authored around the middle of the room is not a transition, it is a mob

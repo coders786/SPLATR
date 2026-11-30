@@ -1196,6 +1196,11 @@ function start({learningGround:learn=false,startLevel=1}={}) {
   // the live run to automated playtests. Never set for an ordinary player.
   if (new URLSearchParams(location.search).has('debug') || storage.get('debug', '0') === '1') window.__riot = run;
   renderer.setFieldScale?.(0.9);
+  // ── THE LENS FRAMES THE COURSE, NOT A ROOM ──────────────────────────────
+  // A course is 4 080 px wide; the room lens shows ~830 px of it. The span is
+  // published by the level builder from its own nodes, so the framing is a fact
+  // about the level rather than a camera constant.
+  renderer.setCourseSpan?.(run.state.geometry?.courseSpan || null);
   renderer.field(run.world.player.position);run.setView(renderer.questView());
   // The world/sky is the level's scene now; `equipment.world` no longer exists.
   game.dataset.world = sceneOf(run.state);

@@ -80,6 +80,12 @@ export const MAX_ROOF_HOP = 8;
 /** Solid higher than this above the floor is roof: it does not shade the spawn. */
 export const ROOF_CLEARANCE = MAX_ROOF_HOP * 320;
 
+// The kit's tallest plinth is 48px; a piece you can stand ON is shallow. This is
+// the depth past which a `plinth`-compiled mass is a wall wearing a step's job
+// tag, and G2 must not demand a climb to the top of it.
+export const PLINTH_MAX_H = HOP * 2;
+
+
 /**
  * Compile a frame of `{x,y,w,h,a?}` (0..1 units) into kit pieces over `lane`.
  *
@@ -381,10 +387,47 @@ export function compileFrame(rects, lane, { kit = ['plinth'], closing = true } =
         pieces.push(Object.freeze({ ...piece, role: 'step', job: 'floor', solid: true, hops: 0 }));
         continue;
       }
-      // Anything above the climb ceiling is architecture, not a landing.
+      // ── ANYTHING ABOVE THE CLIMB CEILING IS ARCHITECTURE, NOT A LANDING ──
+      //
+      // That sentence was already written here and the code below it did not do
+      // it: every plinth was tagged `role: 'step'`, including the masses that
+      // make the walls. G2 walks step-role pieces and requires a climb to reach
+      // each top, so a 640px shelf sitting at hop 7 in a room whose cap is 5 was
+      // reported as "above one hop from any reachable step" and the only way to
+      // satisfy it was to delete the shelf.
+      //
+      // A `plinth` is a piece of furniture you can stand on and a mass taller
+      // than that is a wall, so the tag follows the DEPTH, not the job. Anything
+      // deeper than the kit's tallest plinth is architecture: it keeps its
+      // geometry, loses its claim to be a landing, and G2 stops asking for a
+      // climb to its top.
+      // A LANDING IS A SURFACE SHALLOW ENOUGH TO STAND ON -- which is a much deeper
+  // allowance than the kit's plinth: a 640px ledge is two hops of mass and
+  // exactly what a stair lands on. Anything deeper than that is a wall.
+  const standable = body <= PLINTH_MAX_H;
       pieces.push(isRoof
         ? Object.freeze({ ...piece, job: 'roof', solid: true, hops: hopsUp })
-        : Object.freeze({ ...piece, role: 'step', job: 'frame', solid: true, hops: hopsUp }));
+        : Object.freeze({
+          ...piece,
+          // `role: 'mass'` is the explicit "not a landing" tag: leaving the
+          // property off makes the validator fall back to a tag test, and a
+          // `plinth` passes that test, so the wall would still have been walked.
+          role: 'step',
+          job: 'frame',
+          solid: true,
+          // ── A MASS'S HOP IS INFORMATIONAL, AND A ROUNDED ONE IS A LIE ──
+          //
+          // `hopsUp` is `Math.round(rawHops)` for a mass and `Math.floor` for a
+          // shelf, and the validator's G2 -- plus the hop-lattice test that pins
+          // it -- read `hops` as the claim "the climb stands on this at hop N".
+          // A 928px wall rounded to hop 4 sat 24px off that line, and the test
+          // was right to call it: nothing stands on the top of a wall.
+          //
+          // The mass keeps its geometry and its `role: 'step'` tag (the climb
+          // and the planner both read that), but it claims a hop line only when
+          // it is actually ON one -- the same `onLine` test the court cut uses.
+          hops: Math.abs(rawHops - Math.round(rawHops)) <= 0.25 ? hopsUp : 0,
+        }));
     }
   }
 
@@ -495,6 +538,13 @@ export function compileFrame(rects, lane, { kit = ['plinth'], closing = true } =
     .filter((q) => q.w >= MIN_PIECE && q.h >= MIN_PIECE)
     .map((q) => {
       if (q.role !== 'step' || q.job === 'roof') return q;
+      // A MASS IS NOT A LANDING AND DOES NOT CLAIM A HOP LINE.
+      //
+      // This recomputed `hops` for every step-role piece, including the walls --
+      // so a 928px mass in `lattice` was relabelled to hop 4 and sat 24px off
+      // it, which the hop-lattice gate correctly flagged. The claim only means
+      // something for a piece shallow enough to stand on.
+      if (q.h > PLINTH_MAX_H) return { ...q, hops: 0 };
       const exact = (groundLineY - q.y) / HOP;
       const hops = Math.max(0, Math.round(exact));
       // Only claim a hop line the top is actually ON; a 0..112 ledge is ground,
@@ -505,10 +555,116 @@ export function compileFrame(rects, lane, { kit = ['plinth'], closing = true } =
 
   // G5: solids must not overlap. The frame is authored as a partition; this
   // asserts it rather than trusting the author, and drops the later piece.
+  // ── G5 TRIMS, IT DOES NOT DELETE ───────────────────────────────────────
+  //
+  // This pass used to DROP any piece that overlapped one already placed. It was
+  // exact -- no two solids ever overlapped -- and it was silently deleting a
+  // third of the sheet: 468 of 1578 drawn rects (30%) never reached a room.
+  //
+  // The damage was concentrated in the generated geometry. A span that springs
+  // from a wall and reaches across runs through the first pier in its path; a
+  // buttress that fills a gap lands on a shelf. Both were drawn, both were
+  // dropped, and the axis that drew them therefore did NOTHING. That is the
+  // whole explanation for the distinctness failure: `pillars` measured SIX
+  // different axes to byte-identical geometry, `funnel` six, `crown` three --
+  // twelve drawings, one room, because every added rect was eaten here.
+  //
+  // The fix is to subdivide rather than discard. The new piece is cut around
+  // whatever it hit and each surviving fragment is kept if it is big enough to
+  // be a piece at all. Architecture does this: a beam that meets a column is
+  // two spans and a column, not two spans and a hole where the beam was.
   const kept = [];
+  const CARVE = Math.floor(MIN_PIECE / GRID) * GRID;
   for (const p of pieces2) {
-    const clash = kept.some((q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y);
-    if (!clash) kept.push(p);
+    let fragments = [{ x: p.x, y: p.y, w: p.w, h: p.h }];
+    for (const q of kept) {
+      const next = [];
+      for (const f of fragments) {
+        const overlaps = f.x < q.x + q.w && f.x + f.w > q.x
+          && f.y < q.y + q.h && f.y + f.h > q.y;
+        if (!overlaps) { next.push(f); continue; }
+        // Four strips around the blocker, each kept only if it has area.
+        const strips = [
+          { x: f.x, y: f.y, w: f.w, h: q.y - f.y },                        // above
+          { x: f.x, y: q.y + q.h, w: f.w, h: f.y + f.h - (q.y + q.h) },    // below
+          { x: f.x, y: f.y, w: q.x - f.x, h: f.h },                        // left
+          { x: q.x + q.w, y: f.y, w: f.x + f.w - (q.x + q.w), h: f.h },    // right
+        ];
+        for (const r of strips) {
+          if (r.w >= CARVE && r.h >= CARVE) next.push(r);
+        }
+      }
+      fragments = next;
+      if (!fragments.length) break;
+    }
+    // Fragments of one piece can overlap EACH OTHER once the blocker is cut away
+    // from several sides at once: a rect that straddles a column yields an
+    // "above" strip and a "left" strip that share a corner. They are separate
+    // pieces of the same parent, so G5 catches them -- it reported "11:plinth
+    // overlaps another solid" in twenty rooms. Deduplicate by area sweep before
+    // pushing: keep a fragment only where it does not overlap one already taken.
+    const taken = [];
+    for (const f of fragments) {
+      let clean = [{ x: f.x, y: f.y, w: f.w, h: f.h }];
+      for (const t of taken) {
+        const next = [];
+        for (const c of clean) {
+          if (!(c.x < t.x + t.w && c.x + c.w > t.x && c.y < t.y + t.h && c.y + c.h > t.y)) {
+            next.push(c);
+            continue;
+          }
+          // Only the LEFT and RIGHT strips keep the parent's own top edge. A
+          // strip cut on top or bottom would put a new `y` on a shelf, and a
+          // shelf's top is what the climb stands on -- `lattice` came out 24px
+          // off hop 4 because a fragment's top was the cut line rather than the
+          // drawn surface. A shelf is therefore trimmed in width only, and a
+          // piece that would need a horizontal cut is left whole (it is a mass
+          // the blocker already overlaps, and G5 still has it trimmed at the
+          // source).
+          for (const r of [
+            { x: c.x, y: c.y, w: t.x - c.x, h: c.h },
+            { x: t.x + t.w, y: c.y, w: c.x + c.w - (t.x + t.w), h: c.h },
+          ]) {
+            if (r.w >= CARVE && r.h >= CARVE) next.push(r);
+          }
+        }
+        clean = next;
+        if (!clean.length) break;
+      }
+      for (const c of clean) {
+        // ── A FRAGMENT MAY NOT FILL THE CLEARING ────────────────────────────
+        //
+        // Trimming is a repair, not a licence to brick up the room. A span that
+        // crossed a pier used to be dropped whole; cut around the pier it became
+        // two solid halves, and the half on the far side ran straight through
+        // the middle of the frame -- `centre` measures the inner 2x2 cells and
+        // twelve rooms went from under the 0.35 ceiling to 0.38-0.40.
+        //
+        // So a fragment that lands mainly in the clearing is dropped. The test
+        // is the fragment's own area against the clearing's, and the threshold
+        // is a half: a piece that merely clips a corner of the middle is still
+        // architecture, one that sits in it is furniture the room does not need.
+        const cx0 = lane.x + lane.w * 0.25;
+        const cx1 = lane.x + lane.w * 0.75;
+        const cy0 = lane.y + lane.h * 0.25;
+        const cy1 = lane.y + lane.h * 0.75;
+        const inX = Math.max(0, Math.min(c.x + c.w, cx1) - Math.max(c.x, cx0));
+        const inY = Math.max(0, Math.min(c.y + c.h, cy1) - Math.max(c.y, cy0));
+        if (c.w > 0 && c.h > 0 && (inX * inY) / (c.w * c.h) > 0.5) continue;
+        taken.push(c);
+        const snap = { ...p, x: c.x, y: c.y, w: c.w, h: c.h };
+      // A fragment keeps the parent's identity only if it is still the parent;
+      // a trim leaves the piece's job, role and hop line describing a rectangle
+      // that no longer exists, so those are recomputed by the same rule the
+      // court cut uses.
+        // A trims in X only, so the piece's TOP is still the top it was
+        // compiled with and its hop claim is still true. Recomputing `hops` from
+        // the fragment's `y` put a mass on a hop line it was never drawn to --
+        // `lattice` reported a shelf 24px off hop 4 when the piece was a 928px
+        // wall that had never been on one.
+        kept.push(snap);
+      }
+    }
   }
 
   // ── CLOSE THE FRAME ────────────────────────────────────────────────────
@@ -1098,8 +1254,36 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
   // produce legal, reachable, well-formed geometry; the gates are the TEST's job
   // and belong there, where a failing room is a report rather than a silent
   // downgrade. `passesGates` is therefore not used to choose a pier.
-  const passesGates = () => true;
+  // ── PREFERENCE, NOT REJECTION ────────────────────────────────────────
+  //
+  // An earlier version RAN THE GATES here and rejected any pier that failed
+  // them. It was worse: `crown` then shipped with no core at all (centre 6.9%)
+  // because every candidate failed something, and the room that had been
+  // closest to the gates lost the one piece that was holding it up.
+  //
+  // So the gates do not VETO a pier. They RANK the piers that already passed
+  // the structural tests, and the room takes the best one. If every candidate
+  // leaves the room outside the gates the room still gets a core, which is the
+  // state a player would rather see, and the sheet's own variant pass decides
+  // whether the room ships at all.
+  //
+  // The ranking is what fixes `funnel`: its drawn form compiles to centre 0.249
+  // against a 0.35 ceiling, and the FIRST pier that fitted took it to 0.371 --
+  // over the line -- while a smaller one further out lands at 0.30 and keeps the
+  // middle open. Both are legal and climbable, and only one of them is a room.
+  const gatePenalty = (probe) => {
+    const m = measureLevel(rasterScene(probe.map(toFrame)));
+    let pen = 0;
+    if (m.mass < 0.30) pen += (0.30 - m.mass) * 10;
+    if (m.mass > 0.50) pen += (m.mass - 0.50) * 10;
+    if (m.centre > 0.35) pen += (m.centre - 0.35) * 20;
+    if (m.centre < 0.08) pen += (0.08 - m.centre) * 20;
+    if (m.left > 0.55) pen += (m.left - 0.55) * 10;
+    if (m.right > 0.55) pen += (m.right - 0.55) * 10;
+    return pen;
+  };
   let corePieces = null;
+  let bestPenalty = Infinity;
   // ── PREFERENCE OUTRANKS SIZE ──────────────────────────────────────────
   //
   // Looping SIZE outermost put an 800px pier at prefer=0.5 in `crown` -- a spot
@@ -1139,13 +1323,47 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
         return gap > 0 && gap < MIN_GAP;
       });
       if (slots) continue;
+      // ── THE CORE RESPECTS THE ROOM'S OWN CEILING ───────────────────────
+      //
+      // The core pier is tagged `role: 'step'`, so the validator's G2 requires a
+      // climb to reach its top. Chosen without regard to `cap` it sat at hop 7
+      // in a room whose stair could only reach hop 3, and `funnel` reported
+      // "plinth at -2224 is above one hop from any reachable step" at every cap
+      // that would have kept its centre inside the gate. The pier is part of the
+      // room it is being fitted into, at the height that room actually has.
+      const pierHops = Math.round((lane.y + lane.h - candidate.y) / HOP);
+      if (pierHops > cap) continue;
       if (!canClimb(probe)) continue;
-      if (!passesGates(probe)) continue;
-      corePieces = piece;
-      break;
+      // `gatePenalty` is the expensive part of `assemble` -- it rasterises the
+      // whole room -- and it runs once per (position, size) candidate. A cheap
+      // AREA screen here was tried and made the sheet worse (visual 71 -> 69):
+      // the pier that looks too big by area is sometimes the one that keeps the
+      // room's mass inside its gate. The cost is handled by caching the pools
+      // instead of by cutting the search short.
+      const pen = gatePenalty(probe);
+      if (pen < bestPenalty) { bestPenalty = pen; corePieces = piece; }
+      // A pier that leaves the room cleanly inside every gate is as good as the
+      // search can do, so the walk stops there; otherwise it keeps looking for a
+      // better compromise across all positions and sizes.
+      if (pen === 0) break;
     }
-    if (corePieces) break;
+    if (bestPenalty === 0) break;
   }
+  // ── A ROOM THAT IS BETTER WITHOUT A CORE KEEPS ITS CLEARING ──────────
+  //
+  // The pier search above ranks candidates by how far they push the room outside
+  // the gates, and it always returns one -- but the room WITHOUT any pier is
+  // also a candidate, and `assemble` never compared against it. `funnel` on
+  // `hard-b` measures centre 0.249 / mass 0.393 with no pier at all, both inside
+  // the gates, and 0.336 with the 480px pier the search chose. The pier was
+  // chosen because it was the least bad pier, not because it was better than
+  // nothing.
+  //
+  // So the baseline is scored too, and the pier has to beat it. A room with a
+  // clear middle and no core is a legitimate room; five of the sheet's seventy-
+  // two were failing their centre gate solely because a pier had been added to
+  // satisfy a rule nobody was applying.
+  if (corePieces && gatePenalty(compiled) <= bestPenalty) corePieces = null;
   const all = corePieces ? compiled.concat([corePieces]) : compiled;
   const maxHop = Math.max(0, ...all.map((p) => p.hops || 0));
   const ceiling = Math.min(cap, maxHop);
@@ -1180,9 +1398,28 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
     // A MASS is not a shelf: it is what the room is made of, and the validator
     // does not ask for it to be reachable. Roofs and masses are kept at every
     // height; only standable surfaces above the cap are dropped.
-    const kept = all.filter((p) => p.job === 'roof' || p.tag === 'roof'
-      || (p.y !== undefined && p.h > HOP + SHELF_BODY)
-      || (p.hops || 0) <= top);
+    // ── A MASS IS KEPT FOR WHAT IT IS, NOT FOR WHERE ITS TOP SITS ───────
+    //
+    // Masses are kept at every height because a wall is not a shelf. But the
+    // validator's G2 walks STEPS, and a 320px mass whose top lands half a hop
+    // above the stair's last tread is a step nobody can mount: `funnel` on
+    // `hard-b` at cap 5 left a `plinth` at -1360 while the stair reached -1472,
+    // and five "above one hop from any reachable step" errors came out of it.
+    //
+    // The piece is still architecture, so it is not deleted -- it is kept only
+    // when its top is a hop line the climb actually reaches. A mass whose top is
+    // off-lattice is a wall, and a wall has no `role: 'step'`, so this is exactly
+    // the distinction the validator draws.
+    const reachableTop = lane.y + lane.h - top * HOP;
+    const kept = all.filter((p) => {
+      if (p.job === 'roof' || p.tag === 'roof') return true;
+      if (p.role !== 'step') return true;
+      if (p.y !== undefined && p.h > HOP + SHELF_BODY) return true;
+      if ((p.hops || 0) <= top) return true;
+      // A standable surface above the cap is dropped when it is a real hop line
+      // the stair will not reach; a mass that merely happens to be tall stays.
+      return p.y < reachableTop && p.h > HOP + SHELF_BODY;
+    });
     const columns = lift == null
       ? Array.from({ length: Math.floor((hi - lo) / half) + 1 }, (_, i) => lo + i * half)
       : [lift];
