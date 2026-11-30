@@ -100,7 +100,67 @@ That last point is the most useful thing in the study. A gap with one thin
 connector across it is a **traversal invitation**; the same gap without one is a
 barrier. It is a two-pixel idea that carries a whole route.
 
-## 6. What happens next
+## 6. Second pass: five more acts, and the finding that reorganises everything
+
+Five acts were re-generated with the lesson from `act-synth-b` ("four clusters,
+empty centre"). **It made things worse**, and measuring why produced the most
+useful result in the study.
+
+### Mass and occupancy are uncorrelated
+
+Across **fifteen** references, `r = 0.16`. The three highest-occupancy frames are
+**47% / 17% / 33%** mass — a filled blob, a thin scaffold and a gallery. The
+lowest include 43% and 36% mass frames.
+
+| reference | mass | occupancy |
+|---|---|---|
+| `act-synth` | 47% | **88%** |
+| `act-foundry` | **17%** | **87%** |
+| `act-tokyo` | 33% | **86%** |
+| `act-twilight-b` | 43% | 60% |
+| `act-twilight-d` | 30% | 47% |
+
+**What buys occupancy is SPANNING**, not mass. A corner cluster is solid far from
+itself; a floor run or a beam is solid near everything it passes. The "four
+clusters, empty centre" instruction removed spans from every frame it touched,
+which is why `act-twilight-c` (53%), `act-void-c` (52%) and `act-twilight-d`
+(47%) all fell *below* the references they replaced.
+
+### Two gate corrections
+
+- **`bottom` relaxed 0.40 → 0.30.** It was excluding `act-tokyo` at 0.35 — a
+  stacked gallery whose floor openings *are the design*.
+- **`MIN_SPAN = 0.55` added.** A frame needs at least one solid run reaching 55%
+  of its width or height, or it is a scatter rather than architecture. This is
+  the property the references kept demonstrating and the gates were missing
+  entirely.
+
+Under the corrected gates **`act-tokyo` passes** (mass 33, occupancy 86, span 87).
+
+### The real conclusion: generated references were the wrong instrument
+
+Twelve references and three iteration passes produced **one** passing frame,
+because each iteration cost an image generation and the measurement arrived
+afterwards. So the study built `tools/room-sketch.mjs`: describe a room as a
+handful of rectangles, rasterise it, measure it — **in one step**.
+
+Result: **four of six hand-designed frames passed every gate on the first try.**
+
+| room | mass | occupancy | centre | span |
+|---|---|---|---|---|
+| chamber | 37% | **83%** | 9% | 100% |
+| stack | 34% | **88%** | 16% | 100% |
+| well | 39% | **81%** | 11% | 100% |
+| shaft | 31% | 72% | 18% | 71% |
+
+Rendered: `docs/study/rooms-designed.png`.
+
+**Image generation's job was never to design the 72 rooms.** It was to discover
+what a good room is — and it did: a frame with a floor, a ceiling, side masses,
+spans at two or three heights, an open middle, and one thin connector across the
+widest gap. That vocabulary is now an instrument, and the rooms are drawn with it.
+
+## 7. What happens next
 
 This study is A18.1. It produces no `src/` change and no gate yet — the gates
 exist in `tools/level-study.mjs` and are proven against eight references.

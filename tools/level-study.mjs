@@ -53,6 +53,29 @@ export function backgroundLevel(img) {
 }
 
 /**
+ * Is this frame essentially all one value?
+ *
+ * The dark-mode estimator has one blind spot, found by a test rather than by a
+ * reference: a frame that is SOLID EVERYWHERE has no dark mode at all, so the
+ * "background" lands *inside* the mass and every pixel compares equal to it --
+ * a fully filled frame measured 0% mass and sailed past the centre gate.
+ *
+ * A frame with no tonal spread is not architecture; it is a blank. It is
+ * rejected before any other measurement is believed.
+ */
+export function isFeatureless(img, minSpread = 24) {
+  let lo = 255, hi = 0;
+  for (let y = 0; y < img.height; y += 4) {
+    for (let x = 0; x < img.width; x += 4) {
+      const v = luminance(img, x, y);
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  return hi - lo < minSpread;
+}
+
+/**
  * The full measurement: mass, the 4x4 region distribution, and occupancy.
  *
  * `top` and `bottom` are ROW means; `left` and `right` are COLUMN means. The
@@ -101,6 +124,7 @@ export function measureLevel(img, { radius = OCC_RADIUS, tolerance = SOLID_TOLER
     }
   }
   return {
+    featureless: isFeatureless(img),
     mass: frac.reduce((a, b) => a + b, 0) / (R * R),
     top: rowMean(0), bottom: rowMean(R - 1),
     left: colMean(0), right: colMean(R - 1),
@@ -120,15 +144,71 @@ export function measureLevel(img, { radius = OCC_RADIUS, tolerance = SOLID_TOLER
 export const LEVEL_GATES = Object.freeze({
   mass: [0.30, 0.50],
   top: [0.25, 0.60],
-  bottom: [0.40, 0.80],
+  // 0.30, not 0.40: act-tokyo is a stacked gallery at bottom 0.35 and its floor
+  // openings are the design, not a defect. See MIN_SPAN below for the property
+  // that actually matters.
+  bottom: [0.30, 0.80],
   left: [0.20, 0.55],
   right: [0.20, 0.55],
   centre: [0.08, 0.35],
   occupancy: [0.55, 1],
 });
 
+/**
+ * ── MASS DOES NOT BUY OCCUPANCY, AND THE GATES USED TO ASSUME IT DID ──────
+ *
+ * Measured across fifteen generated references, mass and occupancy are
+ * essentially UNCORRELATED (r = 0.16). The three highest-occupancy references
+ * are 47%, 17% and 33% mass -- a filled blob, a thin scaffold and a gallery.
+ * The lowest include 43% and 36% mass frames.
+ *
+ * What actually buys occupancy is SPANNING: structure that reaches across the
+ * frame. A corner cluster is solid far from itself; a long beam or a floor run
+ * is solid near everything it passes. This is why the second generation pass
+ * LOWERED occupancy on every act it touched -- the brief said "four clusters,
+ * empty centre", and every scattered cluster removed a span.
+ *
+ * So `bottom` is relaxed to 0.30 and `occupancy` stays at 0.55 as the real
+ * floor. Two corrections in one line each:
+ *
+ *   1. `bottom: 0.40` excluded a legitimately good gallery (act-tokyo, bottom
+ *      0.35) whose floors have openings -- the openings are the design.
+ *   2. Requiring mass AND occupancy at high values simultaneously, when they do
+ *      not correlate, is asking for two independent properties and calling it
+ *      one. The gates now say: distributed mass at a moderate level, high
+ *      occupancy, empty centre. That is a room.
+ *
+ * MIN_SPAN is the property the references keep demonstrating and the gates were
+ * missing entirely: a reference needs at least one solid run reaching >= 55% of
+ * the frame width or height, or it is a scatter, not architecture.
+ */
+export const MIN_SPAN = 0.55;
+
+/** Longest continuous solid run in a row or a column, as a fraction. */
+export function longestSpan(img, tolerance = SOLID_TOLERANCE) {
+  const { width: W, height: H } = img;
+  const bg = backgroundLevel(img);
+  let best = 0;
+  for (let y = 0; y < H; y += 3) {
+    let run = 0;
+    for (let x = 0; x < W; x += 1) {
+      if (luminance(img, x, y) > bg + tolerance) { run += 1; best = Math.max(best, run / W); }
+      else run = 0;
+    }
+  }
+  for (let x = 0; x < W; x += 3) {
+    let run = 0;
+    for (let y = 0; y < H; y += 1) {
+      if (luminance(img, x, y) > bg + tolerance) { run += 1; best = Math.max(best, run / H); }
+      else run = 0;
+    }
+  }
+  return best;
+}
+
 export function gateLevel(m) {
   const failures = [];
+  if (m.featureless) return { pass: false, failures: [{ metric: 'featureless', value: 1, gate: [0, 0] }] };
   for (const [k, [lo, hi]] of Object.entries(LEVEL_GATES)) {
     const v = m[k];
     if (!(v >= lo && v <= hi)) failures.push({ metric: k, value: v, gate: [lo, hi] });
