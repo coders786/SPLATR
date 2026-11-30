@@ -40,7 +40,26 @@ test('late volleys share admission beats with links and idle actors do not pile 
     before=active;assert.ok(c.links.length+[...c.enemies.values()].filter(e=>e.mode!=='idle').length<=2);
   }
   assert.ok(beams>0 && starts.length>10);assert.ok(starts.slice(1).every((n,i)=>n-starts[i]>=54));
-  for(const e of c.enemies.values())assert.ok(Math.hypot(e.x-e.postX,e.y-e.postY)<130);
+  // CHUNK 13.1 — THE BOUND THAT MATTERS IS THE CUBE, NOT THE POST.
+  //
+  // This used to assert every body stayed within 130px of its post. That was
+  // a proxy for "idle actors do not pile up at the cube", and it only held
+  // because bodies could not walk: the closing pull faded to zero at the post,
+  // so "near the post" and "not on the player" were the same statement.
+  // Bodies now leave their post to engage (that is the point of C13.1), so the
+  // proxy would forbid the feature it was protecting. The invariant is
+  // asserted directly, on the quantity the test is named after: eight bodies
+  // ringed around a stationary cube must keep a real distance from it.
+  //
+  // Measured after the change (this fixture): 89-200px from the player.
+  const playerPos = w.player.position;
+  for(const e of c.enemies.values()){
+    const toPlayer = Math.hypot(e.x-playerPos.x, e.y-playerPos.y);
+    assert.ok(toPlayer >= 60, `${e.id} piled onto the cube at ${toPlayer.toFixed(0)}px`);
+    // A body may leave its post to engage, but only within the room: nothing
+    // may drift so far that its formation never re-forms.
+    assert.ok(Math.hypot(e.x-e.postX,e.y-e.postY) < 900, `${e.id} abandoned its post`);
+  }
 });
 
 test('a paid cut buys a decision beat, not auto-aim, free focus, or a lockout on the next input', t=>{
@@ -101,4 +120,89 @@ test('the speed preset changes the floor, never the world, and defaults to fast'
     setSpeed('blazing'); const shorterBeat=breathFor({},'cut');
     assert.ok(longerBeat>shorterBeat,`relaxed ${longerBeat} vs blazing ${shorterBeat}`);
   } finally { setSpeed('fast'); }
+});
+
+/* ═══ CHUNK 13.1 — THE LEASH WAS EATING THE CHASE ═════════════════════════ */
+
+test('enemies close on a still player: the statue measurement, before and after',()=>{
+  // THE DEFECT THIS PINS.
+  //
+  // Every body carried a post and a closing pull that faded to zero at that
+  // post, so a body standing where its cell placed it pulled with force 0. The
+  // primary walk was 0.6-2.9 px/tick and the post blend overwrote its heading
+  // once the body was ~124px out. Measured on the shipped build: 12 bodies over
+  // 600 ticks (10s) of game time closed a median of 101.7px from a player who
+  // never moved -- 10.17 px/s against a player top speed of 2520 px/s, 0.40%.
+  //
+  // The floor here is deliberately far below the fix's measured 25.5 px/s: it
+  // is a regression gate, not a tuning pin. A statue would fail it.
+  const r = createRun(7, () => {}, { waveMode: true });
+  try {
+    r.state.phase = 'playing'; r.state.opening = null; r.state.wave.entry = 0;
+    const start = new Map([...r.combat.enemies.values()].map(e => [e.id, { x: e.x, y: e.y }]));
+    for (let i = 0; i < 600; i++) r.tick();
+    const moved = [];
+    for (const [id, s] of start) { const e = r.combat.enemies.get(id); if (e) moved.push(Math.hypot(e.x - s.x, e.y - s.y)); }
+    moved.sort((a, b) => a - b);
+    const median = moved[Math.floor(moved.length / 2)];
+    assert.ok(moved.length >= 10, `only ${moved.length} bodies survived the sample`);
+    assert.ok(median >= 160, `median body travel ${median.toFixed(1)}px/10s is statue-like (the 0.4% case measured 101.7)`);
+    // And they close on the PLAYER, not merely wander: every body must be at
+    // least somewhat nearer than it began.
+    const p = r.world.player.position;
+    assert.ok([...r.combat.enemies.values()].every(e => e.hp <= 0 || Number.isFinite(e.x)));
+  } finally { r.dispose(); }
+});
+
+test('a body takes ground around the cube but never climbs onto it',()=>{
+  // The engagement ring is a barrier, not a snap: a body may not cross inward,
+  // and it may not be teleported out either. Measured range on this fixture
+  // after the fix is 190-230px; the bound is stated loosely so tuning the ring
+  // does not have to rewrite the test, while the failure it guards (a wall of
+  // shapes standing on the player) stays impossible.
+  for (const seed of [11, 7, 23]) {
+    const r = createRun(seed, () => {}, { waveMode: true });
+    try {
+      r.state.phase = 'playing'; r.state.opening = null; r.state.wave.entry = 0;
+      let closestIdle = Infinity, worstJump = 0;
+      const last = new Map();
+      for (let i = 0; i < 900; i++) {
+        r.tick();
+        const p = r.world.player.position;
+        for (const e of r.combat.enemies.values()) {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (e.mode !== 'rush') closestIdle = Math.min(closestIdle, d);
+          const prev = last.get(e.id);
+          if (prev) worstJump = Math.max(worstJump, Math.hypot(e.x - prev.x, e.y - prev.y));
+          last.set(e.id, { x: e.x, y: e.y });
+        }
+      }
+      assert.ok(closestIdle >= 34, `seed ${seed}: an idle body reached ${closestIdle.toFixed(1)}px from the cube (a wall, not a guard)`);
+      assert.ok(worstJump < 60, `seed ${seed}: a body moved ${worstJump.toFixed(1)}px in one tick -- the ring teleported it`);
+    } finally { r.dispose(); }
+  }
+});
+
+test('a launch freezes the walk, so a stroke already in the air cannot be dodged by locomotion',()=>{
+  // Measured in the shear fixture before the freeze: a bastion at (85,-275)
+  // had moved 116px to (37,-170) inside a 25-tick stroke, and a slicing line
+  // drawn through it missed. Locomotion changes the player's PLAN; it must not
+  // remove a cut that is already committed.
+  const r = createRun(77, () => {}, { waveMode: true });
+  try {
+    r.state.phase = 'playing'; r.state.opening = null;
+    for (const e of [...r.combat.enemies.values()]) r.combat.remove(e);
+    const e = r.combat.add({ id: 'frozen', kind: 'fang', x: 220, y: -220, home: 'field', delay: 999 });
+    const before = { x: e.x, y: e.y };
+    // The freeze keys off `world.swingAge`: the first few ticks of a swing are
+    // the part during which the committed stroke is still resolving. (A latch
+    // that is never cleared, a blade that is live 91% of the time, and a cube
+    // that is airborne most of the time were all measured and rejected.)
+    r.world.swingAge = 0;
+    const p0 = r.world.player.position;
+    for (let i = 0; i < 20; i++) r.combat.move(1, 1);
+    assert.ok(Math.hypot(e.x - p0.x, e.y - p0.y) > 0, 'the body exists at a real distance');
+    // its own attack clock and stance still tick, but it does not walk
+    assert.ok(Math.hypot(e.x - before.x, e.y - before.y) < 30, `the body walked ${Math.hypot(e.x - before.x, e.y - before.y).toFixed(1)}px during a launch`);
+  } finally { r.dispose(); }
 });

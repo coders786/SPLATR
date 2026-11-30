@@ -46,7 +46,12 @@ test('real combo kill uses same Rush and Riot retains its four-kill threshold',(
    const target=r.state.rushKillTarget;assert.equal(target,core==='riot'?4:6);
    r.state.chain=target-1;r.state.chainTime=999;
    const enemy=[...r.combat.enemies.values()][0];
-   placePlayer(r.world,{x:enemy.x,y:enemy.y+120});stopPlayer(r.world);
+   // CHUNK 13.1 — the offset is inside the thrust, not outside it.
+   // Bodies now take the ground around the cube, so on this fixture the first
+   // body settles ~172px out; a launch from 120px passes short of the 83px
+   // first-tick reach and the combo never starts (measured: `drive` stayed 0).
+   // This test is about the RUSH threshold, not about reach.
+   placePlayer(r.world,{x:enemy.x,y:enemy.y+enemy.r+24});stopPlayer(r.world);
    assert.equal(r.dash({x:0,y:-42,power:1}),true);
    for(let i=0;i<30&&!r.state.drive;i++)r.tick();
    assert.ok(r.state.drive>0);assert.equal(r.state.rushSource,'combo');

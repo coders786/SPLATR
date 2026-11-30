@@ -88,12 +88,14 @@ test('the floor is an instant trampoline: one pip per touch, capped at three', (
 
   const kicks = [];
   let peak = 0,
-    lastEdge = s.edge;
+    lastEdge = s.edge,
+    chainOnTouchdown = null;
   for (let i = 0; i < 400; i++) {
     g.tick();
     peak = Math.max(peak, s.edge);
     if (s.edge !== lastEdge) {
-      kicks.push({ tick: i, to: s.edge });
+      kicks.push({ tick: i, to: s.edge, chain: s.chain });
+      if (chainOnTouchdown === null) chainOnTouchdown = s.chain;
       lastEdge = s.edge;
     }
   }
@@ -113,7 +115,18 @@ test('the floor is an instant trampoline: one pip per touch, capped at three', (
       kicks[i].tick - kicks[i - 1].tick >= FLOOR_IGNORE_TICKS,
       `two pips ${kicks[i].tick - kicks[i - 1].tick} ticks apart -- inside the ignore window`,
     );
-  assert.equal(s.chain, 0, 'touching down costs the chain');
+  // CHUNK 13.1 — THE CHAIN IS BROKEN BY THE TOUCH, NOT BY THE END OF THE TEST.
+  //
+  // This read `s.chain === 0` after the whole 400-tick loop. That was only a
+  // fair statement while every body stood still: on this fixture a fang now
+  // takes the ground around the landing lane (measured 186-228px against
+  // 331-499px before), the bouncing cube cuts one at tick 388, and the kill
+  // legitimately opens a NEW chain four ticks before the assertion.
+  //
+  // The rule under test is that TOUCHING DOWN costs the chain, so it is
+  // asserted at the touchdown that already breaks it, which no later event can
+  // undo.
+  assert.equal(chainOnTouchdown, 0, 'touching down costs the chain');
   g.dispose();
 });
 test('focus is spent in wall ticks but held aiming remains slow until released', () => {

@@ -91,7 +91,16 @@ test('a real run banks OVERDRIVE at the new length and its bar fill cannot excee
     r.state.chainMax = 999;
     const target = [...r.combat.enemies.values()][0];
     assert.ok(target, 'the sector has bodies');
-    placePlayer(r.world, { x: target.x, y: target.y + 120 });
+    // CHUNK 13.1 — THE OFFSET MUST BE INSIDE THE THRUST.
+    //
+    // This placed the player 120px below the body. That worked while bodies
+    // were statues, but a body now takes the ground around the cube and
+    // settles at its engagement ring, so on this fixture it sits ~172px out
+    // and the 83px first-tick thrust passes short -- measured: `drive` stayed
+    // 0 and no kill was recorded. The test is about the SIZE of the OVERDRIVE
+    // grant, not about reach, so it gives the launch a target it can reach
+    // (the blade contact distance the game itself uses).
+    placePlayer(r.world, { x: target.x, y: target.y + target.r + 24 });
     stopPlayer(r.world);
     r.state.edge = r.state.edgeMax;
     r.dash({ x: 0, y: -42, power: 1 });

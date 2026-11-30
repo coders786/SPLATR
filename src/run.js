@@ -3102,6 +3102,16 @@ export function createRun(
     // instead of damage. No new collision code, no special case in the fight --
     // hyper just refuses to let the blade expire.
     s.blade = s.hyper ? Math.max(s.blade, 1) : Math.max(0, s.blade - dt * upgradeMods().bladeDecay);
+    // CHUNK 13.1 — THE STROKE WINDOW, PUBLISHED AS A NUMBER.
+    //
+    // Enemy locomotion must freeze only while the cut the player just committed
+    // is still resolving, so a body cannot walk out from under it. Three other
+    // candidates were measured and rejected: `world.launched` is a latch that
+    // is never cleared; `state.blade` is live on 91% of ticks; `world.grounded`
+    // is false on most of them (the cube spends its life in the air). What is
+    // actually being asked is "how many ticks ago did the swing start", so that
+    // is what is published, and combat decides the width of the window.
+    world.swingAge = s.swingStart == null ? Infinity : world.clock - s.swingStart;
     s.parry = Math.max(0, s.parry - dt);
     if (s.stun > 0) s.stun = Math.max(0, s.stun - dt);
     // ── THE GRACE WINDOW IS A DISTANCE, NOT A DURATION ──────────────────

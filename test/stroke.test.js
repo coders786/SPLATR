@@ -15,6 +15,16 @@ function emptyRun(t) {
   t.after(() => g.dispose());
   for (const e of g.combat.enemies.values()) g.combat.remove(e);
   let next = 0;
+  // CHUNK 13.1 — PINNED, BECAUSE THIS FIXTURE MEASURES THE SHEAR RULE.
+  //
+  // The comment above already says so: shapes are placed by hand so the test
+  // measures the rule "rather than how far one stream spawn happens to sit
+  // from the cube at the current tempo". Bodies now walk, so an unpinned body
+  // drifts toward the cube between placement and the stroke: measured, the
+  // well landed at -606 instead of -600, its 36px radius grazed the 424px
+  // shear ray by 23px, and a would-be 1-damage hit became a 2-damage shear.
+  // The rule did not change; the scenery did. Pinning keeps the fixture
+  // testing the rule.
   const add = (kind, x, y, extra = {}) =>
     g.combat.add({
       kind,
@@ -25,6 +35,7 @@ function emptyRun(t) {
       slot: -1,
       phase: 0,
       delay: 999,
+      pinned: true,
       ...extra,
     });
   return { g, events, add };

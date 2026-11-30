@@ -1,4 +1,5 @@
 import {coldTiming} from './frost-control.js';
+import {MOVEMENT} from './movement-model.js';
 import {safeSpawn,inViewport} from './spawn-space.js';
 import Matter from 'matter-js';
 import { TYPES, TAU } from './shapes.js';
@@ -750,6 +751,21 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
     // The tie-break stays proximity, because the nearest body is still the one
     // the player is looking at; fairness only decides among bodies that are
     // equally overdue.
+    // CHUNK 13.1 — HOW FAST A BODY IS ALLOWED TO CLOSE, AND WHY IT IS A
+    // FRACTION OF THE PLAYER.
+    //
+    // Speeds are quoted against MOVEMENT.maxSpeed (42 px/tick) so the ratio is
+    // readable in one place instead of being tuned blind. The cap is 0.55: the
+    // slowest player launch still more than doubles the fastest walk, so a
+    // body can never outrun the cube -- it can only take ground while the cube
+    // is somewhere else. That is the strategic pressure the game was missing:
+    // a shape that has already closed on the post you meant to land on changes
+    // your launch without becoming something you cannot escape.
+    const APPROACH = {
+      fang: 0.55, bastion: 0.30, pincer: 0.45, lobber: 0.35,
+      monolith: 0.18, crown: 0.40,
+    };
+    const approachSpeed = (k, m) => MOVEMENT.maxSpeed * (APPROACH[k] ?? 0.35) * m;
     const p0=world.player.position;
     turnOrder.length=0;
     for(const e of enemies.values())turnOrder.push(e);
@@ -806,9 +822,23 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
         // table here so a Fang cannot finish its rush on the far side of a wall
         // -- it commits, hits the boundary and stops there, which also reads
         // correctly: the rail is solid for everything on the table.
-        const er0 = e.r || 0;
-        e.x = clamp(e.x + Math.cos(e.aim) * (e.lungeSpeed||10.8) * motionDt, ARENA.x + er0, ARENA.x + ARENA.w - er0);
-        e.y = clamp(e.y + Math.sin(e.aim) * (e.lungeSpeed||10.8) * motionDt, ARENA.y + er0, ARENA.y + ARENA.h - er0);
+        const er0 = e.r || 0,
+          // The last step of a lunge is the one that can END on top of the
+          // cube (measured: a rush closing to 7.6px and flipping to idle at
+          // 2.0px on the same tick). The step is taken only while there is
+          // road left, so the approach stops at a read's distance instead of
+          // inside the player's silhouette.
+          lungeD = Math.hypot(p.x - e.x, p.y - e.y),
+          // The floor is the CONTACT distance, not a safety margin: a lunge
+          // that stops outside `r + half` never overlaps the player and never
+          // deals its damage. Measured with the +6 margin, eight of thirty
+          // openings stopped short and the first Fang hit slipped from tick
+          // ~130 to ~265 -- the lesson arrived a full second late.
+          lungeAllow = lungeD > (e.r || 30) + PLAYER_SIZE * 0.5 - 4;
+        if (lungeAllow) {
+          e.x = clamp(e.x + Math.cos(e.aim) * (e.lungeSpeed||10.8) * motionDt, ARENA.x + er0, ARENA.x + ARENA.w - er0);
+          e.y = clamp(e.y + Math.sin(e.aim) * (e.lungeSpeed||10.8) * motionDt, ARENA.y + er0, ARENA.y + ARENA.h - er0);
+        }
         if ((e.clock -= aiDt) <= 0) {
           e.mode = 'idle';
           e.cool = 92;
@@ -868,27 +898,107 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
           }
         }
       } else {
-        const speed =
-          (k === 'bastion'
-            ? 1.85
-            : k === 'fork'
-              ? 1.35
-              : k === 'crown'
-                ? 2.2
-                : k === 'fang'
-                  ? e.small
-                    ? 2.9
-                    : 1.5
-                  : 0.6) * m;
+        // CHUNK 13.1 — ONE WALK SPEED, FROM ONE TABLE.
+        //
+        // This branch always expressed the right intent ("guard a post, else
+        // walk toward the player") with values of 0.6-2.9 px/tick. Measured, a
+        // body closed at a median 10px/s, so the intent never became motion.
+        // The per-kind fractions live in APPROACH, quoted against the player's
+        // own max speed, and every kind -- including the fang, whose 1.5 was
+        // its own special case -- reads from there.
+        // Frozen during a launch for the same reason a long tell freezes it:
+        // a body that walks out from under a stroke already in the air is not
+        // strategy, it is a missed cut caused by motion the player could not
+        // anticipate. Motion resumes on the next tick after the launch ends.
+        // ── THE FREEZE USES THE LIVE BLADE WINDOW, NOT `world.launched` ───
+        //
+        // `world.launched` is a LATCH: physics sets it true on the first launch
+        // and nothing clears it in ordinary play (only the teaching reset does),
+        // so it means "has launched at some point", not "is mid-launch".
+        // Freezing on it halted every body for the whole run -- measured, it
+        // took the drift straight back to statues and read as a regression
+        // everywhere. `world.bladeLive`, published by run.js each tick, is the
+        // real live-stroke window.
+        // The window is the first few ticks of a swing -- the part during which
+        // the stroke that was aimed at these bodies is actually resolving.
+        // Wider signals were measured and rejected: a live blade covers 91% of
+        // ticks and `world.grounded === false` covers most of the rest, so
+        // either one freezes every body almost permanently, which is the statue
+        // this chunk exists to remove.
+        // NOTE the `Number.isFinite` guard: `Infinity|0` is 0 in JS, so a
+        // bare bitwise read made "no swing has ever happened" look like "a
+        // swing started this instant" and froze every body in any fixture that
+        // calls `move()` without a run tick. Measured: the AI-gate fixture
+        // stopped moving entirely.
+        // WIDTH OF THE WINDOW, measured rather than guessed.
+        //
+        // Swept 6/10/14/25 ticks against a human-rate run. A wide window is a
+        // statue again (25 ticks cost the worst seed 11 kills); 6 is the only
+        // width that both protects a committed stroke and leaves the field
+        // alive, because the stroke's contacts resolve in the first ticks after
+        // the swing starts -- the rest of the window is travel.
+        const inFlight = Number.isFinite(world.swingAge) && world.swingAge < 6;
+        const speed = inFlight ? 0 : approachSpeed(k, m);
+        // Every lateral term is frozen with the walk. `speed` alone was not
+        // enough: the post blend and the separation push kept running, and a
+        // body still drifted 62px inside a launch -- enough to slide out of a
+        // committed stroke, which is the defect the freeze exists to prevent.
+        const stride = inFlight ? 0 : 1;
+        // CHUNK 13.1 — THE NUMBER ABOVE IS NOW THE LOCOMOTION.
+        //
+        // This branch always existed and always expressed intent ("guard a post,
+        // else walk toward the player"), but its values were 0.6-2.9 px/tick.
+        // Measured: a body closed at a median 10px/s, so intent never became
+        // motion. The values are now the per-kind fractions of the player's own
+        // max speed declared beside `approachSpeed`, and the walk below was
+        // REMOVED so there is exactly one owner of forward motion. Two owners
+        // is how the previous version managed to add 20px/tick of approach and
+        // still stop short: the second one fought the first.
         // Slow tracking between explicit attacks lets a player read each tell.
-        const sway = Math.sin(e.age * 0.038 + (e.phase || 0)) * (k === 'fork' ? 1.55 : 0.2);
+        const sway = Math.sin(e.age * 0.038 + (e.phase || 0)) * (k === 'fork' ? 1.55 : 0.2) * stride;
         // Guard a post rather than vacuuming the whole cell into one pile.
         // A lunge/blink is allowed out; the actor walks back, never snaps.
         let vx=nx*speed-ny*sway,vy=ny*speed+nx*sway;
+        // ── SEPARATION IS WHAT MAKES A REAL CHASE SAFE ──────────────────────
+        //
+        // While every body merely leaned, nothing could bunch up: the post pull
+        // dominated. A body that genuinely closes will share a heading with its
+        // neighbours, so without this the whole field converges on one point --
+        // the exact "idle actors pile up at the cube" failure the leash test
+        // exists to prevent, and unreadable in play besides.
+        //
+        // Each body now pushes away from neighbours it is about to overlap. It
+        // is a short-range term only (bodies further apart than the sum of
+        // their radii never feel it), so it shapes a crowd without moving the
+        // fight: the approach still decides WHERE the group goes.
+        for (const o of enemies.values()) {
+          if (o === e) continue;
+          const ox = e.x - o.x, oy = e.y - o.y, od = Math.hypot(ox, oy);
+          const room = (e.r || 24) + (o.r || 24) + 14;
+          if (od > 0 && od < room) {
+            const push = (1 - od / room) * 6 * stride;
+            vx += (ox / od) * push;
+            vy += (oy / od) * push;
+          }
+        }
         if(k!=='crown'){
           const hx=e.postX-e.x,hy=e.postY-e.y,d=Math.hypot(hx,hy),
-            home=clamp((d-(e.small?52:78))/46,0,1);
-          if(home){ vx=vx*(1-home)+hx/d*speed*home;vy=vy*(1-home)+hy/d*speed*home; }
+            // ── THIS BLEND IS WHERE THE CHASE DIED ──────────────────────
+            //
+            // `home` reached 1 at 124px from the post (78 + 46), and at 1 the
+            // blend below REPLACES the whole velocity with a walk home. Since
+            // the closing lean pushed bodies off their posts almost
+            // immediately, this line rebuilt every heading toward the post and
+            // threw the chase away -- the arithmetic behind the measured
+            // 10px/s. It now tops out at 0.5: past its post a body still walks
+            // back toward the cube rather than away from it, but the player
+            // pull is never fully overwritten, so a shape can be both
+            // homeward and closing, which is what a guard with a brain does.
+            home=clamp((d-(e.small?52:78))/46,0,1)*0.5;
+          // Gated as a whole, not per-term: blending only the homeward part
+          // leaves `vx*(1-home)` as a residual walk, which measured 3px/tick
+          // of drift inside a launch -- exactly what the freeze exists to stop.
+          if(home&&stride){ vx=vx*(1-home)+hx/d*speed*home;vy=vy*(1-home)+hy/d*speed*home; }
         }
         // CLOSING PRESSURE.
         //
@@ -919,19 +1029,171 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
         // whole field slowly funnels into a single pile on the player, which is
         // the "idle actors pile up at the cube" failure). So the pull fades to
         // zero as the shape approaches the edge of its leash.
-        const CLOSING = 780,
+        // ── CHUNK 13.1: THE LEASH WAS EATING THE CHASE ──────────────────────
+        //
+        // The closing pressure above was meant to walk shapes toward the cube.
+        // Measured on the shipped build (12 bodies, 15s, player standing
+        // still): enemies closed at a median of TEN px/s against a player that
+        // moves 2520 px/s — 0.4%. From the player's seat that is a statue.
+        //
+        // The cause was arithmetic, not intent. Under a 130px post bound
+        // (asserted by test/pace.test.js), a body standing ON its post has
+        // slack = 0, so `force` = 0 for the entire time it is at home. It only
+        // closed for the few frames after it had already been pushed off, then
+        // walked back. Every body that looked asleep was being held there by
+        // the leash, one line under a comment promising it would chase.
+        //
+        // The fix keeps BOTH promises. `slack` no longer gates APPROACHING a
+        // player inside ENGAGE: a body may leave its post to close the
+        // distance, and that is the whole point of having a body. What slack
+        // still bounds is how far the post may drag it BACK — retreat stays
+        // soft, so a shape never snaps home, and the 130px invariant that
+        // protects against pile-up is kept for the walk home.
+        const CLOSING = 1250,
           LEASH = 110,
+          ENGAGE = 430,
           // A sleeping shape (wakeAt set and the player beyond it) holds its
           // ground: the ring is the promise that "outside it, it ignores you."
-          asleep = e.wakeAt != null && dist >= e.wakeAt;
-        if (!asleep && k !== 'crown' && dist < CLOSING && dist > 90) {
+          asleep = e.wakeAt != null && dist >= e.wakeAt,
+          // Movement is frozen while a long tell is in the air. The player's
+          // read is a pose held still against a background that moves; a shape
+          // that creeps toward you WHILE announcing an unanswerable attack is
+          // the "unfair" read this game has spent chunks removing.
+          frozenTell = e.mode === 'tell' && (e.span | 0) > 40;
+        if (!asleep && !frozenTell && !inFlight && k !== 'crown' && dist < CLOSING && dist > 90) {
           const pull = 1 - dist / CLOSING, // strongest nearby, zero at the edge
             home = Math.hypot(e.x - e.postX, e.y - e.postY),
             slack = clamp(1 - home / LEASH, 0, 1),
             inflate = k === 'fang' ? 2 : k === 'bastion' ? 0.7 : 1,
-            force = pull * inflate * 2.0 * slack;
+            // APPROACH is never cancelled by the leash; RETREAT (the post
+            // pull inside `home`) still is.
+            approach = pull * inflate * 2.0,
+            // ── THE 430px BOUND WAS A DETERRENT OF ITS OWN ───────────────
+            //
+            // Past ENGAGE the pull was multiplied by `slack`, which is zero
+            // for any body standing where its cell placed it. So a shape more
+            // than 430px out -- most of a room, at a measured median of 947px
+            // -- had BOTH terms at zero and never moved at all. Bodies only
+            // woke when the player came to them, which is the opposite of a
+            // formation that has a plan.
+            //
+            // The replacement is NOT a flat floor. A constant 0.25 dragged a
+            // prism lesson in from 250px to 47px to fire point-blank at the
+            // player, and crowded eight bodies onto the cube in a fixture that
+            // asserts clear air. Distance now sets how much of its post-local
+            // pull a body keeps: nearly full where it is already engaged,
+            // fading with range so far half of a room only LEANS in, which is
+            // enough to close 250px over ten seconds (measured) without
+            // marching a formation onto the player.
+            reach = clamp(1 - (dist - ENGAGE) / (CLOSING - ENGAGE), 0, 1),
+            force = dist > ENGAGE ? approach * (0.18 + 0.82 * reach) * (0.4 + 0.6 * slack) : approach;
           vx += nx * force;
           vy += ny * force;
+          // ── THE WALK ITSELF ─────────────────────────────────────────────
+          //
+          // `force` above is a lean: at 2.0 it moves a body a fifth of a pixel
+          // a tick. That is the term that measured 10 px/s, and no amount of
+          // slack arithmetic turns a lean into a walk. The closing pressure
+          // keeps its job (deciding WHICH bodies commit and how hard), and the
+          // walk below is the motion the player can actually see and plan
+          // against. It only applies while the body is not already on top of
+          // the cube, so a body settles at engagement range instead of
+          // grinding into the player's hitbox.
+          // The walk itself is added by the ring block below, which owns the
+          // "should this body still be closing?" decision in one place.
+        }
+        // ── TAKE THE GROUND, DO NOT TAKE THE CUBE ─────────────────────────
+        //
+        // A body that walks all the way in is worse than a statue: it removes
+        // the player's choice of what to cut and measures as a wall (11 of 12
+        // bodies inside 100px of a stationary cube). Everything above this
+        // point WANTS in, so the stop is enforced once, here, at one radius:
+        //
+        //   ENGAGE_R  the body will not close past 230px. It has taken the
+        //             ground around the cube without climbing onto it, so
+        //             every kill remains a launch the player chose.
+        //
+        // Velocity projection alone is not enough -- a lunge (mode `rush`)
+        // runs at 10.8 px/tick and drives straight through any force this loop
+        // can add -- so an inward crossing is refused positionally.
+        //
+        // ONE OWNER FOR THE DECISION. Walking in one block and clamping in
+        // another made them fight tick for tick: the clamp snapped a stopped
+        // body onto the ring, the next frame measured `dist` at exactly the
+        // ring, judged "not there yet", and walked in again -- a body that
+        // could never settle, oscillating 204 -> 230 -> 204. So the walk, the
+        // hold and the release are all decided here, from the same `dist`.
+        // Pinned bodies are excluded on purpose: the opening rack is a pinned
+        // lesson bench, and holding it off the cube is exactly what the
+        // tutorial teaches against.
+        //
+        // ── AND THE WALK IS PAUSED DURING A LAUNCH ─────────────────────────
+        //
+        // A body that walks while the player is mid-dash slides out of the
+        // stroke it was aimed at: measured in the shear fixture, a bastion at
+        // (85,-275) had moved 116px to (37,-170) inside a 25-tick stroke, so a
+        // slicing line that was drawn through it missed. The whole point of
+        // the locomotion is that it changes the player's PLAN, not that it
+        // dodges a cut already in the air -- the same reason a long tell
+        // freezes it. Motion resumes the moment the launch ends.
+        const ENGAGE_R = 230, ARRIVED = 236;
+        const launching = inFlight;
+        if (!asleep && !launching && !e.pinned && k !== 'crown' && dist > 0.001) {
+          // Forward motion is owned by `speed` above; this block only decides
+          // where a body is allowed to STOP.
+          if (dist < ENGAGE_R) {
+            // ── ONE RULE: NO INWARD MOTION INSIDE THE RING ──────────────
+            //
+            // The previous version tried to hold the radius positionally: a
+            // body that was OUTSIDE and crossed inward was snapped back onto
+            // the ring, while one already inside was untouched. That is
+            // asymmetric, and it failed in a way that took a fixture to see:
+            // a body that entered while the ring was waived (during a launch,
+            // or in a tell) had no way back out, so it sat at 91px and fired a
+            // needle point-blank in the prism lesson.
+            //
+            // Projecting the inward component instead is one rule that cannot
+            // disagree with itself: a body inside the ring may move anywhere
+            // EXCEPT closer to the player. Nothing is teleported, nothing can
+            // be trapped, and a lunge that ends deep inside can still swing,
+            // separate and back out.
+            // Reflecting the inward component with a little overshoot is what
+            // makes this a drift instead of a freeze: a body that is already
+            // inside backs out at a third of its own walking pace, so it keeps
+            // moving (a frozen body reads as a bug and breaks the contract
+            // that only INITIATION is gated, never locomotion) without ever
+            // being teleported or sliding out from under a stroke.
+            const inward = vx * nx + vy * ny;
+            if (inward > 0) { vx -= nx * inward * 1.35; vy -= ny * inward * 1.35; }
+          }
+        }
+        // ── THE ENGAGEMENT RING, AND THE WALK HOME ────────────────────────
+        //
+        // Measured with the walk alone: bodies closed to a median of 81px from
+        // a stationary cube and 11 of 12 sat inside it -- a wall of shapes on
+        // the player, which is worse than statues because it removes the
+        // choice of what to cut. Two rules fix it, and both are about the
+        // player keeping agency:
+        //
+        //   ENGAGE_R  a body stops approaching at 230px. It has taken the
+        //             ground around the cube; it does not climb onto it. Every
+        //             kill stays a launch the player chose.
+        //   RETURN    beyond 260px from its own post a body walks back at
+        //             0.4x, so a formation re-forms once the player leaves
+        //             instead of draining into one corner of the room forever.
+        //             This is what keeps the post bound meaningful: a body
+        //             leaves to engage, and comes back when the fight moves on.
+        //
+        // The slow return is deliberately not instant -- it is the same shape
+        // the eye already reads as "guarding", run in reverse.
+        if (!asleep) {
+          const RETURN_FROM = 260;
+          const hx = e.postX - e.x, hy = e.postY - e.y, hd = Math.hypot(hx, hy);
+          if (k !== 'crown' && hd > RETURN_FROM) {
+            const home = approachSpeed(k, m) * 0.4 * stride;
+            vx += (hx / hd) * home;
+            vy += (hy / hd) * home;
+          }
         }
         e.x+=vx*motionDt;e.y+=vy*motionDt;
         if (
