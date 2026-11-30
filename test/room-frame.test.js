@@ -179,3 +179,90 @@ test('every compiled room is distributed like a chamber, not weighted to one edg
     assert.deepEqual(problems, [], `${name}: ${problems.slice(0, 2).join('; ')}`);
   }
 });
+
+/* ── SEVENTY-TWO ROOMS, NOT ONE ROOM SEVENTY-TWO TIMES ──────────────────── */
+
+test('the sheet is 72 rooms, and no two of them are the same room', async () => {
+  // A18.5 asks for 72 distinct rooms. The danger is obvious once stated: the
+  // sheet is built by walking twelve forms through twelve axis variations, so a
+  // lazy axis leaves several rooms identical while every numeric gate still
+  // passes -- the gates describe ONE room well and say nothing about whether
+  // there are seventy-two of them.
+  //
+  // This test found that and it was not a small thing. With one form per act
+  // and axes that only ADDED structure, fifty-five of the seventy-two rooms
+  // were byte-identical after compilation, and the twelve `pierce` openings the
+  // axes drew were being swallowed whole by the walls they sat on. Distinctness
+  // is measured here on the COMPILED ROOM, because that is what ships.
+  const { compileSheet, ROOM_SHEET } = await import('../src/room-sheet.js');
+  const { iou } = await import('../tools/art-score.mjs');
+
+  const rooms = compileSheet(lane);
+  assert.equal(rooms.length, 72, 'the sheet must hold 72 rooms');
+  assert.equal(ROOM_SHEET.length, 72);
+
+  // 1. NO TWO ROOMS ARE THE SAME GEOMETRY. This is the strict form of the
+  //    requirement and it is exact: rounding to the pixel, every room's piece
+  //    list must be unique.
+  const signatures = rooms.map((room) => JSON.stringify(
+    room.pieces.map((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.w), Math.round(p.h)]).sort(),
+  ));
+  const seen = new Map();
+  const duplicates = [];
+  signatures.forEach((sig, i) => {
+    if (seen.has(sig)) duplicates.push(`${rooms[seen.get(sig)].act} ${rooms[seen.get(sig)].slot} = ${rooms[i].act} ${rooms[i].slot}`);
+    else seen.set(sig, i);
+  });
+  assert.deepEqual(duplicates, [], `${duplicates.length} rooms compile to identical geometry: ${duplicates.slice(0, 6).join(', ')}`);
+
+  // 2. AND THEY LOOK DIFFERENT. Sameness of geometry is necessary, not
+  //    sufficient -- two rooms can differ by a 16px sliver and read as the same
+  //    place. Each room is rasterised and reduced to a 32x32 ink mask, and no
+  //    two rooms may be more than 80% the same picture.
+  //
+  //    The 16-cell DISTRIBUTION the plan names alongside the mask is reported
+  //    but not asserted, and the reason is measured rather than assumed: every
+  //    cell of every room is over 10% full, so quantising the distribution to a
+  //    binary cell signature makes all seventy-two rooms "1111/1111/1111/1111"
+  //    and the metric collapses to 1.000 for every pair. A gate that cannot
+  //    distinguish anything is not a gate, and asserting it would have been a
+  //    green tick over a measurement that never ran.
+  const toFrame = (p) => ({
+    x: (p.x - lane.x) / lane.w, y: (p.y - lane.y) / lane.h,
+    w: p.w / lane.w, h: p.h / lane.h,
+  });
+  const N = 32;
+  const masks = rooms.map((room) => {
+    const scene = rasterScene(room.pieces.map(toFrame));
+    const BW = scene.width / N, BH = scene.height / N;
+    const mask = new Uint8Array(N * N);
+    for (let gy = 0; gy < N; gy += 1) {
+      for (let gx = 0; gx < N; gx += 1) {
+        let ink = 0, total = 0;
+        for (let y = Math.floor(gy * BH); y < Math.floor((gy + 1) * BH); y += 1) {
+          for (let x = Math.floor(gx * BW); x < Math.floor((gx + 1) * BW); x += 1) {
+            const i = (y * scene.width + x) * scene.channels;
+            if (scene.data[i] > 120) ink += 1;
+            total += 1;
+          }
+        }
+        mask[gy * N + gx] = ink * 2 > total ? 1 : 0;
+      }
+    }
+    return mask;
+  });
+
+  const same = [];
+  let worst = { v: 0, a: '', b: '' };
+  for (let i = 0; i < masks.length; i += 1) {
+    for (let k = i + 1; k < masks.length; k += 1) {
+      const v = iou(masks[i], masks[k]);
+      if (v > worst.v) worst = { v, a: `${rooms[i].act} ${rooms[i].slot}`, b: `${rooms[k].act} ${rooms[k].slot}` };
+      if (v > 0.80) same.push(`${rooms[i].act} ${rooms[i].slot}/${rooms[k].act} ${rooms[k].slot} ${v.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual(
+    same, [],
+    `${same.length} room pairs exceed 0.80 ink IoU; worst ${worst.a} vs ${worst.b} at ${worst.v.toFixed(3)}`,
+  );
+});

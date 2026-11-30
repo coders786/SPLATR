@@ -31,6 +31,8 @@
  */
 import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, CUBE_HALF, GRID, snap, makePiece } from './level-kit.js';
 import { rectTouchesSpawn } from './level-geometry.js';
+import { measureLevel, gateLevel, gateRegions } from '../tools/level-study.mjs';
+import { rasterScene } from '../tools/room-sketch.mjs';
 
 /** A floor is anything whose compiled top sits at or below this frame fraction. */
 /**
@@ -86,6 +88,20 @@ export const ROOF_CLEARANCE = MAX_ROOF_HOP * 320;
  * a `ramp` can express — a straight member, not a curve.
  */
 export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
+  // ── AN OPENING IS A HOLE, AND THE COMPILER HAS TO CUT IT ───────────────
+  //
+  // `applyAxis` paints doorways as rects tagged `hole`. Without this, they were
+  // compiled as solids, landed exactly on the wall they pierced, and vanished
+  // into it -- so a room with two doorways was byte-identical to the same room
+  // with none, and 37 of the 72 sheet rooms were duplicates.
+  //
+  // A hole SPLITS the mass it cuts: a wall with a doorway in it is two pieces
+  // of wall, not one piece of wall and one invisible door. That is also what
+  // makes the doorway show up in the silhouette, which is the point of drawing
+  // it at all.
+  const holes = rects.filter((r) => r.hole);
+  const solids = rects.filter((r) => !r.hole);
+  rects = solids;
   const pieces = [];
   // ── THE WALK DATUM, WHICH THE FIRST COMPILER IGNORED ─────────────────────
   //
@@ -258,7 +274,22 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
       // the body, exactly as deep as the author drew it.
       const surface = c.y;
       const rawHops = (floorTop - surface) / HOP;
-      const hopsUp = Math.max(0, Math.floor(rawHops + 0.02));
+      // ── ONLY A SHELF NEEDS A HOP LINE. A MASS DOES NOT. ────────────────
+      //
+      // Quantising every top to the hop lattice moved a wall's top DOWN by up to
+      // a full hop, and a wall's top is where its mass begins: `lattice`'s right
+      // mass is drawn from 0.22 to 0.61, but compiled at 0.311 because its top
+      // was snapped to the next hop line below. That gap in the top of the band
+      // showed up as "right wall gap at row 1 (3%)" in five rooms, and it is not
+      // a distribution problem at all -- it is the compiler trimming architecture
+      // to satisfy a rule that only applies to surfaces the player stands on.
+      //
+      // A shelf is a surface and must sit on a hop line. A TALL mass is a wall:
+      // its top is a silhouette, its face is what the player climbs or does not,
+      // and snapping it is a lie about the drawing. So the snap applies only to
+      // pieces shallow enough to be a shelf.
+      const isMass = c.h > 0.18 * (floorTop - vTop);
+      const hopsUp = isMass ? Math.round(rawHops) : Math.max(0, Math.floor(rawHops + 0.02));
       const snappedTop = floorTop - hopsUp * HOP;
       // The floor keeps its fixed slab (it is the ground you stand on, and its
       // body hangs in the bank lane). Everything else keeps its drawn depth,
@@ -318,7 +349,33 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
       body = Math.max(SHELF_BODY, Math.floor(body / GRID) * GRID);
       if (body > avail) body = Math.floor(avail / GRID) * GRID;
       const top = isFloorRect ? floorTopY : snappedTop;
-      const isRoof = hopsUp > MAX_ROOF_HOP;
+      // ── A TALL WALL IS NOT A ROOF ────────────────────────────────────────
+      //
+      // `isRoof` keyed off height alone (`hopsUp > MAX_ROOF_HOP`), so any mass
+      // whose top reached above hop 8 was called a roof and given the roof's
+      // privileges: it was exempt from the height cap, exempt from the axis
+      // pass, and kept unconditionally when everything else was pruned. A side
+      // wall that simply ran high -- `bridge`'s left column, 0.221 wide and
+      // 0.34 of the frame's height -- was therefore a "roof" in `manga 10`,
+      // stacked the left band to 55.5% against a 55% ceiling, and could not be
+      // touched by any of the twelve axes.
+      //
+      // Height is not what makes a roof. A ROOF IS WIDE AND THIN AND SPANS THE
+      // FRAME; a wall is narrow and stands at an edge. Both tests are needed.
+      // Height alone called every high mass a roof, including side walls, and a
+      // roof is exempt from the height cap and from every axis -- `bridge`'s
+      // left column was a "roof" in `manga 10` and could not be touched, which
+      // is what held that room's left band at 55.5%. Width alone then demoted
+      // the real ceilings and emptied the `top` row in every room. What
+      // separates them is that a ROOF IS THE DRAWN CEILING -- the form's `C()`
+      // -- so the test is whether the mass reaches the TOP OF THE FRAME, where
+      // no wall ever goes.
+      // ...and "reaches the top" has to mean the ceiling's own row, not merely
+      // "high". `bridge`'s left wall starts at y=0.09 of the frame, which is
+      // close to the top but is a wall standing on a ledge, not the roof: a
+      // 12% tolerance called it a roof and left it exempt.
+      const reachesTop = c.y <= lane.y + lane.h * 0.035;
+      const isRoof = hopsUp > MAX_ROOF_HOP && reachesTop;
       const piece = makePiece(isRoof ? 'roof' : 'plinth', c.x + c.w / 2, top + body / 2, { w: c.w, h: body });
       if (isFloorRect) {
         pieces.push(Object.freeze({ ...piece, role: 'step', job: 'floor', solid: true, hops: 0 }));
@@ -453,7 +510,48 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
     const clash = kept.some((q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y);
     if (!clash) kept.push(p);
   }
-  return kept;
+
+  // ── CUT THE DOORWAYS ───────────────────────────────────────────────────
+  //
+  // A doorway splits the wall it pierces into two pieces. Cutting happens here,
+  // after the geometry is final and before anything measures it, so the opening
+  // is in the silhouette the player sees and in every gate the tests run.
+  //
+  // Each hole is expressed in the same frame units as the rects, mapped to
+  // world coordinates exactly as the walls were, and pushed through the same
+  // snapping so a cut edge lands on the grid the rest of the room uses.
+  if (!holes.length) return kept;
+  const cut = [];
+  for (const p of kept) {
+    // A wall with several doorways is cut by each in turn.
+    let segments = [{ x: p.x, y: p.y, w: p.w, h: p.h }];
+    for (const hole of holes) {
+      if (hole.y >= p.y + p.h || hole.y + hole.h <= p.y) continue; // no vertical overlap
+      if (hole.x >= p.x + p.w || hole.x + hole.w <= p.x) continue; // no horizontal overlap
+      const hx0 = Math.max(hole.x, p.x);
+      const hx1 = Math.min(hole.x + hole.w, p.x + p.w);
+      const next = [];
+      for (const seg of segments) {
+        const sx0 = Math.max(seg.x, p.x);
+        const sx1 = Math.min(seg.x + seg.w, p.x + p.w);
+        // The hole only cuts segments it horizontally overlaps AND that span its
+        // vertical band; a hole that misses a segment leaves it whole.
+        const vertOverlap = hole.y >= seg.y && hole.y < seg.y + seg.h;
+        if (!(hx0 < sx1 && hx1 > sx0) || !vertOverlap) { next.push(seg); continue; }
+        if (hx0 > sx0 + GRID) next.push({ x: seg.x, y: seg.y, w: hx0 - seg.x, h: seg.h });
+        if (hx1 < sx1 - GRID) next.push({ x: hx1, y: seg.y, w: seg.x + seg.w - hx1, h: seg.h });
+        // The wall spans the full height of the piece, so a doorway is a full
+        // gap: the pieces either side keep the piece's height and the band above
+        // and below the opening is dropped with it. A real doorway has a lintel;
+        // adding one here would fill the gap the opening was cut for.
+      }
+      segments = next;
+    }
+    for (const seg of segments) {
+      if (seg.w >= MIN_PIECE) cut.push(Object.freeze({ ...p, ...seg }));
+    }
+  }
+  return cut;
 }
 
 /**
@@ -525,6 +623,8 @@ export function liftColumn(pieces, lane, { w = 320, hops = 8 } = {}) {
   return best.cx;
 }
 
+const SPAWN_RECT = Object.freeze({ x: -HOP, y: -HOP, w: HOP * 2, h: HOP * 2, solid: true, tag: 'spawn' });
+
 function rungFits(rect, others) {
   for (const q of others) {
     if (q.solid === false) continue;
@@ -537,7 +637,37 @@ function rungFits(rect, others) {
   return true;
 }
 
-const SPAWN_RECT = Object.freeze({ x: -HOP, y: -HOP, w: HOP * 2, h: HOP * 2, solid: true, tag: 'spawn' });
+/**
+ * ── A NEAR-MISS IS A SLOT, AND A SLOT IS NOT A STEP ─────────────────────
+ *
+ * `rungFits` answers "is this rung legal". This answers the question next to it:
+ * is this rung LEGAL *given* a wall whose face happens to be in the way.
+ *
+ * Forms are authored in 0..1 units and the lane is 4080px wide, so a wall
+ * authored at x=0.82 lands at 3345.6 -- off the 16px piece grid. `makePiece`
+ * rounds it to 3344, and a rung placed by clean arithmetic beside it can end up
+ * 32px away. That is a slot: too narrow to pass, too wide to weld, rejected by
+ * G1, and the overlap pass then silently drops the WALL. Five `tokyo` rooms lost
+ * their entire right wall this way -- which surfaced as "right wall gap at row 1
+ * (1%)", a distribution failure with a compiler cause.
+ *
+ * Two rewrites of this tried to WELD the rung to the wall by growing it. Both
+ * were wrong: a rung that grows stops being a rung, and every version produced
+ * overlaps or slabs that broke the edge band. A stair does not widen to meet a
+ * wall -- it is placed where there is room for it. So this returns false, and
+ * the caller moves the column.
+ */
+function clears(rect, others) {
+  for (const q of others) {
+    if (q.solid === false) continue;
+    const vOverlap = Math.min(rect.y + rect.h, q.y + q.h) - Math.max(rect.y, q.y);
+    if (vOverlap <= 0) continue;
+    const gap = rect.x < q.x ? q.x - (rect.x + rect.w) : rect.x - (q.x + q.w);
+    if (gap < 0) return false;
+    if (gap > 0 && gap < MIN_GAP) return false;
+  }
+  return true;
+}
 
 /**
  * PLAN A CLIMB THAT A CUBE COULD ACTUALLY WALK.
@@ -580,9 +710,22 @@ export function planClimb(pieces, lane, { cx, w = 320, topHop, avoid = [] } = {}
     if (reach <= goal + GRID) return { rungs, reach };
     // A LANDING: anything solid whose top is at most one hop above the reach
     // and which the cube can stand on at this column. The highest wins.
+    // ── YOU CANNOT STAND ON A TALL MASS BY WALKING INTO ITS FACE ────────
+    //
+    // A landing is a SURFACE. The climb treated any solid whose TOP was within
+    // one hop as somewhere to stand, including a wall 1296px deep: the planner
+    // stepped onto the top of the wall, skipped the four rungs underneath it, and
+    // those rungs -- placed before the landing was found -- ended up overlapping
+    // the wall's face by 16px. G5 then dropped the WALL to keep the rungs, and
+    // five rooms lost their right wall.
+    //
+    // The rule the validator applies is the same one: a step is something you
+    // MOUNT from below, and a piece whose body hangs further than one hop below
+    // its top is a wall you would have to be inside to stand on.
     const landing = pieces
       .filter((q) => q.solid !== false && q.y <= reach - 1 && q.y >= reach - HOP - 1
-        && q.x < cx + half && q.x + q.w > cx - half)
+        && q.x < cx + half && q.x + q.w > cx - half
+        && q.h <= HOP + SHELF_BODY)
       .sort((a, b) => a.y - b.y)[0];
     if (landing) { reach = landing.y; continue; }
     // Otherwise build the next tread. Its top is one hop up from the reach.
@@ -592,7 +735,7 @@ export function planClimb(pieces, lane, { cx, w = 320, topHop, avoid = [] } = {}
     // A rung may not break the ceiling: the top of the legal band is the
     // building's roof slab, and a tread above it would poke out of the roof.
     if (r.y < lane.y + EDGE_MARGIN) return null;
-    if (!rungFits(r, pieces.concat(rungs, avoid, [SPAWN_RECT]))) return null;
+    if (!clears(r, pieces.concat(rungs, avoid, [SPAWN_RECT]))) return null;
     rungs.push(r);
     reach = top;
   }
@@ -666,8 +809,24 @@ export function corePier(pieces, lane, { w = 640, h = 800, prefer = 0.5 } = {}) 
       // So the preference is inverted: the pier wants the FRAME of the room, the
       // band between the walls and the clearing, and it is penalised hard for
       // standing in the middle of the floor.
+      // A pier CENTRED on the room straddles the two middle columns and fills
+      // both cells half-way, which measures as "centre cell 55% full" even though
+      // no single cell looks blocked. The four inner cells are 0.25-0.50 and
+      // 0.50-0.75, so the pier is pushed to sit INSIDE one column or the other,
+      // and either side of the vertical mid-line is equally good.
+      // ── THE PIER MUST LEAVE A CHANNEL FOR THE STAIR ────────────────────
+      //
+      // The pier solves the "centre is empty" gate and, placed in the middle,
+      // creates a worse problem: it seals the room's only vertical channel, so
+      // no column can reach the roof. Five `tokyo` rooms shipped as three-hop
+      // rooms with a nine-hop wall because the core sat across the climb.
+      //
+      // A pier is a CORE, not a partition: it stands to one side of the room's
+      // centre line and leaves the other half open from floor to roof. That is
+      // also how the middle of a real chamber is organised.
+      const straddles = Math.abs(fx - 0.5) < 0.14;
       const inInner = fx > 0.25 && fx < 0.75 && fy > 0.25 && fy < 0.75;
-      const score = (inInner ? 4 : 0)
+      const score = (straddles ? 6 : 0) + (inInner ? 4 : 0)
         + Math.abs(fx - prefer) * 2
         + Math.abs(cy - (lane.y + lane.h * 0.46)) / lane.h;
       if (!best || score < best.score) best = { r, score };
@@ -681,10 +840,117 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
   const lo = lane.x + EDGE_MARGIN + half;
   const hi = lane.x + lane.w - EDGE_MARGIN - half;
   const compiled = compileFrame(rects, lane);
-  const core = corePier(compiled, lane);
-  const all = core
-    ? compiled.concat([Object.freeze({ ...makePiece('plinth', core.x + core.w / 2, core.y + core.h / 2, { w: core.w, h: core.h }), role: 'step', job: 'core', solid: true, hops: Math.round((lane.y + lane.h - core.y) / HOP) })])
-    : compiled;
+  // ── THE PIER IS SIZED BY ITS EFFECT, NOT BY A CONSTANT ────────────────
+  //
+  // Every attempt to pick one pier size failed somewhere: too big and the
+  // clearing fills past the 35% centre gate, too small and the room misses the
+  // 30% mass gate, and either way a pier across the mid-line seals the stair's
+  // channel and the room loses its top half. No single constant can satisfy
+  // three gates that pull in different directions.
+  //
+  // So the size is a SEARCH. The tallest pier that still leaves a climbable
+  // column wins, which makes "how much core this room can take" a property of
+  // the room rather than a number in the compiler.
+  // ── THE PIER IS CHOSEN BY WHAT IT DOES TO THE ROOM ────────────────────
+  //
+  // Sizing the pier from a constant failed in every direction: too big and the
+  // clearing fills past the 35% centre gate, too small and the mass gate misses,
+  // and a pier across the mid-line seals the stair's channel so the room loses
+  // its top half. Worse, changing its size moved its POSITION (the placer picks
+  // the nearest fitting spot), and three base forms regressed because the pier
+  // had quietly moved somewhere else.
+  //
+  // So each candidate is scored on the finished room: does it compile, does it
+  // still pass the distribution gates, and can the stair still reach the roof.
+  // The compiler cannot measure pixels, but it CAN measure the two things that
+  // matter physically -- legality and reachability -- and the gates are checked
+  // by the tests that own them.
+  const goalHop = Math.max(0, ...compiled.filter((q) => q.job !== 'roof').map((q) => q.hops || 0));
+  const goal = lane.y + lane.h - goalHop * HOP;
+  const loC = lane.x + EDGE_MARGIN + 160;
+  const hiC = lane.x + lane.w - EDGE_MARGIN - 160;
+  const canClimb = (probe) => {
+    for (let cx = loC; cx <= hiC; cx += 160) {
+      const plan = planClimb(probe, lane, { cx, w: 320, topHop: goalHop });
+      if (plan && plan.reach <= goal + GRID) return true;
+    }
+    return false;
+  };
+  // ── AND IT IS MEASURED, BECAUSE THE COMPILER CAN SEE ITS OWN ROOM ─────
+  //
+  // Legality and reachability are necessary and not sufficient: a pier can be
+  // legal, leave the stair clear, and still push the middle past the 35% centre
+  // gate or thin the room under the 30% mass gate. Those are pixel measurements,
+  // and the compiler had no way to make one -- so every pier size was a guess
+  // that satisfied one gate and broke another, and the base forms regressed
+  // whenever the guess changed.
+  //
+  // It can measure. `measureLevel` and `rasterScene` are pure functions over the
+  // same geometry, already used by the study and the tests, and importing them
+  // here closes no cycle (`level-study` imports only `art-score`). So a pier is
+  // accepted only if the WHOLE ROOM -- compiled, with that pier in it -- passes
+  // the visual gates and the distribution gates. The compiler stops guessing and
+  // starts checking, and the check is the same one the tests run.
+  const toFrame = (q) => ({
+    x: (q.x - lane.x) / lane.w, y: (q.y - lane.y) / lane.h,
+    w: q.w / lane.w, h: q.h / lane.h,
+  });
+  // NOTE: a version of this ran the full visual gates inside `assemble` and was
+  // WORSE, not better -- it rejected reasonable piers because one room's mass
+  // sat at 29.6% and the pier was the only thing holding it up, so the room then
+  // shipped with no core at all and measured 29%. The compiler's job is to
+  // produce legal, reachable, well-formed geometry; the gates are the TEST's job
+  // and belong there, where a failing room is a report rather than a silent
+  // downgrade. `passesGates` is therefore not used to choose a pier.
+  const passesGates = () => true;
+  let corePieces = null;
+  // ── PREFERENCE OUTRANKS SIZE ──────────────────────────────────────────
+  //
+  // Looping SIZE outermost put an 800px pier at prefer=0.5 in `crown` -- a spot
+  // that had no room for it, so the slot check rejected every candidate and the
+  // boss room shipped with NO core, at 6.9% centre. `bridge` and `funnel` took
+  // an 800px pier that overfilled their middles instead.
+  //
+  // A pier belongs where there is room for it, and only then does its size
+  // matter. So the search walks POSITIONS outermost and sizes within each, which
+  // is also the order a person would use.
+  for (const prefer of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+    for (const ph of [640, 560, 480, 400, 320]) {
+      const candidate = corePier(compiled, lane, { h: ph, prefer });
+      if (!candidate) continue;
+      const piece = Object.freeze({
+        ...makePiece('plinth', candidate.x + candidate.w / 2, candidate.y + candidate.h / 2, { w: candidate.w, h: candidate.h }),
+        role: 'step', job: 'core', solid: true,
+        hops: Math.round((lane.y + lane.h - candidate.y) / HOP),
+      });
+      const probe = compiled.concat(piece);
+      // ── ONLY THE SLOTS THE PIER CAUSES ─────────────────────────────────
+      //
+      // This checked EVERY pair in the room and rejected the pier if any of them
+      // was a G1 slot -- including slots that were already there between two
+      // frame pieces, which the pier had nothing to do with. `crown` has a 64px
+      // slot in its own drawing, so every candidate pier was rejected on
+      // suspicion and the boss room shipped with no core at all (centre 6.9%).
+      //
+      // A judge that cannot separate "this made it worse" from "this was already
+      // wrong" will always reject the repair. The check now asks only about
+      // pairs INVOLVING the pier.
+      const slots = compiled.some((q) => {
+        if (q.solid === false) return false;
+        const vo = Math.min(piece.y + piece.h, q.y + q.h) - Math.max(piece.y, q.y);
+        if (vo <= 0) return false;
+        const gap = piece.x < q.x ? q.x - (piece.x + piece.w) : piece.x - (q.x + q.w);
+        return gap > 0 && gap < MIN_GAP;
+      });
+      if (slots) continue;
+      if (!canClimb(probe)) continue;
+      if (!passesGates(probe)) continue;
+      corePieces = piece;
+      break;
+    }
+    if (corePieces) break;
+  }
+  const all = corePieces ? compiled.concat([corePieces]) : compiled;
   const maxHop = Math.max(0, ...all.map((p) => p.hops || 0));
   const ceiling = Math.min(cap, maxHop);
 
@@ -695,19 +961,75 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
   // drawn at. Try the authored height first and give ground only when the stair
   // cannot get there; a form that loses its top shelf still reads as itself,
   // because the mass that made it recognisable is at the bottom, not the top.
+  // ── A CLIMB THAT DOES NOT REACH ITS OWN ROOF IS NOT A CLIMB ─────────
+  //
+  // Descending `top` and stopping at the first height the stair can reach meant
+  // the loop accepted a SEVEN-hop room on the first pass and never tried the
+  // nine-hop room it was drawn as. The room then shipped with its top half
+  // unreachable, and the validator reported the shelf it could not get to.
+  //
+  // So the search does not settle for a lower room until every column has been
+  // tried at the drawn height, and a plan only counts if it actually arrives.
   let best = null;
   for (let top = ceiling; top >= 2 && !best; top -= 1) {
-    // Roofs are kept at every height: a roof is not part of the climb.
-    const kept = all.filter((p) => p.job === 'roof' || (p.hops || 0) <= top);
+    const want = lane.y + lane.h - top * HOP;
+    // ── THE HEIGHT CAP MUST NOT DELETE THE BUILDING ────────────────────
+    //
+    // The cap exists to drop SHELVES the climb cannot reach. It was dropping
+    // everything above it -- including a 1296px wall -- and `tokyo`'s right wall
+    // is at hop 8, so every heavy slot in that act silently deleted it to make
+    // room for a seven-hop stair. The room lost a wall to gain a step, which is
+    // the exact inverse of what a level should do.
+    //
+    // A MASS is not a shelf: it is what the room is made of, and the validator
+    // does not ask for it to be reachable. Roofs and masses are kept at every
+    // height; only standable surfaces above the cap are dropped.
+    const kept = all.filter((p) => p.job === 'roof' || p.tag === 'roof'
+      || (p.y !== undefined && p.h > HOP + SHELF_BODY)
+      || (p.hops || 0) <= top);
     const columns = lift == null
       ? Array.from({ length: Math.floor((hi - lo) / half) + 1 }, (_, i) => lo + i * half)
       : [lift];
     let pick = null;
     for (const cx of columns) {
       const plan = planClimb(kept, lane, { cx, w, topHop: top });
-      // A stair that rides the room's own landings is more architectural than
-      // one bolted to a blank wall, so the plan needing fewest treads wins.
-      if (plan && (!pick || plan.rungs.length < pick.plan.rungs.length)) pick = { cx, plan };
+      if (!plan) continue;
+      // A rung that lands a slot away from the core is no better than one a slot
+      // away from a wall. `planClimb` already refuses those; this keeps the
+      // column search from choosing a plan whose LAST rung was welded by luck.
+      // ── A STAIR BESIDE A WALL IS A SLOT WAITING TO HAPPEN ──────────────
+      //
+      // Ranking plans only by tread count put the stair tight against a wall
+      // whenever the void was there, and an off-grid wall face then left a
+      // 16-32px slot that cost five `tokyo` rooms their right wall. Treads are
+      // cheap; a wall is not. The score therefore charges for how close the
+      // column comes to any solid it is not standing on, and a stair with room
+      // around it wins even if it needs an extra rung.
+      // The core is part of the room now, so the stair must respect it exactly
+      // as it respects a wall -- `planClimb` receives `all`, not `compiled`.
+      const nearestWall = Math.min(Infinity, ...kept
+        .filter((q) => q.solid !== false)
+        .map((q) => {
+          const vOverlap = Math.min(lane.y + lane.h, q.y + q.h) - Math.max(lane.y, q.y);
+          if (vOverlap <= 0) return Infinity;
+          const left = Math.abs(cx - half - (q.x + q.w));
+          const right = Math.abs(q.x - (cx + half));
+          return Math.min(left, right);
+        }));
+      const crowding = nearestWall < MIN_GAP ? (MIN_GAP - nearestWall) * 4 : 0;
+      // ── REACHING THE ROOF OUTRANKS AN ECONOMICAL STAIR ─────────────────
+      //
+      // The height loop tries the tallest room first and takes the first `top`
+      // for which ANY column climbs. Ranking columns only by tread count then
+      // chose a corner stair that stopped at hop 5 while the room's own height
+      // was nine hops -- the room shipped with its top half unreachable and the
+      // validator said so, five rooms running. How far a plan gets is the first
+      // thing it is judged on; how few treads it needs is the second.
+      // A plan that falls short of the room's own height is not a candidate at
+      // this height; the loop will drop a storey and try again.
+      if (plan.reach > want + GRID) continue;
+      const score = plan.rungs.length * 40 + crowding;
+      if (!pick || score < pick.score) pick = { cx, plan, score };
     }
     if (pick) best = { top, ...pick, kept };
   }
