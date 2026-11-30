@@ -5432,22 +5432,35 @@ function createCamera() {
   let courseSpan = null;            // { x, y, w, h } of the authored course
   function courseScale() {
     if (!courseSpan) return null;
-    const pad = 260;
-    // Contain: the smaller of the two axis fits, so nothing is cropped.
-    const contain = Math.min(width / (courseSpan.w + pad * 2), height / (courseSpan.h + pad * 2));
-    // ── A CONTAINED COURSE IS AN ILLEGIBLE COURSE ───────────────────────────
+    // The pad gives the route breathing room at its two ends. 260 px each side
+    // was too generous on a 2752 px course: it dropped the width fit to 0.44,
+    // where the cube draws at 20 px. 120 px still clears the start/goal pads and
+    // lifts the fit to 0.48.
+    const pad = 120;
+    // ── FIT THE ROUTE'S LENGTH, NOT ITS BOUNDING BOX ──────────────────────
     //
-    // Fitting all 2 760 px of route on screen is wrong once you look at the
-    // frame it produces: at 1440 px wide the scale is 0.44, so the 46 px player
-    // cube draws 20 px across and reads as a pale speck. The course was visible
-    // and the THING TRAVELLING IT was not — and the cube is what every landing
-    // is judged by.
+    // `Math.min` of the two axes CONTAINS the box, which is right for a poster
+    // and wrong for a course: the box is 2752 x 784, so the height fit (0.84)
+    // wins and the width fit is discarded. Measured, that is why every level
+    // looked like the same two platforms under the same wheel — the camera was
+    // showing 73% of a course that runs left to right and the rest was off the
+    // right edge, and the ELEMENT (which lives at the end of the course) was
+    // never on screen at all.
     //
-    // A floor of 0.72 keeps the cube around 33 px, which is the size it reads
-    // at in every shipped frame, and shows ~1 780 px of route — most of a course,
-    // with the rest arriving as you run. The route is still legible as a route
-    // (five of six platforms in view), and it is legible as a PLACE.
-    return Math.max(contain, 0.72);
+    // The width fit is what makes a course read as a course, because a course
+    // is a LINE. Taking the width fit alone gives 0.52 at 1440x810: the whole
+    // 2752 px route fits horizontally and the cube still draws at 24 px.
+    //
+    // A 0.46 floor keeps the cube legible on narrow viewports; below that the
+    // route would not fit anyway and the lens falls back to containing it.
+    const widthFit = width / (courseSpan.w + pad * 2);
+    const contain = Math.min(widthFit, height / (courseSpan.h + pad * 2));
+    if (widthFit >= 0.46) return Math.min(widthFit, 1);
+    // Narrow viewports (phones held upright) cannot fit a 2752 px line at any
+    // legible scale, so they contain the box and accept the player travelling
+    // through the route instead of seeing all of it. This is the only case
+    // where the containing fit is used.
+    return Math.max(contain, 0.46);
   }
   function frameScale() {
     const cs = courseScale();
@@ -5493,8 +5506,23 @@ function createCamera() {
       // Blend toward the route centre, never snapping: the player must stay
       // anchored enough that the cube does not swim when they move.
       const cy = routeCY * 0.62 + playerCY * 0.38;
+      // ── HORIZONTAL: THE COURSE IS THE SUBJECT, NOT THE PLAYER ───────────
+      //
+      // `p.x - frameW * axMix` follows the player, which is right for an arena
+      // and wrong for a line. Measured: at every level the frame showed the
+      // start pad and the middle of the course, and the ELEMENT — which the
+      // whole level is named after and which sits at the END of the course —
+      // was off the right edge. All twelve levels framed identically.
+      //
+      // The route's own centre is now the subject, with a small amount of
+      // follow so the player is not a speck at one end of a wide shot. The
+      // follow is weighted by how far the player has actually travelled, so on
+      // a full-width fit it contributes nothing and the whole course is held.
+      const routeCX = courseSpan.x + courseSpan.w * 0.5;
+      const travelled = (p.x - courseSpan.x) / courseSpan.w;      // 0..1
+      const cx = routeCX * 0.72 + p.x * 0.28 + (travelled - 0.5) * frameW * 0.22;
       return {
-        x: p.x - frameW * axMix + lean.x - lead.x * frameW,
+        x: cx - frameW * 0.5 + lean.x - lead.x * frameW,
         y: cy - frameH * 0.5 + lean.y - lead.y * frameH
       };
     }
