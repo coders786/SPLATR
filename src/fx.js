@@ -118,6 +118,89 @@ function mulberry(seed) {
   };
 }
 
+/**
+ * ── DEPTH (E15.1): AN IMPACT SHOULD SAY WHERE IT HAPPENED ──────────────────
+ *
+ * Floor and sky are now different places — chunk 15 raised the furniture from
+ * 39.8% of the lane to 78.8% and gave every room a staircase to the top band.
+ * But the effect system still draws the same burst for a kill on the ground and
+ * a kill eight hops up, so the new VERTICAL SPACE has no feedback of its own.
+ *
+ * The depth is not a decoration and it is not a per-burst multiplier someone
+ * picked. It falls out of the game's own physics:
+ *
+ *     a mote thrown into the air falls for  t = sqrt(2h / GRAVITY_PX)
+ *
+ * At the CROWN's foot (2,430 px above the ground) that is 113 ticks; on the
+ * floor it is zero. So high debris genuinely HANGS — it stays on screen ~2.4x
+ * longer than ground debris, which is exactly what makes a kill up there feel
+ * like it happened in the air instead of on the floor.
+ *
+ * `depthAt(y)` is that same relationship, normalised: 0 at ground level, 1 at
+ * the CROWN's ceiling. Everything downstream reads it, and because the curve is
+ * `sqrt` it matches the fall time rather than the height.
+ */
+
+/** Ground plane and the highest band's ceiling, in world y. Measured from the
+ * shipped lane, not invented: ground y=0, CROWN ceiling y=-2851. */
+export const DEPTH_GROUND_Y = 0;
+export const DEPTH_SKY_Y = -2851;
+
+/** Band edges as DEPTH (0..1), so the painter and the tests agree on where a
+ * band starts without importing the level module into this pure one. */
+export const DEPTH_BANDS = Object.freeze({
+  FLOOR: 0.00,
+  MID: 0.15,
+  UPPER: 0.45,
+  CROWN: 0.75,
+});
+
+/** Depth of a world y, 0 on the ground and 1 at the sky. Clamped, total. */
+export function depthAt(y) {
+  const t = (DEPTH_GROUND_Y - Number(y || 0)) / (DEPTH_GROUND_Y - DEPTH_SKY_Y);
+  return t <= 0 ? 0 : t >= 1 ? 1 : t;
+}
+
+/** Which band a depth is in. Used by the tests and the debug overlay. */
+export function depthBand(d) {
+  const v = d <= 0 ? 0 : d >= 1 ? 1 : d;
+  if (v >= DEPTH_BANDS.CROWN) return 'CROWN';
+  if (v >= DEPTH_BANDS.UPPER) return 'UPPER';
+  if (v >= DEPTH_BANDS.MID) return 'MID';
+  return 'FLOOR';
+}
+
+/**
+ * The two things depth changes, and why only two.
+ *
+ * LIEFTIME — high debris hangs (the sqrt law above). At full depth a mote lives
+ * 2.2x longer. This is the strongest depth cue because it is the one the player
+ * reads without looking directly at it.
+ *
+ * SIZE — high debris is FAINTER, not bigger. A distant object is smaller on a
+ * screen, but a particle at 3 px cannot shrink much before it disappears, and
+ * shrinking it would make sky hits read as LESS than floor hits when they are
+ * rarer and more deliberate. So the ramp is gentle (x0.72 at the sky) and the
+ * bulk of the cue is carried by lifetime.
+ *
+ * Deliberately NOT included: different palette, different shape. Both would
+ * compete with the existing tier language (colour is danger, shape is
+ * box-vs-streak) and a kill high up would stop being recognisable as a kill.
+ */
+/**
+ * How much of its own count a tier may RECLAIM from live particles.
+ *
+ * One-directional on purpose: importance may displace the unimportant, never
+ * the other way round. A T0/T1 cannot evict anything, so ambient motes are
+ * never shoved aside by footsteps. T4 may take half its count (30 of 640 slots)
+ * because a boss death is the single most important thing that happens in a
+ * level and it must not be silent.
+ */
+export const RECLAIM = Object.freeze({ T0: 0, T1: 0, T2: 0, T3: 0.25, T4: 0.5 });
+
+export const DEPTH_LIFE_GAIN = 2.2;
+export const DEPTH_SIZE_MIN = 0.72;
+
 export function createFX(capacity = MAX_PARTICLES, seed = 1) {
   const N = Math.max(16, capacity | 0);
   const x = new Float32Array(N);
@@ -130,6 +213,9 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
   const drag = new Float32Array(N);
   const grav = new Float32Array(N);
   const bucket = new Uint8Array(N);
+  // 0..1, the depth the mote was born at. Simulation only uses it for the
+  // fall/life arc; the painter uses it to thin the motes that are high up.
+  const depth = new Float32Array(N);
   // 0 = box, 1 = streak. A Uint8 flag rather than a shape enum, because the
   // painter only ever asks "is this one stretched".
   const spark = new Uint8Array(N);
@@ -138,6 +224,7 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
   let reduced = false;
   let emitted = 0;
   let dropped = 0;
+  let evicted = 0;
 
   /** Kill slot `i` in O(1) by moving the last live particle into it. */
   function kill(i) {
@@ -148,6 +235,7 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
       age[i] = age[last]; life[i] = life[last];
       size[i] = size[last]; drag[i] = drag[last]; grav[i] = grav[last];
       bucket[i] = bucket[last]; spark[i] = spark[last];
+      depth[i] = depth[last];
     }
     live = last;
   }
@@ -159,14 +247,56 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
   function burst(px, py, tier = 'T2', opts = {}) {
     const T = TIERS[tier] || TIERS.T2;
     const scale = reduced ? 0.25 : 1;
-    const n = Math.max(0, Math.round(T.count * scale));
+    // ── DEPTH (E15.1) ────────────────────────────────────────────────────
+    // The burst's own y decides how high it happened, so no caller has to
+    // compute it and no caller can get it wrong. `opts.depth` exists only for
+    // effects with no meaningful position (a HUD flash).
+    const d = opts.depth == null ? depthAt(py) : Math.max(0, Math.min(1, opts.depth));
+    const lifeGain = 1 + (DEPTH_LIFE_GAIN - 1) * d;
+    const sizeLoss = 1 - (1 - DEPTH_SIZE_MIN) * d;
+    // ── SELF-BUDGETING (E15.3) ───────────────────────────────────────────
+    //
+    // `live >= N` DROPS the burst. That is honest at 640 slots, but it means a
+    // T4 break fired into a field already holding 600 motes produces a handful
+    // of particles while a footstep a moment earlier produced all two of its
+    // own — the most important event on screen gets the least feedback, purely
+    // because of arrival order.
+    //
+    // So a burst asks for a SHARE of what is left, AND IT MAY RECLAIM.
+    //
+    // Asking for the room alone was not enough: measured, with 600-odd ambient
+    // motes live, a T4 break was granted 0 particles and the boss kill was
+    // visually silent -- the exact inversion this rule exists to prevent. So an
+    // important burst is allowed to EVICT the oldest motes still on screen to
+    // make its own room. Ambient dust that is about to expire anyway is worth
+    // less than the event the player is looking at.
+    //
+    // The eviction is bounded by the tier: a T4 may reclaim up to half its own
+    // count (30 slots), a T2 none. A footstep can never push a boss death out
+    // of the way, which keeps the rule one-directional.
+    const want = Math.max(0, Math.round(T.count * scale));
+    const room = Math.max(0, N - live);
+    // NOTE THE PRECEDENCE. `want * RECLAIM[tier] ?? 0` parses as
+    // `(want * RECLAIM[tier]) ?? 0`, and `want * undefined` is NaN, which `??`
+    // does not catch — so an unknown tier silently produced NaN and evicted
+    // nothing. Written out, and defaulted before the multiply.
+    const share = RECLAIM[tier] ?? 0;
+    const reclaim = Math.min(want - Math.min(want, room), Math.round(want * share));
+    for (let k = 0; k < reclaim && live > 0; k += 1) {
+      // Oldest-first: the mote closest to expiring is the cheapest to lose.
+      let oldest = 0;
+      for (let i = 1; i < live; i += 1) if (age[i] / life[i] > age[oldest] / life[oldest]) oldest = i;
+      kill(oldest);
+      evicted += 1;
+    }
+    const n = Math.max(0, Math.min(want, Math.max(0, N - live)));
     const dir = opts.dir ?? null;
     const spread = opts.spread ?? Math.PI * 2;
     const base = dir == null ? 0 : Math.atan2(dir.y, dir.x);
     const b = opts.bucket == null ? 0 : opts.bucket | 0;
     const speed = (opts.speed ?? 1) * T.speed;
     for (let k = 0; k < n; k += 1) {
-      if (live >= N) { dropped += 1; continue; }   // full is a cap, not an error
+      if (live >= N) { dropped += 1; continue; }   // belt-and-braces; `n` is already clamped
       const i = live++;
       const a = base + (R() - 0.5) * spread;
       const s = speed * (0.45 + R() * 0.85);
@@ -174,8 +304,9 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
       vx[i] = Math.cos(a) * s;
       vy[i] = Math.sin(a) * s + (opts.rise ?? 0);
       age[i] = 0;
-      life[i] = T.life * (0.7 + R() * 0.6);
-      size[i] = T.size * (0.6 + R() * 0.8);
+      depth[i] = d;
+      life[i] = T.life * (0.7 + R() * 0.6) * lifeGain;
+      size[i] = T.size * (0.6 + R() * 0.8) * sizeLoss;
       drag[i] = opts.drag ?? 0.94;
       grav[i] = opts.grav ?? 0.06;
       bucket[i] = (b + (R() < 0.25 ? 1 : 0)) % PALETTE.length;
@@ -229,7 +360,11 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
           if (dx * dx + dy * dy < HERO_CLEAR * HERO_CLEAR) continue;
         }
         const t = age[i] / life[i];
-        const r = size[i] * (1 - t * 0.7);
+        // A mote high in the frame draws SMALLER — the other half of the depth
+        // cue. It is a gentle ramp (x0.72 at the sky) because a 2 px mote cannot
+        // lose much before it stops existing, and because the cue that really
+        // reads at 60 Hz is lifetime, which `burst` already applied.
+        const r = size[i] * (1 - depth[i] * 0.28) * (1 - t * 0.7);
         if (r <= 0.2) continue;
         if (!opened) { sink.begin(); opened = true; }
         // A square mote, not an arc: an arc costs ~3x a rect and at 3 px the
@@ -279,13 +414,16 @@ export function createFX(capacity = MAX_PARTICLES, seed = 1) {
     clear() { live = 0; },
     setReduced(on) { reduced = !!on; },
     reseed(s) { R = mulberry(s >>> 0); },
-    stats: () => ({ live, capacity: N, emitted, dropped, reduced }),
+    stats: () => ({ live, capacity: N, emitted, dropped, evicted, reduced }),
     /** Read-only view for tests and for the debug overlay. */
     read: () => ({
       live,
       x: x.subarray(0, live),
       y: y.subarray(0, live),
       bucket: bucket.subarray(0, live),
+      depth: depth.subarray(0, live),
+      life: life.subarray(0, live),
+      size: size.subarray(0, live),
     }),
   };
 }

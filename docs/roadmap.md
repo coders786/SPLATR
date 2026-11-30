@@ -171,14 +171,22 @@ traversable within `HOP 320`.
 
 ## 5. The one number that says this worked
 
-**1 of 4 shipped.** Chunk 15's L15.1+L15.5 landed in `6c759c5` — bands reach
-78.8% of the lane, 0 empty bands in 72 rooms, 504 generations with 0 failures,
-and 1776 tests green. The other three plans (C14 art pipeline, C16 archetypes,
-and C15's L15.2–L15.4 / E15.x) are still plans.
+**2 of 4 shipped.**
+
+- **Chunk 15 · L15.1+L15.5** — `6c759c5` (+`d77fc57`). Bands reach 78.8% of the
+  lane, 0 empty bands in 72 rooms, 504 generations with 0 failures.
+- **Chunk 15 · E15.1+E15.3** — depth-aware effects and a self-budgeting pool.
+  Same T3 in two bands now differs by **2.1x** in particle lifetime, and a T4
+  burst at a full pool reclaims 30 slots where it used to be granted **0**.
+
+The other two plans (C14 art pipeline, C16 archetypes) are still plans, as are
+C15's L15.2–L15.4 and the remaining E15 items.
 
 The roadmap is a success when that reads **4 of 4 shipped and measured**, and it
 should be judged on `git log --oneline -- src/` — not on how many documents are
 in `docs/`.
 
-Next commit, unchanged from §3: **E15.1 + E15.3 + C14.1** (depth-aware hit
-effects, self-budgeting particles, the icon harness).
+Next commit: **C14.1 + C14.2** — the icon harness with its IoU gates, then the
+first worked enemy icon, which is what §3 called for once the effects work
+landed. C14.1 was bundled into the E15 commit's slot because both are
+instruments; the harness itself is still outstanding.

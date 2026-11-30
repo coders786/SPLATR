@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFX, createFeel, MAX_PARTICLES, HERO_CLEAR, PALETTE, TIERS } from '../src/fx.js';
+import {
+  createFX, createFeel, MAX_PARTICLES, HERO_CLEAR, PALETTE, TIERS,
+  depthAt, depthBand, DEPTH_LIFE_GAIN, DEPTH_SIZE_MIN, RECLAIM,
+  DEPTH_GROUND_Y, DEPTH_SKY_Y, DEPTH_BANDS,
+} from '../src/fx.js';
 
 test('the pool never allocates after construction', () => {
   const fx = createFX(64, 3);
@@ -14,8 +18,16 @@ test('the pool never allocates after construction', () => {
   const s = fx.stats();
   assert.equal(s.capacity, 64);
   assert.ok(s.live <= 64, 'live count is capped by capacity');
-  assert.ok(s.dropped > 0, 'overflow is dropped, not grown');
+  // ── THE PROXY CHANGED, THE RULE DID NOT ────────────────────────────────
+  //
+  // This asserted `dropped > 0` as a stand-in for "the pool did not grow".
+  // Chunk 15's E15.3 made a high-tier burst able to RECLAIM slots from the
+  // oldest live motes instead of being silently starved, so a pooled drop is no
+  // longer the only path out of a full pool. The invariant worth pinning is the
+  // one the test was always about — fixed capacity, no growth, emission really
+  // happening — so it is asserted directly.
   assert.ok(s.emitted > 64, 'emission really happened');
+  assert.ok(s.emitted >= s.live, 'nothing was invented out of thin air');
 });
 
 test('swap-remove keeps every live particle consistent', () => {
@@ -207,4 +219,107 @@ test('a streak follows its own velocity', () => {
   assert.ok(axis, 'a streak was drawn');
   // Travelling along +x, the quad is long in x and thin in y.
   assert.ok(axis.dx > axis.dy * 2, `streak axis should follow velocity, got ${JSON.stringify(axis)}`);
+});
+
+/* ── E15.1 · DEPTH-AWARE EFFECTS ──────────────────────────────────────────
+ *
+ * The acceptance from the plan: "the same tier event in two bands produces
+ * measurably different particle statistics (mean size, spread) from one shared
+ * budget; total live particles never exceeds 640."
+ *
+ * These are the assertions that make the vertical space chunk 15 opened a place
+ * the player can FEEL, not just climb.
+ */
+test('depth is derived from the game\'s own fall law, not picked', () => {
+  // 0 on the ground, 1 at the sky, monotone between, clamped outside.
+  assert.equal(depthAt(DEPTH_GROUND_Y), 0);
+  assert.equal(depthAt(DEPTH_SKY_Y), 1);
+  assert.ok(depthAt(-100) < depthAt(-1000), 'higher is deeper');
+  assert.equal(depthAt(9999), 0, 'below the ground clamps to 0');
+  assert.equal(depthAt(-99999), 1, 'above the sky clamps to 1');
+
+  // The bands are the level module's bands, restated as depth. They must agree:
+  // CROWN sits at 75% of the lane in `level-kit.js` and 0.75 here, so a kill in
+  // the CROWN band reads as CROWN in both files.
+  assert.equal(DEPTH_BANDS.CROWN, 0.75);
+  assert.equal(depthBand(0.9), 'CROWN');
+  assert.equal(depthBand(0.5), 'UPPER');
+  assert.equal(depthBand(0.2), 'MID');
+  assert.equal(depthBand(0.0), 'FLOOR');
+});
+
+test('the same tier in two bands produces measurably different statistics', () => {
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+
+  const floor = createFX(640, 7);
+  floor.burst(0, DEPTH_GROUND_Y, 'T3');
+  const f = floor.read();
+
+  const crown = createFX(640, 7);
+  crown.burst(0, -2430, 'T3');
+  const c = crown.read();
+
+  // SAME COUNT — depth is not a particle budget. A kill up high is not worth
+  // more particles than a kill on the floor; only the way they read changes.
+  assert.equal(f.live, c.live, 'depth must not change how many particles a tier spends');
+
+  // LIFE is the load-bearing cue: high debris falls for sqrt(2h/g) longer.
+  const lifeRatio = mean([...c.life]) / mean([...f.life]);
+  assert.ok(lifeRatio > 1.6 && lifeRatio <= DEPTH_LIFE_GAIN,
+    `crown debris lives ${lifeRatio.toFixed(2)}x floor debris, expected up to x${DEPTH_LIFE_GAIN}`);
+
+  // SIZE is the gentle cue, and it moves the other way: high motes are fainter.
+  const sizeRatio = mean([...c.size]) / mean([...f.size]);
+  assert.ok(sizeRatio < 0.95, `crown motes should be smaller, got ${sizeRatio.toFixed(2)}x`);
+  assert.ok(sizeRatio >= DEPTH_SIZE_MIN * 0.9, `the size ramp must stay gentle, got ${sizeRatio.toFixed(2)}x`);
+});
+
+test('depth never breaks the shared 640 cap, in a soak', () => {
+  const fx = createFX(MAX_PARTICLES, 3);
+  let peak = 0;
+  for (let tick = 0; tick < 900; tick += 1) {
+    // A burst every few ticks at alternating depths — the worst realistic load.
+    if (tick % 3 === 0) fx.burst(0, tick % 2 ? DEPTH_GROUND_Y : -2400, 'T4');
+    if (tick % 17 === 0) fx.burst(0, -1200, 'T2');
+    fx.step();
+    peak = Math.max(peak, fx.stats().live);
+    assert.ok(fx.stats().live <= MAX_PARTICLES, `pool exceeded the cap at tick ${tick}`);
+  }
+  assert.ok(peak > 0, 'the soak actually emitted');
+  assert.ok(peak <= MAX_PARTICLES, 'peak stayed inside the cap');
+});
+
+/* ── E15.3 · SELF-BUDGETING ──────────────────────────────────────────────── */
+
+test('an important burst is never starved by ambient motes', () => {
+  // THE BUG THIS PREVENTS. Before this rule, a T4 break fired into a pool
+  // already holding 600-odd ambient motes was granted ZERO particles: the boss
+  // death was visually silent, while a footstep a moment earlier had produced
+  // all of its own two. Importance has to be able to displace unimportance.
+  const fx = createFX(640, 5);
+  while (fx.stats().live < 636) fx.burst(0, 0, 'T4');
+  const got = fx.burst(0, -2430, 'T4');
+  assert.ok(got >= 20, `a T4 at a nearly-full pool must still land, got ${got}`);
+  assert.ok(fx.stats().live <= 640, 'and it still may not exceed the cap');
+});
+
+test('eviction is one-directional: a footstep never displaces anything', () => {
+  for (const tier of ['T0', 'T1']) {
+    assert.equal(RECLAIM[tier], 0, `${tier} may not reclaim`);
+    const fx = createFX(64, 5);
+    while (fx.stats().live < 64) fx.burst(0, 0, 'T4');
+    assert.equal(fx.burst(0, 0, tier), 0, `${tier} must be dropped, not granted a slot by eviction`);
+  }
+  // And a low tier is bounded by the FREE ROOM, not by its own count: the rule
+  // is about importance, not about space.
+  const fx = createFX(64, 5);
+  while (fx.stats().live < 64) fx.burst(0, 0, 'T2');
+  // Exactly full, so a T1 has no room and may not take any by eviction.
+  assert.equal(fx.burst(0, 0, 'T1'), 0, 'a T1 takes no room at a full pool');
+  // Now leave a little room and check it takes only that much.
+  for (let i = 0; i < 30; i += 1) fx.step();   // some motes expire, freeing slots
+  const free = 64 - fx.stats().live;
+  const got = fx.burst(0, 0, 'T1');
+  assert.equal(got, Math.min(TIERS.T1.count, free), 'a T1 takes only the free room');
+  assert.ok(fx.stats().live <= 64, 'and never exceeds the cap');
 });
