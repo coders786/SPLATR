@@ -179,14 +179,17 @@ traversable within `HOP 320`.
   Same T3 in two bands now differs by **2.1x** in particle lifetime, and a T4
   burst at a full pool reclaims 30 slots where it used to be granted **0**.
 
-The other two plans (C14 art pipeline, C16 archetypes) are still plans, as are
-C15's L15.2–L15.4 and the remaining E15 items.
+- **Chunk 14 · C14.1+C14.2** — the measurement harness (`tools/art-score.mjs`)
+  reproduces both C14 reference scores to the digit, and the first enemy icon is
+  shipped as a measured path (ink 0.153, edges 0.111, IoU ≤ 0.20). **1 of 13**
+  enemy icons done, 0 of 40 upgrade icons.
+
+C16 archetypes are still a plan, as are C15's L15.2–L15.4 and E15.2/E15.4.
 
 The roadmap is a success when that reads **4 of 4 shipped and measured**, and it
 should be judged on `git log --oneline -- src/` — not on how many documents are
 in `docs/`.
 
-Next commit: **C14.1 + C14.2** — the icon harness with its IoU gates, then the
-first worked enemy icon, which is what §3 called for once the effects work
-landed. C14.1 was bundled into the E15 commit's slot because both are
-instruments; the harness itself is still outstanding.
+Next commit: **C14.2 continued** — the remaining twelve enemy icons, one at a
+time against the fixed instrument. This is repetition rather than research now,
+which is exactly the state C14.1 was built to reach.
