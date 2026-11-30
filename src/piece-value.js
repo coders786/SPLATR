@@ -103,17 +103,17 @@ export const VALUE_CONTRACT = Object.freeze({
 export const SCENE_VALUE = Object.freeze({
   // twilight — a cold blue night, white-hot edges. The original pitch.
   twilight: Object.freeze({
-    surface: '#7789b3', top: '#c3d0ee', foot: '#3e4868', strata: '#2b3252', ground: '#080b13',
+    surface: '#6d7fa6', top: '#a8b8d8', foot: '#3e4868', strata: '#2b3252', ground: '#080b13',
     walkLine: '#f2f7ff', danger: '#ff4d6d', lead: '#a8bde6',
   }),
   // tokyo — teal glass and neon. Reads as wet stone, not as twilight.
   tokyo: Object.freeze({
-    surface: '#3ea294', top: '#8fe4d2', foot: '#1a4b47', strata: '#13393a', ground: '#05100f',
+    surface: '#57a99b', top: '#8fd8c8', foot: '#1a4b47', strata: '#13393a', ground: '#05100f',
     walkLine: '#ccffef', danger: '#ff5470', lead: '#7fe0cd',
   }),
   // foundry — rust and furnace light. Warm, heavy, low.
   foundry: Object.freeze({
-    surface: '#c4753f', top: '#f0a86a', foot: '#5c3520', strata: '#4c2a1e', ground: '#0f0706',
+    surface: '#b07a4c', top: '#d9a878', foot: '#5c3520', strata: '#4c2a1e', ground: '#0f0706',
     walkLine: '#ffe3bb', danger: '#ffd23f', lead: '#ff8a4c',
   }),
   // manga — ink on paper. The one scene that inverts: surface is LIGHT, so the
@@ -127,17 +127,17 @@ export const SCENE_VALUE = Object.freeze({
   // thickness exactly the way a white top over a grey face does in the other
   // five scenes. The FOOT stays dark for the same reason it is dark everywhere.
   manga: Object.freeze({
-    surface: '#eff0f5', top: '#a6a7b6', foot: '#8e8fa0', strata: '#6f6f80', ground: '#141419',
+    surface: '#c2c3cc', top: '#8b8c9a', foot: '#8e8fa0', strata: '#6f6f80', ground: '#141419',
     walkLine: '#141419', danger: '#ff2f52', lead: '#4a4a58',
   }),
   // synth — ultraviolet dusk, magenta horizon.
   synth: Object.freeze({
-    surface: '#9a6bd8', top: '#d6b4ff', foot: '#452a6b', strata: '#2e2149', ground: '#08050f',
+    surface: '#8f6bc4', top: '#c0a0e8', foot: '#452a6b', strata: '#2e2149', ground: '#08050f',
     walkLine: '#ffe9ff', danger: '#ff5ec4', lead: '#d2a6ff',
   }),
   // void — almost no light at all. Surface carries the frame.
   void: Object.freeze({
-    surface: '#5f8ad0', top: '#a8c4f2', foot: '#26395c', strata: '#1d2b45', ground: '#03050b',
+    surface: '#6284b4', top: '#a0bcd8', foot: '#26395c', strata: '#1d2b45', ground: '#03050b',
     walkLine: '#e6f1ff', danger: '#7fd4ff', lead: '#8fb2e8',
   }),
 });

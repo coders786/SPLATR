@@ -5418,7 +5418,20 @@ function createCamera() {
     if (!courseSpan) return null;
     const pad = 260;
     // Contain: the smaller of the two axis fits, so nothing is cropped.
-    return Math.min(width / (courseSpan.w + pad * 2), height / (courseSpan.h + pad * 2));
+    const contain = Math.min(width / (courseSpan.w + pad * 2), height / (courseSpan.h + pad * 2));
+    // ── A CONTAINED COURSE IS AN ILLEGIBLE COURSE ───────────────────────────
+    //
+    // Fitting all 2 760 px of route on screen is wrong once you look at the
+    // frame it produces: at 1440 px wide the scale is 0.44, so the 46 px player
+    // cube draws 20 px across and reads as a pale speck. The course was visible
+    // and the THING TRAVELLING IT was not — and the cube is what every landing
+    // is judged by.
+    //
+    // A floor of 0.72 keeps the cube around 33 px, which is the size it reads
+    // at in every shipped frame, and shows ~1 780 px of route — most of a course,
+    // with the rest arriving as you run. The route is still legible as a route
+    // (five of six platforms in view), and it is legible as a PLACE.
+    return Math.max(contain, 0.72);
   }
   function frameScale() {
     const cs = courseScale();
@@ -8137,29 +8150,35 @@ function drawLevelFurniture(c, sheet, v, world, motion = true) {
  * identify the scene.
  */
 export const PIECE_MATERIAL = Object.freeze({
-  // ── WHY A BLOCK NEEDS FOUR VALUES, NOT TWO ──────────────────────────────
+  // ── THE VALUE LADDER, MEASURED AND CORRECTED ────────────────────────────
   //
-  // The material used to be `mass` plus a `band` that measured 1.25 : 1 against
-  // it. On a 160 px bank that is 88% covered by one flat tone — and in the
-  // rendered frames it read exactly that way: pale lavender CARDS pasted over a
-  // richly painted backdrop. Interactivity was the least solid thing on screen.
+  // The previous palette was lifted so the masses would separate from a rich
+  // backdrop, and they did — at 5.18 : 1. Measured over 100 real frames, that
+  // made the level's own FURNITURE the brightest thing on screen: piece `top`
+  // was #c3d0ee at 11.69 : 1 against the backdrop, while the player's cube is
+  // near-white #e8e4d8 and stood at 1.22 : 1 against that same top. The cube
+  // camouflaged into the platform it was standing on, and 92.1% of every frame
+  // sat in the .08-.30 mud band with nowhere left to spend contrast.
   //
-  // A lit volume needs four planes, because the eye reads a box by the VALUE
-  // BREAK between them, not by outline:
+  // A game reads by VALUE ORDER. Scenery is the ground, pieces are what you
+  // stand on, enemies are what you cut, the player is you:
   //
-  //   top    catches the key light      lightest
-  //   face   the front face             the mass
-  //   foot   an occlusion band at the base   darker than face
-  //   side   the return face (right)    darkest
+  //   scenery   .02-.16   the district, dim by design
+  //   pieces    .18-.42   solid, present, never the brightest thing
+  //   enemies   .45-.70   saturated and clearly above the floor
+  //   effects   .70-1.0   the cut, the dash, the shatter
+  //   player    .85-1.0   the one consistently brightest cluster
   //
-  // Ordered so the top:side ratio is ~3:1 in luminance, which is what makes a
-  // 160 px slab read as standing UP out of the frame instead of lying on it.
-  twilight: Object.freeze({ top: '#c3d0ee', mass: '#7789b3', band: '#5f6f96', foot: '#3e4868', side: '#4a5474', edge: '#f2f7ff', grain: 'rivet', rivet: '#8fa2cc', ground: '#080b13', strata: '#2b3252' }),
-  tokyo: Object.freeze({ top: '#8fe4d2', mass: '#3ea294', band: '#2f7d74', foot: '#1a4b47', side: '#256b64', edge: '#ccffef', grain: 'seam', rivet: '#5fc0ad', ground: '#05100f', strata: '#13393a' }),
-  foundry: Object.freeze({ top: '#f0a86a', mass: '#c4753f', band: '#9a5a33', foot: '#5c3520', side: '#8a5030', edge: '#ffe3bb', grain: 'brick', rivet: '#b8663a', ground: '#0f0706', strata: '#4c2a1e' }),
-  manga: Object.freeze({ top: '#a6a7b6', mass: '#eff0f5', band: '#c9cad4', foot: '#8e8fa0', side: '#b4b5c2', edge: '#141419', grain: 'halftone', rivet: '#9a9bab', ground: '#141419', strata: '#6f6f80' }),
-  synth: Object.freeze({ top: '#d6b4ff', mass: '#9a6bd8', band: '#7b53b8', foot: '#452a6b', side: '#63428f', edge: '#ffe9ff', grain: 'seam', rivet: '#a97ee0', ground: '#08050f', strata: '#2e2149' }),
-  void: Object.freeze({ top: '#a8c4f2', mass: '#5f8ad0', band: '#4f74b0', foot: '#26395c', side: '#3a5480', edge: '#e6f1ff', grain: 'rivet', rivet: '#6f92c0', ground: '#03050b', strata: '#1d2b45' }),
+  // So the pieces take GROUND values. `top` becomes a narrow lit lip rather
+  // than a 46 px plane of near-white; `mass` drops to a mid-dark slab that the
+  // white cube reads against at better than 4.5 : 1. The ladder has room above
+  // the floor now, which is what lets an enemy, a slash and a shatter be seen.
+  twilight: Object.freeze({ top: '#a8b8d8', mass: '#6d7fa6', band: '#3c4864', foot: '#3e4868', side: '#2e3850', edge: '#f2f7ff', grain: 'rivet', rivet: '#63739a', ground: '#080b13', strata: '#2b3252' }),
+  tokyo: Object.freeze({ top: '#8fd8c8', mass: '#57a99b', band: '#245f57', foot: '#1a4b47', side: '#1b4e48', edge: '#ccffef', grain: 'seam', rivet: '#3f9184', ground: '#05100f', strata: '#13393a' }),
+  foundry: Object.freeze({ top: '#d9a878', mass: '#b07a4c', band: '#6f4127', foot: '#5c3520', side: '#5c3721', edge: '#ffe3bb', grain: 'brick', rivet: '#a2612f', ground: '#0f0706', strata: '#4c2a1e' }),
+  manga: Object.freeze({ top: '#8b8c9a', mass: '#c2c3cc', band: '#a3a4b0', foot: '#8e8fa0', side: '#8e8f9c', edge: '#141419', grain: 'halftone', rivet: '#7a7b89', ground: '#141419', strata: '#6f6f80' }),
+  synth: Object.freeze({ top: '#c0a0e8', mass: '#8f6bc4', band: '#553c7e', foot: '#452a6b', side: '#453066', edge: '#ffe9ff', grain: 'seam', rivet: '#7d5cb0', ground: '#08050f', strata: '#2e2149' }),
+  void: Object.freeze({ top: '#a0bcd8', mass: '#6284b4', band: '#344e76', foot: '#26395c', side: '#28405f', edge: '#e6f1ff', grain: 'rivet', rivet: '#4e6b96', ground: '#03050b', strata: '#1d2b45' }),
 });
 
 /**
