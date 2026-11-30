@@ -58,3 +58,20 @@ The other four are kept deliberately: 01 and 03 are the instructive failures.
 In the subject box they are 86–97% ink with the two worst edge densities of the
 set — the "solid blob or noise at 32px" case, which is invisible by eye at
 1408px and obvious to the measurement.
+
+## `archetype-*.png` — the chunk-16 enemy studies
+
+Three references for the new archetypes in `docs/chunk-16-archetypes.md`, one
+per design question the plan could not answer in prose. Inspiration only.
+
+- `archetype-stalker.png` — **passes the rubric outright** (ink 0.250, contrast
+  143.5, edges 0.179). Take the silhouette proportions directly.
+- `archetype-missile.png` — marginal fail (edges 0.227, range 87). The hull is
+  right; the concentric timer rings are what break it at 28px. Keep the hull,
+  drop the rings, ship the life read as a shrinking rim in code.
+- `archetype-hazard-family.png` — fails the edge gate because it is three
+  subjects in one frame (as briefed). Take the three silhouettes as a family and
+  re-author each alone; thin the curtain from 9 lines to 3 so the escape gap
+  reads instantly.
+
+"Fail" here means *re-author*, not *reject* — all three are the right idea.
