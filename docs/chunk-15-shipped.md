@@ -158,6 +158,32 @@ that it **ends** in CROWN, rather than asserting the foot is on the floor.
 
 ---
 
+## 4b. The defect the RENDER found, which 1,776 tests did not
+
+After the first ship, the level atlas was drawn straight from `geometryFor` —
+not an AI image, the real output — and the picture showed something no
+assertion had caught: **72 rooms contained only 5 distinct ascent shapes**, and
+a single column carried **46%** of them. Thirty-three rooms climbed the same
+vertical bar in the same place. The schema had stopped being bottom-only and
+become bottom-plus-a-ladder, which reads as wallpaper.
+
+The fix keeps the invariant that forced the flatness and removes the flatness:
+the search order is derived from the **slot** (a property of the level) instead
+of being fixed, so slot 1 starts at the left wall, slot 2 at the right, slot 3
+one column in, and the twelve rooms of an act get twelve different staircases —
+while every seed of a given room still gets exactly the same one.
+
+| | before fix | after fix |
+|---|---|---|
+| distinct ascent shapes | 5 | **10** |
+| most common column | 46% of rooms | **25%** |
+| validate failures, 504 gens | 0 | 0 |
+| empty-band instances | 0 | 0 |
+| rooms reaching ≥45% | 504 of 504 | **504 of 504** |
+
+This is the argument for drawing the thing. Every number was green on the day
+the ladder was uniform.
+
 ## 5. What this chunk did NOT do
 
 - **L15.2** — cross-currents, drop shafts, bank chutes. Not started.

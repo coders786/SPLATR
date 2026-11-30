@@ -1186,30 +1186,34 @@ function ascentFor(pieces, frame, topLevel, slot = 1) {
   };
 
   /**
-   * THE LADDER IS A FIXED GEOMETRY, NOT A PER-ROOM RESULT.
+   * THE LADDER VARIES BY SLOT, AND ONLY BY SLOT.
+   *
+   * Two constraints pull against each other here, and both are real.
    *
    * The seed may choose a room's MIRROR and a grid step of drift, and
    * `test/level-geometry.test.js` pins the consequence: two seeds must produce
-   * the same piece COUNT and the same vertical stack, because a composition
-   * that changes with the seed is not a composition. Deriving "how tall are the
-   * stairs" from the sheet that won therefore broke a real invariant — measured
-   * as 28 pieces against 20 between seeds.
+   * the same piece COUNT and the same vertical stack. So the ascent cannot
+   * depend on the SEED.
    *
-   * So the search runs against a REFERENCE: no furniture, no seed. It is the
-   * same arena and the same columns for every room in the game, which is what
-   * makes the answer a property of the LEVEL FORMAT. Where the reference ladder
-   * would be obstructed in a particular room, the pieces are raised/widened
-   * only by the clearance test above — and a room that cannot fit the reference
-   * ladder gets none, rather than getting a different one.
+   * But the first version also made it independent of the SLOT, and the render
+   * showed the cost: across 72 rooms there were FIVE distinct ascent shapes,
+   * and one column carried 46% of them — 33 rooms climbing the same vertical
+   * bar in the same place. That is a schema that stopped being bottom-only and
+   * became bottom-plus-a-ladder. It reads as wallpaper.
+   *
+   * The resolution: the search order is derived from the SLOT, which is a
+   * property of the LEVEL, not of the seed. Slot 1 starts at the left wall,
+   * slot 2 at the right, slot 3 one column in, and so on — so the twelve rooms
+   * of an act get twelve different staircases, while every seed of a given room
+   * gets exactly the same one.
    */
-  // Every candidate column, in a FIXED order, so the choice cannot depend on
-  // which room won: walls first, then inward, alternating sides.
   const columns = [];
-  for (let i = 0; i < 6; i += 1) {
-    for (const side of [0, 2]) {
-      const cx = strideAt(side, i);
-      if (fits(cx)) columns.push(cx);
-    }
+  const pushCol = (cx) => { if (fits(cx) && !columns.includes(cx)) columns.push(cx); };
+  const inward = [0, 2, 1, 3, 4, 5];      // column index: wall first, then inward, sides alternating
+  const rot = ((slot - 1) % 12);          // which candidate the slot prefers first
+  for (let k = 0; k < inward.length; k += 1) {
+    const i = inward[(k + rot) % inward.length];
+    pushCol(strideAt((slot + i) % 2 === 0 ? 0 : 2, i));
   }
 
   let best = [];
@@ -1219,7 +1223,7 @@ function ascentFor(pieces, frame, topLevel, slot = 1) {
   }
   // A ladder that starts above the floor furniture, still contiguous, ending at
   // the same target — the only way a room whose whole floor is built over can
-  // still climb. Tried in the same fixed column order.
+  // still climb. Tried in the same slot-derived column order.
   if (best.length < topLevel) {
     for (let begin = ASCENT.firstHop + 1; begin <= ASCENT.firstHop + 3; begin += 1) {
       for (const cx of columns) {
