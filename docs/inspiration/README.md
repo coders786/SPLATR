@@ -40,3 +40,21 @@ shape for the monolith's C13.5 variant.
 The one thing NOT to take: the bone-white fill. This game's hostiles are
 already colour-coded against the world by kind, and a uniform fill would erase
 that.
+
+## `cand-seam-*.png` — the 5-candidate study for one item
+
+Five candidates for a single item (a **severed plate**, the armour-break read),
+generated from one prompt family varying one axis at a time, then measured with
+the C14 rubric. They are studies, not assets.
+
+**Selected: `cand-seam-05-plane.png`.** It is the only candidate that passes on
+both independent measurements — whole-frame (ink 0.170) and subject-bounding-box
+(ink 0.345, edge density 0.111). See `docs/chunk-15-effects-and-levels.md` §1
+for the full table and why it is also the right idea, not just the right score:
+its silhouette is two rectangles, so it survives being re-authored as a single
+32px path, and its seam runs on the game's own axes.
+
+The other four are kept deliberately: 01 and 03 are the instructive failures.
+In the subject box they are 86–97% ink with the two worst edge densities of the
+set — the "solid blob or noise at 32px" case, which is invisible by eye at
+1408px and obvious to the measurement.
