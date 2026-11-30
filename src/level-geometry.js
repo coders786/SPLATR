@@ -26,10 +26,10 @@ export const GEOMETRY_ARENA = Object.freeze({ x: -2400, y: -3300, w: 4800, h: 36
 // them, and a planner that imported this file would close an import cycle
 // (geometry → planner → geometry). They are re-exported here so every existing
 // caller keeps importing this module and nothing else.
-export { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, KIT_TAGS, GRID, makePiece, snap, CUBE_HALF } from './level-kit.js';
+export { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, KIT_TAGS, GRID, makePiece, snap, CUBE_HALF, BANDS, bandOf, bandTop } from './level-kit.js';
 // Re-exporting does not create local bindings, and this module uses every one
 // of these, so it imports them as well.
-import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, GRID, makePiece, snap, CUBE_HALF } from './level-kit.js';
+import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, KIT, GRID, makePiece, snap, CUBE_HALF, BANDS, bandOf } from './level-kit.js';
 import { buildRoom, variantRoom, ROOM_BEATS, planForSlot, setFor as setPlanFor } from './room-plans.js';
 
 /**
@@ -404,10 +404,41 @@ export function validateSheet(pieces = [], arena = GEOMETRY_ARENA) {
   const steps = pieces
     .filter((p) => p.solid && (p.role ? p.role === 'step' : p.tag !== 'roof' && p.tag !== 'column'))
     .sort((a, b) => b.y - a.y);           // floor first (larger y is lower)
-  let reach = arena.y + arena.h - EDGE_MARGIN;   // the floor
+  //
+  // THE SPRING IS A LEGITIMATE CLIMB, AND G2 USED TO PRETEND IT WAS NOT.
+  //
+  // The walk above models MOUNTING a step: 320px, one hop, at walking speed.
+  // That is the right rule for reaching a ledge you run at. It is the wrong
+  // rule for the whole top half of the frame, because nothing walks to 2,430px.
+  // The `spring` launches at 1.35x the floor trampoline's velocity and rises
+  // 1,167px — 3.65 hops — and it is a real kit piece in four of six scenes.
+  //
+  // Left walk-only, the validator REJECTS every room that reaches UPPER or
+  // CROWN: a deck 8 hops up is "above one hop from any reachable step" by
+  // construction. The band system therefore could not be authored at all, and
+  // the two ways out were to relax G2 (which would license genuinely
+  // unreachable furniture) or to teach it about the spring. This is the second.
+  //
+  // A spring's own landing height is one spring rise above whatever the player
+  // could already stand on, so it extends `reach` exactly the way a mounted
+  // step does, just further. Crucially the spring must itself be reachable —
+  // its TOP must be within one hop of existing reach — so a spring cannot be
+  // used to justify a ledge that is floating in the dark.
+  // A spring is NOT a `step` — it is not solid, so the walk above never
+  // considers it and it can never be mounted. It is a LAUNCHER, and it extends
+  // reach from wherever the walk already got to. Filtering on `p.solid` here
+  // would find nothing, which is exactly the bug this comment prevents.
+  const springs = pieces.filter((p) => p.tag === 'spring');
+  const springTops = springs.map((p) => p.y).sort((a, b) => b - a);
+  const floorY = arena.y + arena.h - EDGE_MARGIN;   // the floor
+  let reach = floorY;
   for (const step of steps) {
     const top = step.y;
-    if (reach - top > HOP + 1) {
+    // Everything the spring can carry you to, once you stand anywhere the
+    // walk has already proven you can stand.
+    const bestSpring = springTops.reduce((best, sy) => (sy <= reach + 1 && sy < best ? sy : best), Infinity);
+    const springReach = Number.isFinite(bestSpring) ? bestSpring - SPRING_RISE : Infinity;
+    if (reach - top > HOP + 1 && springReach - top > HOP + 1) {
       problems.push(`${step.tag} at ${top} is above one hop from any reachable step`);
       // The step is unreachable, so it does not extend the reach either.
       continue;

@@ -64,8 +64,21 @@ export const STAGE = Object.freeze({
   inner: 1.5,
   /** Nothing beyond this: the build legal bound is ±12.75 modules. */
   outer: 11.5,
-  /** Nothing above four hops (E3). */
-  topHop: 4,
+  /* The tallest an AUTHORED bar may be, in hops.
+   *
+   * E3's "nothing above four hops" was written when the lane was 3,600 px and
+   * four hops (1,280 px) was a third of the frame. It is now the number that
+   * made UPPER and CROWN unreachable in every room: measured, all 1,140 pieces
+   * sat below 4.03 hops, and the bands above 45% of the lane were empty in 72
+   * rooms of 72.
+   *
+   * The cap stays, because it is what keeps an authored bar a piece of
+   * FURNITURE rather than a tower. What reaches the top of the frame is the
+   * generated ASCENT (`ascentFor` in room-plans.js), which is a staircase of
+   * legal one-hop steps and is reachable by construction. The cap moves from 4
+   * to 5: enough that a room's own tall mass can meet the foot of the ascent,
+   * still far below CROWN so no authored bar can invent a ledge. */
+  topHop: 5,
 });
 
 /** The width classes, in modules, one per row of the stage. */

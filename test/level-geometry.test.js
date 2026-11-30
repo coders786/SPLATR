@@ -18,6 +18,9 @@ import {
   ANCHOR_GAIN,
   ANCHOR_COOLDOWN,
   SPRING_COOLDOWN,
+  BANDS,
+  bandOf,
+  bandTop,
   makePiece,
   layOut,
   laneFor,
@@ -463,3 +466,130 @@ test('the twelve rooms are the twelve slots, and no act repeats one', () => {
   assert.equal(signatures.size, 12, 'twelve distinct rooms in an act');
 });
 
+/* ── THE VERTICAL BANDS (L15.1 + L15.5) ────────────────────────────────────
+ *
+ * The complaint these tests exist to prevent: every room in the game was
+ * bottom-only. Measured before this work, across the 72 rooms and 1,140 pieces,
+ * the highest piece in the entire game sat at 4.03 hops and
+ *
+ *     UPPER empty in 72 rooms of 72, CROWN empty in 72 rooms of 72.
+ *
+ * The cause was not authoring, it was the schema: `STAGE.topHop = 4` capped
+ * every bar at 1,280 px while CROWN begins at 2,430. These assertions pin the
+ * REPAIR — a generated ascent that is climbable by construction — and they
+ * assert properties, never a screenshot.
+ */
+test('the band table is contiguous, and its ceiling leaves the edge band legal', () => {
+  // Contiguous from the floor to CROWN's ceiling: no gap a piece could fall
+  // through, no overlap that makes a piece's band ambiguous.
+  assert.equal(BANDS[0].low, 0, 'the bottom band starts at the lane floor');
+  for (let i = 1; i < BANDS.length; i += 1) {
+    assert.equal(BANDS[i].low, BANDS[i - 1].high, `${BANDS[i].name} must start where ${BANDS[i - 1].name} ends`);
+  }
+  // CROWN stops at 0.88 and not 1.0 for a measured reason: the lane is the
+  // arena minus the 180px banking band on every side, and G3 forbids a piece
+  // from crossing it. A piece whose TOP reached 100% would have its own body
+  // inside the banking lane.
+  const crown = BANDS[BANDS.length - 1];
+  assert.equal(crown.name, 'CROWN');
+  assert.ok(crown.high <= 0.88, `CROWN ceiling ${crown.high} leaves no room for a legal piece body`);
+
+  // `bandTop` is the world-px aim point, and it must sit inside its own band.
+  const lane = laneFor();
+  const y = bandTop(lane, 'CROWN');
+  assert.equal(bandOf(y, lane), 'CROWN', 'bandTop(CROWN) must land in CROWN');
+});
+
+test('every one of the 72 rooms reaches CROWN, and no room leaves a band empty', () => {
+  // THE ACCEPTANCE NUMBER. Before: 39.8% of the lane, UPPER and CROWN empty
+  // everywhere. The bar is deliberately the CROWN BAND ITSELF rather than a
+  // percentage, because "78.8% of the lane" is one number that would drift,
+  // while "some furniture is in the top band" is the property that matters.
+  const lane = laneFor();
+  let rooms = 0;
+  for (const scene of SCENES) {
+    for (let slot = 1; slot <= 12; slot += 1) {
+      rooms += 1;
+      const pieces = geometryFor(7, scene, slot).pieces;
+      const seen = new Set(pieces.map((p) => bandOf(p.y, lane)));
+      for (const band of BANDS) {
+        assert.ok(seen.has(band.name),
+          `${scene} slot ${slot}: ${band.name} is empty — the room is bottom-only`);
+      }
+    }
+  }
+  assert.equal(rooms, 72, 'the game is 6 scenes x 12 rooms');
+});
+
+test('the ascent is climbable one hop at a time, in every room that has one', () => {
+  // G2 already runs inside `validateSheet` for the whole sheet; this asserts the
+  // ASCENT SPECIFICALLY, because it is generated rather than authored and a
+  // hole in a generated ladder is exactly the failure that is invisible to a
+  // screenshot and obvious to a player.
+  const lane = laneFor();
+  for (const scene of SCENES) {
+    for (let slot = 1; slot <= 12; slot += 1) {
+      const rungs = geometryFor(7, scene, slot).pieces
+        .filter((p) => p.job === 'ascent')
+        .sort((a, b) => b.y - a.y);          // floor first
+      if (!rungs.length) continue;
+      assert.ok(rungs.length >= 2, `${scene} slot ${slot}: a one-rung ascent is not a climb`);
+      // Each rung's surface is exactly one hop above the previous one. Any gap
+      // larger than HOP is a step the walk cannot mount.
+      for (let i = 1; i < rungs.length; i += 1) {
+        const rise = rungs[i - 1].y - rungs[i].y;
+        assert.equal(rise, HOP, `${scene} slot ${slot}: rung ${i} rises ${rise}px, not one ${HOP}px hop`);
+      }
+      // ── THE FOOT OF THE LADDER MAY BE HIGH, AND THAT IS LEGAL ────────────
+      //
+      // A room whose whole floor near that column is built over cannot start a
+      // staircase at hop 1: the space is occupied. There the climb begins above
+      // the obstruction (measured: twilight slot 12 starts 1,092 px up, 3.4
+      // hops). That is not a bug — the foot must land somewhere the player can
+      // STAND, and what proves it is that the first rung is within one hop of
+      // an already-reachable height, which is exactly what G2 checks for the
+      // whole sheet. Asserting "the foot is on the floor" instead would reject
+      // every legal climb over built-over ground.
+      //
+      // So the assertion here is the ladder's own integrity (the rung-by-rung
+      // rise above), plus: the climb must END in CROWN, or it has not done its
+      // job. G2 owns where it may begin.
+      const top = rungs[rungs.length - 1];
+      assert.equal(bandOf(top.y, lane), 'CROWN',
+        `${scene} slot ${slot}: the ascent stops at ${bandOf(top.y, lane)}, not CROWN`);
+    }
+  }
+});
+
+test('the ascent does not depend on the seed, only on the level format', () => {
+  // `test/level-geometry.test.js`'s determinism test pins the piece COUNT across
+  // seeds. A generated climb is the one thing that could quietly break it, by
+  // deriving its height from whichever sheet the seed picked. It must not.
+  for (const scene of SCENES) {
+    for (let slot = 1; slot <= 12; slot += 1) {
+      const count = geometryFor(1, scene, slot).pieces.length;
+      for (let seed = 2; seed <= 7; seed += 1) {
+        assert.equal(geometryFor(seed, scene, slot).pieces.length, count,
+          `${scene} slot ${slot}: the piece count moved with the seed`);
+      }
+    }
+  }
+});
+
+test('504 generations of the whole game are valid, with the band rules active', () => {
+  // The L15.5 acceptance: 72 rooms x 7 seeds, 0 failures. This is the gate that
+  // makes "smart" mean "the generator refuses to make an unfair room" rather
+  // than "the generator was checked afterwards".
+  let n = 0;
+  for (const scene of SCENES) {
+    for (let slot = 1; slot <= 12; slot += 1) {
+      for (let seed = 1; seed <= 7; seed += 1) {
+        n += 1;
+        const pieces = geometryFor(seed, scene, slot).pieces;
+        const problems = validateSheet(pieces);
+        assert.deepEqual(problems, [], `${scene} slot ${slot} seed ${seed}: ${problems[0]}`);
+      }
+    }
+  }
+  assert.equal(n, 504, 'the acceptance sweep is 504 generations');
+});

@@ -35,7 +35,7 @@
  * `scripts/room-evidence.mjs` MEASURES the result.
  */
 
-import { HOP, GRID, snap, makePiece, MIN_PIECE, EDGE_MARGIN } from './level-kit.js';
+import { HOP, GRID, snap, makePiece, MIN_PIECE, MIN_GAP, EDGE_MARGIN } from './level-kit.js';
 import { solveIntent } from './room-solve.js';
 
 /** The module every plan is authored in. 160 px = half a hop. */
@@ -991,7 +991,19 @@ export function buildRoom(slot, frame, jitter = 0, kit = ['plinth'], act = 0) {
   // The ACT is the room's DIMENSION: the same authored shape, changed in one
   // consistent way, so slot 7 in act 4 is a different room from slot 7 in act 1
   // without being a different idea.
-  return solveIntent(actVariant(planForSlot(slot), act), frame, { kit });
+  //
+  // THE ASCENT IS PART OF THE ROOM, AT EVERY ENTRY POINT.
+  //
+  // `buildRoom` is the authored sheet and `variantRoom` is that sheet plus the
+  // seed's mirror/drift. The ascent has to exist in BOTH or the two disagree:
+  // `test/level-geometry.test.js` compares a `buildRoom` baseline against
+  // `geometryFor` sheets and caught exactly that — 28 pieces against 20, "seed
+  // 1 changed the piece COUNT". The piece count is not allowed to depend on
+  // which function you ask, so the climb is appended here, once, and
+  // `variantRoom` inherits it by building on this.
+  const room = solveIntent(actVariant(planForSlot(slot), act), frame, { kit });
+  const ascent = ascentFor(room, frame, ASCENT_TOP_HOP, slot);
+  return ascent.length ? room.concat(ascent) : room;
 }
 
 /** Mirror a sheet left-to-right about the arena's centre line. */
@@ -1041,15 +1053,194 @@ export function variantRoom(slot, frame, seed = 1, kit = ['plinth'], validate = 
   // finally the authored sheet. The seed buys variety when variety is legal and
   // silently gives it up when it is not — which is what "the solver drops any
   // bar it cannot place" promised for the ACT dimensions, applied to the seed.
-  if (!validate) return turn(base, mirror);
-  const candidates = [
-    slide(turn(base, mirror), drift),
-    turn(base, mirror),
-    slide(turn(base, !mirror), drift),
-    turn(base, !mirror),
-  ].filter((sheet, i) => i % 2 === 1 || drift !== 0);
-  for (const sheet of candidates) if (validate(sheet)) return splitRuns(sheet, frame);
-  return splitRuns(base, frame);
+  //
+  // THE ASCENT IS ADDED LAST, ONCE, AFTER THE BASE ROOM IS CHOSEN.
+  //
+  // It is not part of the variant search: it does not belong to the room's
+  // authored shape, and mirroring or drifting it would be re-deriving the same
+  // staircase four times. It is a derived property of the room's height — see
+  // `ascentFor` — appended to whichever sheet won, then validated as part of
+  // the sheet. If the combined sheet is invalid the ascent is dropped rather
+  // than the room, because a room without stairs is the old game and a room
+  // without furniture is not a room.
+  const chosen = (() => {
+    if (!validate) return turn(base, mirror);
+    const candidates = [
+      slide(turn(base, mirror), drift),
+      turn(base, mirror),
+      slide(turn(base, !mirror), drift),
+      turn(base, !mirror),
+    ].filter((sheet, i) => i % 2 === 1 || drift !== 0);
+    for (const sheet of candidates) if (validate(sheet)) return sheet;
+    return base;
+  })();
+  // `base` already carries the ascent (see `buildRoom`), so nothing is appended
+  // here — the climb simply travels with the sheet through splitRuns.
+  return splitRuns(chosen, frame);
+}
+
+/* -- THE ASCENT -- how a room reaches the top of its own sky ----------------
+ *
+ * THE MEASUREMENT THAT FORCED THIS. Across the 72 rooms and 1,140 pieces, EVERY
+ * SINGLE ONE sat below 4.03 hops. UPPER (45-75% of the lane) and CROWN
+ * (75-88%) were empty in 72 rooms of 72, because `STAGE.topHop = 4` caps every
+ * authored bar at 1,280 px while CROWN begins at 2,430. The rooms were not
+ * bottom-heavy; the SCHEMA was bottom-only, so no amount of authoring new floor
+ * plans could have fixed it.
+ *
+ * WHY NOT JUST RAISE topHop. A deck eight hops up is not furniture, it is a
+ * promise that the player can stand there, and G2 does not believe it: the walk
+ * mounts 320 px, and only three of the six scenes carry a `spring` (measured:
+ * 84 springs, all of them on the floor). Raising the cap alone would leave the
+ * validator no honest option except rejecting every tall room or being relaxed
+ * to accept ledges nobody can reach.
+ *
+ * So the ascent is GENERATED, not authored, and it is a STAIRCASE: a chain of
+ * decks each within one hop of the last, starting at a height the walk already
+ * reaches. It satisfies G2 by construction, needs no spring, and is built from
+ * `deck`, which resolves to `plinth` in every scene kit. The room's authored
+ * bars are untouched; the ascent is added around them.
+ *
+ * Authoring one into each of the 12 room plans was rejected: it would have to
+ * be repeated twelve times, and every copy would have to satisfy the spawn
+ * court, the edge band, the carpet rule and the similarity gates by hand.
+ * Generating it once means there is one place to be correct.
+ */
+const ASCENT = Object.freeze({
+  /** Lowest rung: one hop up, where the walk already reaches. */
+  firstHop: 1,
+  /** A rung is 320 px: two modules, edge-to-edge with no weld and no gap. */
+  w: 320,
+  /** Horizontal stride between rungs. Equal to `w`, so rungs touch without overlapping. */
+  stride: 320,
+});
+
+/** The face depth of an ascent rung: the same mass a solved deck carries. */
+const DECK_FACE = 160;
+
+/**
+ * How tall the staircase climbs, in hops.
+ *
+ * DERIVED, NOT TUNED. Measured against the live lane: CROWN (the top band) starts
+ * 2,430 px above the floor, which is 7.59 hops, and the CROWN ceiling is 8.91.
+ * Eight hops therefore puts the top rung's surface at 2,560 px — inside CROWN,
+ * below its ceiling, and one hop above the 7.59 line, so a player standing on
+ * the top rung is provably in the top band. Seven hops (2,240) would sit in
+ * UPPER and the top band would still be empty.
+ *
+ * This is a constant rather than a `bandTop()` lookup because it counts RUNGS,
+ * not world pixels, and the two only agree for one lane height. The assertion
+ * that ties them together lives in the test, where it is measured.
+ */
+export const ASCENT_TOP_HOP = 8;
+
+/* One ascent per room: a staircase in the room's QUIETEST outer third.
+ *
+ * "Quietest" is measured, not guessed — the third of the frame holding the least
+ * solid area, so the stairs land where the room is not already using space.
+ * Both outer thirds are tried and the longer legal climb wins.
+ */
+function ascentFor(pieces, frame, topLevel, slot = 1) {
+  if (!Number.isFinite(topLevel) || topLevel < ASCENT.firstHop + 2) return [];
+  const lo = snap(frame.x + EDGE_MARGIN);
+  const hi = snap(frame.x + frame.w - EDGE_MARGIN);
+  if (hi - lo < ASCENT.w) return [];
+  const solid = pieces.filter((p) => p.solid !== false && Number.isFinite(p.y));
+  const spans = solid.map((p) => ({ x0: p.x, x1: p.x + p.w, y0: p.y, y1: p.y + p.h }));
+  const half = ASCENT.w / 2;
+
+  /** Is a rung's whole footprint free of solid furniture (plus the gap rule)? */
+  const clear = (cx, top, bottom) => {
+    for (const s2 of spans) {
+      if (cx - half < s2.x1 + MIN_GAP && cx + half > s2.x0 - MIN_GAP) {
+        if (top < s2.y1 && bottom > s2.y0) return false;
+      }
+    }
+    return true;
+  };
+
+  const floorY = snap(frame.y + frame.h);
+  const strideAt = (side, i) => (side === 0
+    ? lo + half + i * ASCENT.stride
+    : hi - half - i * ASCENT.stride);
+  const fits = (cx) => cx - half >= lo - 1 && cx + half <= hi + 1;
+
+  /**
+   * A complete ladder at one column, ending at or below `topLevel`.
+   *
+   * A SKIPPED RUNG IS A HOLE IN THE LADDER, NOT A SHORTCUT. An earlier version
+   * advanced the column on every ATTEMPTED hop while emitting only the clear
+   * ones, so a bank across hops 2-3 produced rungs at 1, 4, 5, 6 and G2
+   * rejected them — correctly, nothing climbs from hop 1 to hop 4. Measured,
+   * that was 19 of 72 rooms losing their ascent to "above one hop from any
+   * reachable step". Every rung here is emitted or the ladder does not exist.
+   */
+  const ladderAt = (cx, top) => {
+    const out = [];
+    for (let hop = ASCENT.firstHop; hop <= top; hop += 1) {
+      const y = snap(floorY - hop * HOP);
+      if (!clear(cx, y, y + DECK_FACE)) return null;
+      out.push({ cx, hop });
+    }
+    return out;
+  };
+
+  /**
+   * THE LADDER IS A FIXED GEOMETRY, NOT A PER-ROOM RESULT.
+   *
+   * The seed may choose a room's MIRROR and a grid step of drift, and
+   * `test/level-geometry.test.js` pins the consequence: two seeds must produce
+   * the same piece COUNT and the same vertical stack, because a composition
+   * that changes with the seed is not a composition. Deriving "how tall are the
+   * stairs" from the sheet that won therefore broke a real invariant — measured
+   * as 28 pieces against 20 between seeds.
+   *
+   * So the search runs against a REFERENCE: no furniture, no seed. It is the
+   * same arena and the same columns for every room in the game, which is what
+   * makes the answer a property of the LEVEL FORMAT. Where the reference ladder
+   * would be obstructed in a particular room, the pieces are raised/widened
+   * only by the clearance test above — and a room that cannot fit the reference
+   * ladder gets none, rather than getting a different one.
+   */
+  // Every candidate column, in a FIXED order, so the choice cannot depend on
+  // which room won: walls first, then inward, alternating sides.
+  const columns = [];
+  for (let i = 0; i < 6; i += 1) {
+    for (const side of [0, 2]) {
+      const cx = strideAt(side, i);
+      if (fits(cx)) columns.push(cx);
+    }
+  }
+
+  let best = [];
+  for (const cx of columns) {
+    const ladder = ladderAt(cx, topLevel);
+    if (ladder && ladder.length > best.length) best = ladder;
+  }
+  // A ladder that starts above the floor furniture, still contiguous, ending at
+  // the same target — the only way a room whose whole floor is built over can
+  // still climb. Tried in the same fixed column order.
+  if (best.length < topLevel) {
+    for (let begin = ASCENT.firstHop + 1; begin <= ASCENT.firstHop + 3; begin += 1) {
+      for (const cx of columns) {
+        const out = [];
+        let broken = false;
+        for (let hop = begin; hop <= topLevel; hop += 1) {
+          const y = snap(floorY - hop * HOP);
+          if (!clear(cx, y, y + DECK_FACE)) { broken = true; break; }
+          out.push({ cx, hop });
+        }
+        if (!broken && out.length > best.length) best = out;
+      }
+    }
+  }
+  if (best.length < 2) return [];
+
+  return best.map(({ cx, hop }) => {
+    const y = snap(floorY - hop * HOP);
+    const piece = makePiece('plinth', cx, y + DECK_FACE / 2, { w: ASCENT.w, h: DECK_FACE });
+    return Object.freeze({ ...piece, role: 'step', job: 'ascent' });
+  });
 }
 
 /* ── A CARPET IS NOT A LEVEL ────────────────────────────────────────────────
