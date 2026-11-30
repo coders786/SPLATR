@@ -171,6 +171,14 @@ traversable within `HOP 320`.
 
 ## 5. The one number that says this worked
 
-Today: **0 of 4 plans shipped.** The roadmap is a success when that reads
-**4 of 4 shipped and measured**, and it should be judged on
-`git log --oneline -- src/` — not on how many documents are in `docs/`.
+**1 of 4 shipped.** Chunk 15's L15.1+L15.5 landed in `6c759c5` — bands reach
+78.8% of the lane, 0 empty bands in 72 rooms, 504 generations with 0 failures,
+and 1776 tests green. The other three plans (C14 art pipeline, C16 archetypes,
+and C15's L15.2–L15.4 / E15.x) are still plans.
+
+The roadmap is a success when that reads **4 of 4 shipped and measured**, and it
+should be judged on `git log --oneline -- src/` — not on how many documents are
+in `docs/`.
+
+Next commit, unchanged from §3: **E15.1 + E15.3 + C14.1** (depth-aware hit
+effects, self-budgeting particles, the icon harness).
