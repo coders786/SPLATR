@@ -1,4 +1,5 @@
 import {PLAYER_SIZE} from './levels.js';
+import {placePlayer,stopPlayer} from './physics.js';
 import {createDimensionField} from './dimension-field.js';
 import {createCleanBanks} from './clean-banks.js';
 import {createSpeedPace, stepSpeedPace} from './speed-pace.js';
@@ -18,6 +19,10 @@ import {postDue,choosePost,postLine} from './post.js';
 // cannot drift apart.
 import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
 import {geometryFor,validateSheet,levelSetFor} from './level-geometry.js';
+// CHUNK 18 A18.6: room to room. The route is derived from the level number, so
+// it survives a save/restore by being recomputed rather than stored, and the
+// director only has to read it.
+import {routeFor,spawnFor,actRoute} from './room-route.js';
 
 /**
  * The cube's half-height. The arena floor datum is derived from it `railBounce`
@@ -50,6 +55,22 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
  state.scene=sceneFor(first).id;
  state.band=first;
  const wave=state.wave={number:first,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
+ // ── NAVIGATION STATE, WHICH HAS TO SURVIVE BETWEEN LEVELS ──────────────
+ //
+ // §5.2 asks for "a navigation state that survives between levels; `run.js`
+ // currently advances levels; needs a route". This is it. `arrival` is how the
+ // run ENTERED the room it is in -- which side, and whether it walked in or
+ // came back through a boss's return -- and it is what makes the transition
+ // spatial rather than a cut: the cube stands where the last room put it.
+ //
+ // It lives on the live state object, not in a module variable, so a save and
+ // restore carries it, and it is recomputed from the level number on a fresh
+ // start rather than being assumed.
+ // A run that starts at level 1 begins at the west edge, because the act's
+  // first exit points east and you have not travelled yet. A run that starts
+  // mid-act begins on the side its own route says it should be entered from.
+  wave.arrival={side:first>1?routeFor(first-1).entry.from:'west',via:'start',from:first>1?first-1:null};
+ wave.route=routeFor(first);
  const arcade=state.arcade={sector:first,rest:null};
  function encounter(){
   const p=world.player.position;
@@ -363,6 +384,32 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // new cadence gives the scene two midpoints, which is what the plan asks for.
   const local=levelLocal(wave.number);
   if((local===5||local===9)&&!state.practice)emit('challenge',{id:'glass',level:wave.number});
+
+  // ── YOU DO NOT TELEPORT: YOU TRAVEL ────────────────────────────────────
+  //
+  // Chunk 18 §5.3 is honest that the geometry is rebuilt per level, so the two
+  // rooms are separate sheets. What is made continuous is the MOTION and the
+  // DIRECTION: the route names the side you left by, the entry names the side
+  // you arrive on (always its opposite), and the cube is PLACED on that side
+  // instead of wherever it happened to be standing. Leave to the west and you
+  // come in from the east -- with the camera holding and no menu in between,
+  // which is what a player reads as one journey.
+  //
+  // The boss's return closes the act's loop: it lands you back in the room the
+  // act opened in, entered the way that room's own exit points.
+  const route=routeFor(finished);
+  const destination=route.continues?wave.number:route.to;
+  wave.arrival={side:route.entry.from,via:route.entry.via,from:finished};
+  wave.route=routeFor(destination);
+  const arrival=spawnFor(route.entry.from,arena);
+  // Placed BEFORE startSector, because the encounter formation is positioned
+  // relative to the player: arriving at the west edge and meeting a formation
+  // authored around the middle of the room is not a transition, it is a mob
+  // standing where you are not.
+  placePlayer(world,arrival);
+  stopPlayer(world);
+  emit('roomExit',{number:finished,side:route.exit.side,kind:route.exit.kind,to:destination,opens:route.exit.opens});
+  emit('roomEntry',{number:destination,from:route.entry.from,via:route.entry.via,from_number:finished,x:arrival.x,y:arrival.y});
 
   startSector();beginRestBeat(wave.number);
  }

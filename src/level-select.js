@@ -33,6 +33,11 @@ import { SCENE_ORDER, LEVELS_PER_SCENE, levelLocal, sceneFor, sceneIndex, bossFo
 import { designFor } from './level-design.js';
 import { drawLevelDiagram as engineDiagram, drawRoomPlate as enginePlate } from './art/splatr-art-engine.js';
 import { geometryFor, levelSetFor } from './level-geometry.js';
+// CHUNK 18 A18.6: the atlas is a MAP, and a map with no roads is a legend. The
+// route gives every room the side it leaves by and the room it leads to, so the
+// strip can draw the actual path through the act instead of twelve unconnected
+// cards.
+import { exitFor, entryFor, actRoute } from './room-route.js';
 
 /**
  * The room's pieces, from the same `geometryFor()` the game builds from.
@@ -109,6 +114,17 @@ export function programme(seed = 1, reached = 1) {
       boss: bossFor(level) || null,
       isBreak: breakFor(level).due,
       set: levelSetFor(card.local),
+      // Where this room goes, and how. `route.exit.side` is the arrow the card
+      // draws; `route.to` is the room the road leads to — which for a boss is
+      // the act's junction, so the strip's last road loops back to its first
+      // card rather than running off the end of the act.
+      route: Object.freeze({
+        ...exitFor(level),
+        to: exitFor(level).kind === 'return'
+          ? exitFor(level).returnsTo
+          : level + 1,
+        arrivesFrom: entryFor(level).from,
+      }),
     }));
   }
   return Object.freeze({ progress, rows: Object.freeze(rows) });
@@ -271,6 +287,18 @@ export function createLevelSelect({
       b.dataset.beat = row.beat;
       b.dataset.state = row.cleared ? 'cleared' : row.unlocked ? 'open' : 'sealed';
       if (row.boss) b.dataset.boss = row.boss;
+      // ── THE ROAD OUT OF THIS ROOM ──────────────────────────────────────
+      //
+      // A map that shows twelve rooms and no roads is a legend, not a map.
+      // Every card carries the side it leaves by, so the strip can draw the
+      // path through the act — and the boss's card says RETURN, because its
+      // road loops back to the first card of the act rather than running off
+      // the end of the strip. That loop is the thing §5.1 actually asked for:
+      // the junction is the hub you come back to.
+      const exitSide = row.route?.side ?? null;
+      const isReturn = row.route?.kind === 'return';
+      b.dataset.exit = isReturn ? 'return' : (exitSide ?? 'none');
+      b.dataset.road = isReturn ? 'loop' : 'onward';
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', level === cursor ? 'true' : 'false');
       if (row.unlocked === false) {
@@ -302,7 +330,13 @@ export function createLevelSelect({
               : row.isBreak ? 'BREAK'
                 : row.plateau ? 'PLATEAU'
                   : row.beatName.toUpperCase()),
+        // The exit arrow. Text, not a glyph alone: it is the one fact on the
+        // card a sighted player and a screen reader must agree on, and it is
+        // also what makes the strip read left-to-right as a route.
+        obj(doc, 'span', 'level-select-exit',
+          isReturn ? '↩ JUNCTION' : exitSide === 'east' ? '→' : exitSide === 'west' ? '←' : exitSide === 'north' ? '↑' : ''),
       );
+      if (isReturn) meta.querySelector('.level-select-exit')?.setAttribute('title', 'returns to the act junction');
       b.append(cv, meta);
 
       b.addEventListener('click', () => {

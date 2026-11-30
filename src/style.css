@@ -3128,6 +3128,25 @@ body:has(#panel[open]) #hud {
 .level-select-row[data-beat=PINCER] .level-select-tag{color:#ffb08a;border-color:#6b4124}
 .level-select-row[data-beat=FUNNEL] .level-select-tag{color:#b4c9ff;border-color:#33406b}
 
+/* ── THE ROADS: a map with rooms and no roads is a legend ──────────────────
+   Chunk 18 A18.6. Every card carries the side it leaves by, and the boss's
+   card loops back to the first card of the act. The arrow is drawn as a small
+   tab on the card's right edge so the strip reads left-to-right as a route,
+   and the loop is a different shape because it is a different kind of road:
+   it does not go onward, it goes back. */
+.level-select-exit{
+  grid-column:2;grid-row:2;justify-self:end;
+  font-size:10px;line-height:1;letter-spacing:.06em;color:#7f93b8;
+  opacity:.55;font-variant-numeric:tabular-nums;
+}
+.level-select-row[data-state=cleared] .level-select-exit{color:#a9c2ee;opacity:.9}
+.level-select-row[aria-selected='true'] .level-select-exit{opacity:1;color:#dfff64}
+.level-select-row[data-road=loop] .level-select-exit{color:#e0b96a;opacity:1;letter-spacing:.1em;font-size:8px}
+.level-select-row[data-exit=north] .level-select-exit{color:#7ee0c8}
+/* A sealed room's road is drawn but unlit: the shape is a promise, and
+   hiding it makes the act feel shorter than it is. */
+.level-select-row[data-state=sealed] .level-select-exit{opacity:.3}
+
 /* ── 3 · THE PLATE ─────────────────────────────────────────────────────── */
 .level-select-side{
   grid-area:side;border-left:1px solid #2a2437;padding:12px 14px;

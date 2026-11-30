@@ -414,3 +414,61 @@ test('the shatter budget is a real cap', () => {
   const ops = SHATTER_BUDGET.cracks * 4 * 3 + SHATTER_BUDGET.debris * 3;
   assert.ok(ops < 400, `${ops} draw ops per frame is too many`);
 });
+
+// ── THE ROADS (chunk 18 A18.6) ─────────────────────────────────────────────
+
+test('every card in the strip draws the road out of its room', async () => {
+  // A map that shows twelve rooms and no roads is a legend. The route is data
+  // in `room-route.js`, but the failure this test catches lives in the DOM:
+  // the arrow can be created and never appended, or appended outside the card,
+  // and the data test in room-route.test.js would still be green.
+  const { createLevelSelect } = await import('../src/level-select.js');
+  const { exitFor } = await import('../src/room-route.js');
+  const El = makeEl();
+  class Fake extends El {}
+  const doc = {
+    createElement: (t) => new Fake(t),
+    addEventListener() {}, querySelector: () => null, body: new Fake('body'),
+  };
+  const prevDoc = globalThis.document;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.document = doc;
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    const sel = createLevelSelect({ reached: 72, motion: () => false, onStart: () => {}, document: doc });
+    sel.open();
+    const nodes = descend(sel.dialog);
+    const rows = nodes.filter((n) => n.className === 'level-select-row');
+    assert.equal(rows.length, 12, 'act 1 has twelve rooms in the strip');
+
+    for (const row of rows) {
+      const level = Number(row.dataset.level);
+      const exit = exitFor(level);
+      // The card carries the side, so the strip can be read as a route.
+      assert.equal(row.dataset.exit, exit.kind === 'return' ? 'return' : exit.side,
+        `level ${level} card says exit=${row.dataset.exit}`);
+      assert.equal(row.dataset.road, exit.kind === 'return' ? 'loop' : 'onward');
+
+      // And the arrow is IN the card, not merely created.
+      const marker = descend(row).find((n) => n.className === 'level-select-exit');
+      assert.ok(marker, `level ${level} has no exit marker in the card`);
+      assert.ok(marker.textContent.length > 0, `level ${level}'s marker is blank`);
+      if (exit.kind === 'return') {
+        assert.match(marker.textContent, /JUNCTION/, 'the boss card names its loop');
+      } else {
+        const glyph = { east: '→', west: '←', north: '↑' }[exit.side];
+        assert.equal(marker.textContent, glyph, `level ${level} exits ${exit.side}`);
+      }
+    }
+
+    // The strip must use more than one direction, or it is a corridor.
+    const sides = new Set(rows.map((r) => r.dataset.exit));
+    assert.ok(sides.size >= 3, `the act exits by ${[...sides].join(',')} — that is not a route`);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});

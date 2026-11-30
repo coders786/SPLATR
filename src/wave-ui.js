@@ -112,7 +112,14 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
   // Show the wave HUD in both director modes.
   if(!wave||!['ready','playing'].includes(run.state.phase)){hud.hidden=true;announcement.hidden=true;if(dialog.open)dialog.close();shown=null;return;}
   hud.hidden=document.querySelector('#panel')?.open||false;hud.dataset.phase=wave.phase;
-  const line=wave.phase==='breach'?'SHATTER THE DIMENSION':wave.phase==='combat'?`WAVE ${String(wave.number).padStart(2,'0')} · ${wave.remaining} LEFT`:wave.phase==='return'?(wave.magnet?.active?'MAGNET · LANDING':wave.shattered?'SHATTERED · LAND ON PLATFORM':'WAVE CLEAR · LAND ON PLATFORM'):'REST · CHOOSE ONE';
+  // CHUNK 18 A18.6: the room says where it leads. A route the player cannot see
+  // is a route they cannot learn, and the whole point of the exits is that the
+  // act becomes a place you know your way around. The arrow is the EXIT SIDE,
+  // so on the clear line the player can read which way they are about to go
+  // before they go there.
+  const exit=wave.route?.exit;
+  const arrow=exit?(exit.kind==='return'?'↩':exit.side==='east'?'→':exit.side==='west'?'←':'↑'):'';
+  const line=wave.phase==='breach'?'SHATTER THE DIMENSION':wave.phase==='combat'?`WAVE ${String(wave.number).padStart(2,'0')} · ${wave.remaining} LEFT ${arrow}`.trim():wave.phase==='return'?(wave.magnet?.active?'MAGNET · LANDING':wave.shattered?'SHATTERED · LAND ON PLATFORM':`WAVE CLEAR · ${exit?.kind==='return'?'RETURN':'GO '+arrow}`.trim()):'REST · CHOOSE ONE';
   const sword=run.state.sword;
   const entering=wave.phase==='combat'&&wave.entry>0;
   // CHUNK 6A (§4): the brief is the authored content; the fallbacks were
