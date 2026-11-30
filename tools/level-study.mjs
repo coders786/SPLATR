@@ -153,6 +153,71 @@ export const LEVEL_GATES = Object.freeze({
   centre: [0.08, 0.35],
   occupancy: [0.55, 1],
 });
+/**
+ * ── THE 16 CELLS ARE THE REAL GATE, AND THEY ARE NOT JUST TOTALS ─────────
+ *
+ * `LEVEL_GATES` checks five edge means and a total. That is enough to reject a
+ * floor-only room, but not enough to reject a room that puts all of its top
+ * coverage in ONE corner: the top-row mean looks healthy and the room still
+ * reads lopsided. A18.4 asks for the distribution itself, over the lane cut
+ * into a 4x4 grid, so a room has to be solid ALL THE WAY ACROSS the top, and
+ * all the way DOWN both sides.
+ *
+ * These are deliberately looser than any single reference: they are the shape
+ * of a chamber -- floor, ceiling, two walls, an open middle -- not a copy of
+ * one generated picture.
+ */
+export const REGION_GATES = Object.freeze({
+  // Every column of the top row must carry some ceiling. A ceiling that exists
+  // over only one corner is not a ceiling, it is a shelf.
+  topMinCell: 0.10,
+  // ... and both outer columns, top to bottom.
+  sideMinCell: 0.08,
+  // The middle must stay fightable: no centre cell may fill up.
+  centreMaxCell: 0.55,
+  // No single cell may be entirely solid except along the floor/ceiling.
+  maxCell: 0.92,
+});
+
+/**
+ * Per-room distribution problems, as short strings. Empty means the room is
+ * distributed like a chamber rather than weighted to one edge.
+ */
+export function gateRegions(m, { gates = REGION_GATES } = {}) {
+  const R = REGIONS;
+  const c = m.cells;
+  const problems = [];
+  const at = (r, col) => c[r * R + col];
+  const pct = (v) => `${(v * 100).toFixed(0)}%`;
+  // Ceiling across the whole width.
+  for (let col = 0; col < R; col += 1) {
+    if (at(0, col) < gates.topMinCell) {
+      problems.push(`ceiling is missing over column ${col} (${pct(at(0, col))})`);
+    }
+  }
+  // Both walls, all the way down.
+  for (let r = 1; r < R; r += 1) {
+    if (at(r, 0) < gates.sideMinCell) problems.push(`left wall gap at row ${r} (${pct(at(r, 0))})`);
+    if (at(r, R - 1) < gates.sideMinCell) problems.push(`right wall gap at row ${r} (${pct(at(r, R - 1))})`);
+  }
+  // The clearing in the middle.
+  for (let r = 1; r < R - 1; r += 1) {
+    for (let col = 1; col < R - 1; col += 1) {
+      if (at(r, col) > gates.centreMaxCell) {
+        problems.push(`centre cell r${r}c${col} is ${pct(at(r, col))} full`);
+      }
+    }
+  }
+  // No cell packed solid.
+  for (let r = 0; r < R; r += 1) {
+    for (let col = 0; col < R; col += 1) {
+      if (at(r, col) > gates.maxCell) problems.push(`cell r${r}c${col} is ${pct(at(r, col))}`);
+    }
+  }
+  return problems;
+}
+
+
 
 /**
  * ── MASS DOES NOT BUY OCCUPANCY, AND THE GATES USED TO ASSUME IT DID ──────

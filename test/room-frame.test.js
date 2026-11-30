@@ -4,7 +4,7 @@ import { assemble, compileFrame, FLOOR_FRACTION } from '../src/room-frame.js';
 import { ROOM_FORMS } from '../src/room-forms.js';
 import { laneFor, validateSheet, GEOMETRY_ARENA, EDGE_MARGIN, GRID, HOP, MIN_GAP, MIN_PIECE } from '../src/level-geometry.js';
 import { rasterScene } from '../tools/room-sketch.mjs';
-import { measureLevel, gateLevel, longestSpan, MIN_SPAN } from '../tools/level-study.mjs';
+import { measureLevel, gateLevel, gateRegions, longestSpan, MIN_SPAN } from '../tools/level-study.mjs';
 
 const lane = laneFor(GEOMETRY_ARENA);
 const datum = lane.y + lane.h;
@@ -58,6 +58,9 @@ test('a drawn top surface still lands on the hop lattice', () => {
   for (const [name, rects] of Object.entries(ROOM_FORMS)) {
     for (const p of compileFrame(rects, lane)) {
       if ((p.hops || 0) === 0) continue;
+      // The floor is the ground plane (its top is y=0, the world floor) and is
+      // deliberately not on a hop line. Everything the climb stands on is.
+      if (p.job === 'floor') continue;
       const off = Math.abs(p.y - (datum - p.hops * HOP));
       assert.ok(off <= GRID, `${name}: shelf top is ${off}px off hop ${p.hops}`);
     }
@@ -124,11 +127,17 @@ test('every form still looks like the picture it was measured from', () => {
   // This measures the compiled ROOM's own raster -- not the source drawing --
   // and requires it to pass the same visual gates the references were held to.
   for (const [name, rects] of Object.entries(ROOM_FORMS)) {
-    const img = rasterScene(rects);
+    // The room that SHIPS, not the picture it came from. Measuring the drawing
+    // was the mistake the user caught three times: the gates passed and the
+    // thing in the game was different.
+    const img = rasterScene(assemble(rects, lane).map((p) => ({
+      x: (p.x - lane.x) / lane.w, y: (p.y - lane.y) / lane.h,
+      w: p.w / lane.w, h: p.h / lane.h,
+    })));
     const m = measureLevel(img);
     const gate = gateLevel(m);
     assert.ok(gate.pass, `${name}: ${JSON.stringify(gate.failures ?? gate).slice(0, 160)}`);
-    assert.ok(longestSpan(img) >= MIN_SPAN, `${name}: no span`);
+    assert.ok(longestSpan(img) >= MIN_SPAN, `${name}: no span (${longestSpan(img).toFixed(2)})`);
   }
 });
 
@@ -150,5 +159,23 @@ test('pieces never overlap and stay inside the legal band', () => {
       assert.ok(p.x >= lane.x - 1, `${name}: piece breaks the left bank`);
       assert.ok(p.x + p.w <= lane.x + lane.w + 1, `${name}: piece breaks the right bank`);
     }
+  }
+});
+
+/* ── THE DISTRIBUTION (A18.4) ───────────────────────────────────────────── */
+
+test('every compiled room is distributed like a chamber, not weighted to one edge', () => {
+  // A18.4. The five edge means in `LEVEL_GATES` can all be healthy while a room
+  // puts its entire ceiling in one corner. The 4x4 grid is the real question:
+  // solid all the way ACROSS the top, all the way DOWN both sides, and a
+  // clearing in the middle you can fight in.
+  for (const [name, rects] of Object.entries(ROOM_FORMS)) {
+    const pieces = assemble(rects, lane);
+    const img = rasterScene(pieces.map((p) => ({
+      x: (p.x - lane.x) / lane.w, y: (p.y - lane.y) / lane.h,
+      w: p.w / lane.w, h: p.h / lane.h,
+    })));
+    const problems = gateRegions(measureLevel(img));
+    assert.deepEqual(problems, [], `${name}: ${problems.slice(0, 2).join('; ')}`);
   }
 });

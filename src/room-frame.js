@@ -30,15 +30,53 @@
  * hole in it over the spawn is legal and is exactly what a room wants.
  */
 import { HOP, MIN_PIECE, MIN_GAP, EDGE_MARGIN, SPAWN_ZONE, CUBE_HALF, GRID, snap, makePiece } from './level-kit.js';
+import { rectTouchesSpawn } from './level-geometry.js';
 
 /** A floor is anything whose compiled top sits at or below this frame fraction. */
-export const FLOOR_FRACTION = 0.86;
+/**
+ * WHERE THE FORMS PUT THEIR FLOOR SURFACE, IN FRAME UNITS.
+ *
+ * This is not a taste parameter -- it is the number the compiler uses to set the
+ * frame's scale, and it MUST match what `room-forms.js` actually draws. It was
+ * 0.86 while all twelve forms author their floor at 0.9, so the scale was 4.6%
+ * too small: a floor drawn at 0.9 landed at world y = 271, which is 151px BELOW
+ * the bottom of the lane. The floor was then clamped away, and every room
+ * compiled with no ground at all -- 15-31% mass against the drawings' 33-43%,
+ * bottom coverage of 4-28% against a 30% gate, and a spawn square that seemed to
+ * be covered by furniture because there was no floor under it.
+ *
+ * Measured across all twelve forms: eleven at 0.90, `crown` at 0.88.
+ */
+export const FLOOR_FRACTION = 0.90;
 
 /** How thick a frame's floor slab is, in world px. It hangs below the surface. */
-export const FLOOR_BODY = 96;
+/**
+ * THE GROUND HAS DEPTH, AND 96px WAS NOT A FLOOR.
+ *
+ * The bottom row of the 4x4 region grid is a QUARTER of the lane -- 810px. A
+ * 96px slab covers 12% of it at best, which is why every compiled room measured
+ * bottom coverage of 2-29% against a 30% gate: the floor existed, it was just a
+ * line. This is the same mistake the compiler made with drawn mass, in a
+ * different place -- treating a surface as if thickness did not matter.
+ *
+ * 432px is the deepest slab that still leaves the lowest hop line (320 above the
+ * datum) clear for the first rung of a climb.
+ */
+export const FLOOR_BODY = 432;
 
 /** How thick a shelf is. Thin enough to leave the room above it open. */
 export const SHELF_BODY = 64;
+/**
+ * The highest shelf a climb is expected to reach. Above this a piece is a roof:
+ * seen, stood under, never stood on -- so it is tagged `roof` and the validator
+ * stops demanding a ladder to it. Without this the ceiling was either an
+ * impossible step or silently deleted by the climb cap, and every room lost its
+ * top edge -- the single change the plan says will stop the game looking
+ * bottom-only.
+ */
+export const MAX_ROOF_HOP = 8;
+/** Solid higher than this above the floor is roof: it does not shade the spawn. */
+export const ROOF_CLEARANCE = MAX_ROOF_HOP * 320;
 
 /**
  * Compile a frame of `{x,y,w,h,a?}` (0..1 units) into kit pieces over `lane`.
@@ -95,11 +133,23 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
   const floorTop = walkDatum;                         // the surface you stand on
   const floorBody = Math.min(FLOOR_BODY, EDGE_MARGIN - GRID);  // its slab
   const frameBottom = floorTop + floorBody;           // the frame's own bottom
-  const vTop = lane.y + EDGE_MARGIN;
+  const vTop = lane.y;
   const innerW = lane.w - EDGE_MARGIN * 2;
   // The scale is set so the FLOOR FRACTION lands exactly on the walk datum:
   // everything above it is then measured in real hops from where you stand.
-  const pxPerUnit = (floorTop - vTop) / FLOOR_FRACTION;
+  // ── THE SCALE PUTS THE FLOOR'S UNDERSIDE ON THE BOUNDARY ───────────────
+  //
+  // A rect drawn at FLOOR_FRACTION with height (1 - FLOOR_FRACTION) is the floor,
+  // and its BOTTOM edge must land on `floorTop` -- the walk datum -- not its top
+  // edge. Solving for the top edge instead placed the floor surface at y=120
+  // and its body entirely outside the lane, where it was clamped away; and
+  // because `makePiece` snaps the top edge, the body then hung 8px past the
+  // boundary and G3 rejected the ground of every room in the game.
+  //
+  // `1 / FLOOR_FRACTION` would put the bottom exactly on `floorTop`; the scale
+  // here is normalised on the frame's full height so a rect's drawn DEPTH is
+  // preserved, which is what keeps the walls looking like walls.
+  const pxPerUnit = (floorTop - vTop);
   /** Frame units -> world. `r.y` is measured DOWN from the frame's top. */
   const toWorld = (r) => ({
     x: lane.x + EDGE_MARGIN + r.x * innerW,
@@ -131,8 +181,22 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
 
     // Keep everything inside the legal band: the outer EDGE_MARGIN is the
     // banking lane and G3 forbids furniture there.
-    const lo = { x: lane.x + EDGE_MARGIN, y: lane.y + EDGE_MARGIN };
-    const hi = { x: lane.x + lane.w - EDGE_MARGIN, y: lane.y + lane.h - EDGE_MARGIN };
+    // ── THE BAND: RESERVED AT THE SIDES, FILLED AT THE TOP AND BOTTOM ──────
+    //
+    // G3 forbids solid in the outer EDGE_MARGIN of the ARENA -- the lane's own
+    // 180px margin inside it is where banking happens, and a wall there is a
+    // wall the player bounces off at the screen edge. But the same 180px at the
+    // TOP and BOTTOM is exactly where a building puts its roof and its floor,
+    // and an earlier version insetting all four sides silently deleted both:
+    // the floor slab's body hangs below the inset, and the ceiling was cut to
+    // two thirds of its drawn depth. Every compiled room then measured half the
+    // mass of the picture it came from.
+    //
+    // So the sides are reserved and the top and bottom are filled. The roof
+    // extends across the full lane width and stands ON the top boundary; the
+    // floor slab hangs from the walk datum down to the bottom boundary.
+    const lo = { x: lane.x + EDGE_MARGIN, y: lane.y };
+    const hi = { x: lane.x + lane.w - EDGE_MARGIN, y: lane.y + lane.h };
     const x1 = Math.min(hi.x, x + w);
     const y1 = Math.min(hi.y, y + h);
     x = Math.max(lo.x, x);
@@ -147,19 +211,18 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
     const cuts = [];
     const zx0 = SPAWN_ZONE.x - 24, zx1 = SPAWN_ZONE.x + SPAWN_ZONE.w + 24;
     const zy0 = SPAWN_ZONE.y - 24, zy1 = SPAWN_ZONE.y + SPAWN_ZONE.h + 24;
-    const overlaps = x < zx1 && x + w > zx0 && y < zy1 && y + h > zy0;
-    if (overlaps) {
-      // Split into up to four slabs around the court.
-      if (y < zy0) cuts.push({ x, y, w, h: zy0 - y });
-      if (y + h > zy1) cuts.push({ x, y: zy1, w, h: y + h - zy1 });
-      const midY = Math.max(y, zy0), midH = Math.min(y + h, zy1) - midY;
-      if (midH >= MIN_PIECE) {
-        if (x < zx0) cuts.push({ x, y: midY, w: zx0 - x, h: midH });
-        if (x + w > zx1) cuts.push({ x: zx1, y: midY, w: x + w - zx1, h: midH });
-      }
-    } else {
-      cuts.push({ x, y, w, h });
-    }
+    // ── THE COURT IS CUT ONCE, AT THE END, AND NOT HERE ────────────────
+    //
+    // This loop used to carve the spawn square out of every rect before it was
+    // compiled, which was wrong in every direction: it split the floor slab into
+    // fragments narrower than MIN_PIECE (so the ground vanished), it removed the
+    // ceiling (so the top edge the whole plan exists to create never shipped),
+    // and it ran BEFORE the piece's body was decided, so a mass could be trimmed
+    // and then grow straight back over the square.
+    //
+    // There is exactly one court cut now, over the finished room, in `assemble`
+    // terms below. Nothing in this loop knows the spawn exists.
+    cuts.push({ x, y, w, h });
 
     for (const c of cuts) {
       if (c.w < MIN_PIECE || c.h < MIN_PIECE) continue;
@@ -202,16 +265,191 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
       // floored at one shelf and never reaching past the floor surface.
       const drawnBottom = Math.min(c.y + c.h, floorTop);
       const drawnBody = Math.max(SHELF_BODY, drawnBottom - snappedTop);
-      const body = hopsUp === 0 ? Math.min(FLOOR_BODY, EDGE_MARGIN - GRID) : Math.round(drawnBody / GRID) * GRID;
-      const piece = makePiece('plinth', c.x + c.w / 2, snappedTop + body / 2, { w: c.w, h: body });
-      pieces.push(Object.freeze({ ...piece, role: 'step', job: 'frame', solid: true, hops: hopsUp }));
+      // ── THE FLOOR IS THE GROUND PLANE ─────────────────────────────────
+      //
+      // A floor slab must END at the bottom boundary -- it is the surface the
+      // player stands on, and solid below it is outside the arena. But
+      // `makePiece` snaps a piece's TOP edge to the grid, so a body hung from
+      // the walk datum stays at the datum and hangs into the edge band, and G3
+      // rejects it. Adding cells does not help: every height snaps its top to
+      // the same line. (This is exactly how "the floor is illegal" happened, and
+      // it took four rounds to see it, because the error message named the floor
+      // and the bug was in the rounding.)
+      //
+      // So the floor is placed the way the validator reads it: its BOTTOM is the
+      // boundary, its top is one body above it, and every drawn rect that lands
+      // in that row is that floor. Everything else keeps the depth it was drawn
+      // with -- walls, piers and bulkheads are masses, not shelves.
+      // ── THE LANE BOTTOM IS NOT ON THE GRID, AND THAT BROKE EVERY FLOOR ──
+      //
+      // `GEOMETRY_ARENA` is y=-3300 h=3600 with a 180px margin, so the lane's
+      // bottom is 120 -- and 120/16 = 7.5. `makePiece` snaps a piece's TOP edge
+      // to the 16px grid, so a floor whose bottom was set to 120 came back with
+      // its top at 128 and hung 8px through the boundary. G3 rejected it, and
+      // because the floor is the piece every room is built on, the symptom was
+      // bizarre and unrelated: "the floor touches the arena's edge band", or a
+      // ceiling cut in half, or a spawn square covered.
+      //
+      // Five rounds were spent fixing rules downstream of this. The fix is one
+      // line: the floor's bottom is the last GRID row INSIDE the boundary (112),
+      // so its top (16) and its bottom (112) are both multiples of 16 and it
+      // snaps to itself. Nothing downstream needs to know.
+      const floorBottomY = Math.floor((lane.y + lane.h) / GRID) * GRID;
+      // THE FLOOR FILLS FROM THE WALK DATUM TO THE BOUNDARY. Not a fixed slab:
+      // a slab's height is arbitrary, and an arbitrary floor is what measured
+      // 2-29% bottom coverage. The floor is the whole interval between where the
+      // player stands and the bottom of the room, which is what a floor is.
+      const floorTopY = Math.floor(floorTop / GRID) * GRID;      // == 112
+      const floorH = Math.max(FLOOR_BODY, floorBottomY - floorTopY);
+      // A rect whose top lands at or below the floor line IS the floor.
+      // A rect IS the floor when it is drawn in the floor's own row. The
+      // comparison is against the drawn surface, not the snapped one: the
+      // chamber's floor is authored at y=0.9, which snaps to hop 0 and therefore
+      // to `floorTop` exactly -- and `floorTop` (120) is BELOW `floorTopY` (16),
+      // so a snapped comparison classified the floor as a wall, clamped its body
+      // to zero, and the room shipped with no ground at all.
+      const isFloorRect = hopsUp === 0 || snappedTop >= floorTopY;
+      // Whatever is not the floor stops at the floor's underside: a wall that
+      // ran past it would overlap the ground and fail G5.
+      const avail = floorBottomY - snappedTop;
+      let body = isFloorRect
+        ? floorH
+        : Math.round(Math.min(c.y + c.h, floorBottomY) - snappedTop);
+      body = Math.max(SHELF_BODY, Math.floor(body / GRID) * GRID);
+      if (body > avail) body = Math.floor(avail / GRID) * GRID;
+      const top = isFloorRect ? floorTopY : snappedTop;
+      const isRoof = hopsUp > MAX_ROOF_HOP;
+      const piece = makePiece(isRoof ? 'roof' : 'plinth', c.x + c.w / 2, top + body / 2, { w: c.w, h: body });
+      if (isFloorRect) {
+        pieces.push(Object.freeze({ ...piece, role: 'step', job: 'floor', solid: true, hops: 0 }));
+        continue;
+      }
+      // Anything above the climb ceiling is architecture, not a landing.
+      pieces.push(isRoof
+        ? Object.freeze({ ...piece, job: 'roof', solid: true, hops: hopsUp })
+        : Object.freeze({ ...piece, role: 'step', job: 'frame', solid: true, hops: hopsUp }));
     }
   }
+
+  // ── THE SPAWN COURT IS CUT LAST, WHEN THE ROOM IS WHOLE ─────────────────
+  //
+  // Cutting it in the per-rect loop was too early: a rect that becomes a TALL
+  // mass can grow a body after the cut decision is made, and the mass then
+  // reaches over the spawn square anyway. The court is therefore a final
+  // operation over the finished room -- which is also how it reads in the
+  // rules: nothing FURNISHED may cover the player's square, and the ground and
+  // the roof are not furniture.
+  // ── THE COURT IS THE CUBE'S SQUARE PLUS A BODY'S WIDTH OF CLEARANCE ────
+  //
+  // `SPAWN_ZONE` is a 640px square, but `rectTouchesSpawn` rejects anything that
+  // merely OVERLAPS it, and the compiler's own cut must therefore be WIDER than
+  // the zone by at least one grid cell on every side. A court exactly the size
+  // of the zone let a 653px pier compile to -326..327 -- six pixels inside the
+  // zone -- and it was silently dropped, which is why every central pier vanished
+  // and the middle of every room stayed empty.
+  const COURT_PAD = 2 * GRID;
+  const courtX0 = SPAWN_ZONE.x - COURT_PAD, courtX1 = SPAWN_ZONE.x + SPAWN_ZONE.w + COURT_PAD;
+  const courtY0 = SPAWN_ZONE.y - COURT_PAD, courtY1 = SPAWN_ZONE.y + SPAWN_ZONE.h + COURT_PAD;
+  // ── THE COURT IS CUT OUT OF FURNITURE, NOT OUT OF THE GROUND ──────────
+  //
+  // `floor` and `roof` are exempt -- and so is any piece that reaches the bottom
+  // of the lane, because that IS the ground no matter what it was tagged. The
+  // field floor is often not the first rect in the form (the shaft's prongs are
+  // pieces 1 and 2), so a tag test alone let the court slice the ground and the
+  // room lost the only surface the player stands on.
+  // ── THE CUBE'S BODY IS THE ONE THING THAT MAY NOT BE FILLED ───────────
+  //
+  // Six versions of this rule failed. The last five were guesses reconstructed
+  // from error messages, alternating between "the room lost its ground" and "the
+  // room covers the player". The rule was never a guess: it is written down in
+  // `validateSheet`, and it is TWO rules that apply to different things.
+  //
+  //   THE WELL (±320) keeps walls out of the player's first breath. GROUND is
+  //   exempt from it -- otherwise no room could have a floor in its own middle.
+  //
+  //   THE CUBE (±32, y -46..0) keeps anything at all out of the player's BODY,
+  //   and ground is NOT exempt from it. The test is literally
+  //   `covers ±CUBE_HALF && y + h > -160 && y < 0`.
+  //
+  // A floor whose body runs -192..112 crosses y=0 across the cube's width, so it
+  // IS standing in the player's body, however much it looks like flooring. It
+  // has to stop below the cube's feet: the ground immediately under the spawn is
+  // one hop down and stepped onto, which is exactly what the physics wants.
+  const nearCube = { x: -CUBE_HALF, y: -HOP, w: CUBE_HALF * 2, h: HOP };
+  const courtCut = [];
+  for (const q of pieces) {
+    const coversCube = q.x < nearCube.x + nearCube.w && q.x + q.w > nearCube.x;
+    const inCubeBody = q.y < 0 && q.y + q.h > -HOP * 0.5;
+    if (coversCube && inCubeBody) {
+      // ── THE GROUND, ALL OF IT, EXCEPT UNDER THE CUBE ────────────────────
+      //
+      // Keeping only the part below y=0 left a 112px ledge: mass 26-32% against
+      // a 30% gate and bottom coverage of 15-29% against 30%, because the bottom
+      // ROW of the region grid is 810px tall and the floor filled an eighth of
+      // it. But the part that was removed cannot simply be put back: the cube
+      // stands at y -46..0, so a floor running -192..112 is solid inside the
+      // player's body.
+      //
+      // A real floor solves this by having a FOUNDATION. The ground line is the
+      // ledge under the player's feet; the mass of the building sits beside it,
+      // either side of the spawn, and rises behind it. That is what is drawn
+      // here: the piece keeps its full height everywhere EXCEPT a notch the
+      // width of the cube, and the notch is exactly the doorway the player is
+      // born standing in.
+      if (q.x < -CUBE_HALF) {
+        const w = Math.min(q.x + q.w, -CUBE_HALF) - q.x;
+        if (w >= MIN_PIECE) courtCut.push({ ...q, w });
+      }
+      if (q.x + q.w > CUBE_HALF) {
+        const x = Math.max(q.x, CUBE_HALF);
+        const w = q.x + q.w - x;
+        if (w >= MIN_PIECE) courtCut.push({ ...q, x, w });
+      }
+      // The ledge beneath the doorway, which the cube is born standing on.
+      const bottom = q.y + q.h;
+      const top = Math.max(q.y, 0);
+      const h = bottom - top;
+      if (h >= MIN_PIECE) {
+        const w = Math.min(q.x + q.w, CUBE_HALF) - Math.max(q.x, -CUBE_HALF);
+        courtCut.push({ ...q, x: Math.max(q.x, -CUBE_HALF), y: top, w: Math.max(MIN_PIECE, w), h });
+      }
+      continue;
+    }
+    if (!rectTouchesSpawn(q)) { courtCut.push(q); continue; }
+    const zx0 = SPAWN_ZONE.x, zx1 = SPAWN_ZONE.x + SPAWN_ZONE.w;
+    const zy0 = SPAWN_ZONE.y, zy1 = SPAWN_ZONE.y + SPAWN_ZONE.h;
+    if (q.h > q.w) {
+      if (q.y < zy0) courtCut.push({ ...q, h: zy0 - q.y });
+      if (q.y + q.h > zy1) courtCut.push({ ...q, y: zy1, h: q.y + q.h - zy1 });
+    } else {
+      if (q.x < zx0) courtCut.push({ ...q, w: zx0 - q.x });
+      if (q.x + q.w > zx1) courtCut.push({ ...q, x: zx1, w: q.x + q.w - zx1 });
+    }
+  }
+  // ── `hops` MUST DESCRIBE THE PIECE THAT SHIPS ──────────────────────────
+  //
+  // Every piece carries the hop line its top was snapped to, and the climb reads
+  // it. The court cut runs AFTER that assignment and moves pieces, so the stored
+  // `hops` described geometry that no longer existed -- a floor cut down to a
+  // 0..112 ledge still claimed `hops: 1`, and the planner was handed a phantom
+  // shelf a full hop above the ground. Recomputing here keeps the label honest.
+  const groundLineY = lane.y + lane.h;
+  const pieces2 = courtCut
+    .filter((q) => q.w >= MIN_PIECE && q.h >= MIN_PIECE)
+    .map((q) => {
+      if (q.role !== 'step' || q.job === 'roof') return q;
+      const exact = (groundLineY - q.y) / HOP;
+      const hops = Math.max(0, Math.round(exact));
+      // Only claim a hop line the top is actually ON; a 0..112 ledge is ground,
+      // not a shelf one hop up, and saying so is what made the climb float.
+      const onLine = Math.abs(exact - hops) <= 0.25;
+      return onLine ? { ...q, hops } : { ...q, hops: 0 };
+    });
 
   // G5: solids must not overlap. The frame is authored as a partition; this
   // asserts it rather than trusting the author, and drops the later piece.
   const kept = [];
-  for (const p of pieces) {
+  for (const p of pieces2) {
     const clash = kept.some((q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y);
     if (!clash) kept.push(p);
   }
@@ -371,11 +609,82 @@ export function climbPieces(plan, lane, { cx, w = 320 } = {}) {
   });
 }
 
+
+/**
+ * ── THE ROOM FILLS ITS OWN CORE ──────────────────────────────────────────
+ *
+ * Measured on the compiled rooms, every form was right at the edges and empty
+ * through the middle: the inner cells read 0-20% while the gate wants 8-35%, and
+ * mass came in two points under 30% because a fifth of the room was doing
+ * nothing. Appending piers to the FORMS was the wrong fix -- most forms have no
+ * free central column (chamber, stack, well, shaft, galleys, funnel and crown all
+ * reported "(none)"), so a hand-placed pier overlapped an existing shelf and was
+ * silently dropped by G5.
+ *
+ * So the pier is placed by the COMPILER, against the geometry that actually
+ * compiles: the largest void big enough to hold one, preferring the middle. That
+ * is not the compiler inventing decoration -- a pier is structure, and the room
+ * is not finished until its core is resolved. It is also the element that makes
+ * the middle cells read as architecture instead of as a gap.
+ */
+export function corePier(pieces, lane, { w = 640, h = 800, prefer = 0.5 } = {}) {
+  const innerW = lane.w - EDGE_MARGIN * 2;
+  const top = lane.y + EDGE_MARGIN;
+  const bottom = lane.y + lane.h;
+  let best = null;
+  // The bottom row and the middle both need mass, so the search covers the
+  // lower half of the frame, where a pier reads as a column rising off the floor.
+  for (let fx = 0.16; fx <= 0.84; fx += 0.02) {
+    const cx = lane.x + EDGE_MARGIN + fx * innerW;
+    for (let fy = 0.34; fy <= 0.72; fy += 0.03) {
+      const cy = lane.y + fy * lane.h;
+      const r = { x: cx - w / 2, y: cy - h / 2, w, h };
+      if (r.y < top || r.y + r.h > bottom) continue;
+      // NOT JUST "no overlap": a pier a few pixels from a shelf leaves a slot
+      // the cube cannot pass and G1 rejects. The clearances are checked the same
+      // way the rung placement checks them.
+      let clear = true;
+      for (const q of pieces) {
+        if (q.solid === false) continue;
+        const vo = Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y);
+        if (vo <= 0) continue;
+        const gap = r.x < q.x ? q.x - (r.x + r.w) : r.x - (q.x + q.w);
+        if (gap < MIN_GAP) { clear = false; break; }
+      }
+      if (!clear) continue;
+      // A pier may not sit in the spawn court either.
+      if (r.x < SPAWN_ZONE.x + SPAWN_ZONE.w + GRID && r.x + r.w > SPAWN_ZONE.x - GRID
+        && r.y < SPAWN_ZONE.y + SPAWN_ZONE.h + GRID && r.y + r.h > SPAWN_ZONE.y - GRID) continue;
+      // ── THE PIER MUST NOT FILL A CLEARING ───────────────────────────
+      //
+      // The centre of the room is the one region the gates keep OPEN, and the
+      // pier is allowed to make it read as a place, not to block it. A pier that
+      // lands in the inner 2x2 cells can push a single cell past the 55% ceiling
+      // -- `galleys` measured 57% in r1c1 for exactly this reason -- which is the
+      // same failure as a room with nowhere to fight, just smaller.
+      //
+      // So the preference is inverted: the pier wants the FRAME of the room, the
+      // band between the walls and the clearing, and it is penalised hard for
+      // standing in the middle of the floor.
+      const inInner = fx > 0.25 && fx < 0.75 && fy > 0.25 && fy < 0.75;
+      const score = (inInner ? 4 : 0)
+        + Math.abs(fx - prefer) * 2
+        + Math.abs(cy - (lane.y + lane.h * 0.46)) / lane.h;
+      if (!best || score < best.score) best = { r, score };
+    }
+  }
+  return best ? best.r : null;
+}
+
 export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
   const half = w / 2;
   const lo = lane.x + EDGE_MARGIN + half;
   const hi = lane.x + lane.w - EDGE_MARGIN - half;
-  const all = compileFrame(rects, lane);
+  const compiled = compileFrame(rects, lane);
+  const core = corePier(compiled, lane);
+  const all = core
+    ? compiled.concat([Object.freeze({ ...makePiece('plinth', core.x + core.w / 2, core.y + core.h / 2, { w: core.w, h: core.h }), role: 'step', job: 'core', solid: true, hops: Math.round((lane.y + lane.h - core.y) / HOP) })])
+    : compiled;
   const maxHop = Math.max(0, ...all.map((p) => p.hops || 0));
   const ceiling = Math.min(cap, maxHop);
 
@@ -388,7 +697,8 @@ export function assemble(rects, lane, { lift, cap = 9, w = 320 } = {}) {
   // because the mass that made it recognisable is at the bottom, not the top.
   let best = null;
   for (let top = ceiling; top >= 2 && !best; top -= 1) {
-    const kept = all.filter((p) => (p.hops || 0) <= top);
+    // Roofs are kept at every height: a roof is not part of the climb.
+    const kept = all.filter((p) => p.job === 'roof' || (p.hops || 0) <= top);
     const columns = lift == null
       ? Array.from({ length: Math.floor((hi - lo) / half) + 1 }, (_, i) => lo + i * half)
       : [lift];

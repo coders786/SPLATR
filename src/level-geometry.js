@@ -318,7 +318,7 @@ export function rectCoversCube(p) {
   return p.x < CUBE_HALF && p.x + p.w > -CUBE_HALF;
 }
 
-function rectTouchesSpawn(p) {
+export function rectTouchesSpawn(p) {
   if (rectIsGround(p)) return false;
   const z = SPAWN_ZONE;
   return p.x < z.x + z.w && p.x + p.w > z.x && p.y < z.y + z.h && p.y + p.h > z.y;
