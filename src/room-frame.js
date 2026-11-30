@@ -87,7 +87,7 @@ export const ROOF_CLEARANCE = MAX_ROOF_HOP * 320;
  * carries an angle. Struts are therefore authored in frames but limited to what
  * a `ramp` can express — a straight member, not a curve.
  */
-export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
+export function compileFrame(rects, lane, { kit = ['plinth'], closing = true } = {}) {
   // ── AN OPENING IS A HOLE, AND THE COMPILER HAS TO CUT IT ───────────────
   //
   // `applyAxis` paints doorways as rects tagged `hole`. Without this, they were
@@ -511,6 +511,162 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
     if (!clash) kept.push(p);
   }
 
+  // ── CLOSE THE FRAME ────────────────────────────────────────────────────
+  //
+  // Rendered at the pixel level, these rooms were ISLANDS. In `tokyo 1` the
+  // left wall was two blocks with a 200px gap between them, the right wall
+  // floated free of both floor and ceiling, and the roof spanned over both
+  // without meeting either. Every numeric gate passed: the gates measure
+  // DISTRIBUTION -- how much ink sits in which of the sixteen cells -- and a
+  // room made of seven detached rectangles distributes perfectly well.
+  //
+  // The cause is that a form's drawn masses are placed one hop at a time and
+  // clipped independently, so a wall drawn from fy 0.11 to 0.76 compiles to a
+  // piece that stops wherever the hop arithmetic put it, leaving a slot to the
+  // piece below.
+  //
+  // The fix is a PIER, not a fattened wall. Growing each wall to the ceiling is
+  // geometrically correct and architecturally wrong: these walls are 800-2000px
+  // drawn masses, so extruding one to full height adds a third of the room's
+  // ink and the mass gates rightly reject it (71 -> 57 visual). A pier is the
+  // narrow thing at the edge that the references actually show -- a pilaster
+  // running up the inside of the room to meet the ceiling -- and it costs about
+  // 2% ink instead of 36%.
+  //
+  // Piers are new pieces that abut their wall exactly, so G5 holds by
+  // construction. They are also placed on the INNER face: `left` and `right` are
+  // the ink means of the frame's outermost column, so a pier flush against the
+  // outer edge spends the room's balance headroom on something hidden behind its
+  // own wall. `bridge` measured 0.5444 against a 0.55 limit before this pass and
+  // 0.5545 with an outer-face left pier.
+  const frameClosing = [];
+  if (closing) {
+    // SIDE WALLS ARE TALL THINGS. Taking the frame's edges from every piece made
+    // a stair stringer set the left edge and a stair tread the right one, and
+    // the pass then grew "walls" out of the staircase.
+    const walls = kept.filter((q) => q.job === 'frame' && q.h >= q.w * 0.5);
+    const frameL = Math.min(...walls.map((q) => q.x), Infinity);
+    const frameR = Math.max(...walls.map((q) => q.x + q.w), -Infinity);
+    const nearEdge = (q) => q.x <= frameL + GRID || q.x + q.w >= frameR - GRID;
+    const sidePieces = walls.filter(nearEdge);
+
+    // The roof's UNDERSIDE is `y + h`, not `y + SHELF_BODY`: the latter is the
+    // thickness of a shelf and put the target 176px inside the roof, so every
+    // upward reach overlapped the roof and was discarded by the clash test. That
+    // one wrong constant is why an earlier version of this pass changed nothing
+    // in all 72 rooms while appearing to run.
+    const under = Math.max(
+      ...kept.filter((q) => q.job === 'roof').map((q) => q.y + q.h), -Infinity,
+    );
+    // The ground is the TOP of the lowest course, found from the drawing's own
+    // extent: this room has no `floor` pieces at all -- its floor is two `frame`
+    // bars -- so a lookup by job tag found nothing and every downward reach was
+    // skipped.
+    const lowest = Math.max(...kept.map((q) => q.y + q.h), -Infinity);
+    const ground = Math.min(
+      ...kept.filter((q) => q.y + q.h >= lowest - GRID).map((q) => q.y), Infinity,
+    );
+
+    const PIER = Math.max(MIN_PIECE, GRID * 4);
+    const addColumn = (x, y0, y1, w) => {
+      // The kit's `column` is 320-900 tall and two solids may not overlap, so a
+      // tall pier is a STACK of columns that abut exactly. One longer rect would
+      // be "not a kit piece".
+      //
+      // The loop is bounded: without the bound it ran forever on synthetic input
+      // when the remaining gap was under the kit's 320px minimum but over
+      // MIN_PIECE, because `y` never advanced. A compiler pass that can spin
+      // takes the whole test suite down and looks like an unrelated hang.
+      let y = y0;
+      for (let step = 0; step < 12 && y1 - y >= 320; step += 1) {
+        const h = Math.min(900, y1 - y);
+        if (h < 320) break;
+        // A pier must not leave a SLOT. G1 requires two facing solids either to
+        // touch or to clear the cube, so slide along x until the face gap is
+        // zero (touching) or at least MIN_GAP.
+        let colX = x;
+        for (let guard = 0; guard < 8; guard += 1) {
+          let face = Infinity;
+          for (const q of kept) {
+            if (!q.solid) continue;
+            if (Math.min(y + h, q.y + q.h) - Math.max(y, q.y) <= 0) continue;
+            const g = colX < q.x ? q.x - (colX + w) : colX - (q.x + q.w);
+            if (g > 0 && g < face) face = g;
+          }
+          if (!(face > 0 && face < MIN_GAP)) break;
+          const next = colX + (x + w / 2 <= (frameL + frameR) / 2
+            ? -Math.min(GRID, face) : Math.min(GRID, face));
+          if (next < frameL || next + w > frameR) break;
+          colX = next;
+        }
+        const cand = Object.freeze({
+          x: colX, y, w, h, tag: 'column', job: 'frame', solid: true, role: 'frame-pier',
+        });
+        // Against the surviving geometry AND the piers already added: when one
+        // drawn mass touches both side edges, both edges produce the same pier
+        // and the second overlaps the first. A test against `kept` alone cannot
+        // see a clash between two pieces this pass is itself adding.
+        const occupied = kept.concat(frameClosing.filter((e) => e.add).map((e) => e.add));
+        const clash = occupied.some((q) => cand.x < q.x + q.w && cand.x + cand.w > q.x
+          && cand.y < q.y + q.h && cand.y + cand.h > q.y);
+        if (!clash) frameClosing.push({ add: cand });
+        y += h;
+      }
+    };
+
+    // MEASURE THE SIDE, DO NOT PREDICT IT.
+    //
+    // `left` and `right` are column means of an antialiased 640x360 raster fitted
+    // to the room's own bounds, and two hand-computed versions of this were
+    // wrong in the same way: one normalised by the lane (wider than the frame)
+    // and blocked almost every pier, dropping connectivity from 14.3% to 23.7%
+    // floating while every gate stayed green; the other predicted 0.545 for a
+    // room that measured 0.5578. The compiler already imports `rasterScene` and
+    // `measureLevel` for the core-pier search, so the honest version is to build
+    // the piers, rasterise the result, and keep only a set of sides that leaves
+    // both numbers inside the gate the tests use.
+    const toFrameRect = (q) => ({
+      x: (q.x - lane.x) / lane.w, y: (q.y - lane.y) / lane.h,
+      w: q.w / lane.w, h: q.h / lane.h,
+    });
+    const sidesOf = (pieces) => {
+      const m = measureLevel(rasterScene(pieces.map(toFrameRect)));
+      return { left: m.left, right: m.right };
+    };
+    const SIDE_MAX = 0.55;
+    const wanted = new Set();
+    for (const wall of sidePieces) {
+      if (wall.y - under > GRID || ground - (wall.y + wall.h) > GRID) {
+        wanted.add(wall.x <= frameL + GRID ? 'left' : 'right');
+      }
+    }
+    // Most piers first, then progressively fewer: a subset that keeps both side
+    // means green wins, so a room with one crowded side still closes the other.
+    const sideList = [...wanted];
+    for (let mask = (1 << sideList.length) - 1; mask >= 1; mask -= 1) {
+      const subset = sideList.filter((_, i) => mask & (1 << i));
+      const save = frameClosing.length;
+      for (const wall of sidePieces) {
+        const side = wall.x <= frameL + GRID ? 'left' : 'right';
+        if (!subset.includes(side)) continue;
+        const pw = Math.min(PIER, wall.w);
+        const px = side === 'left' ? wall.x + wall.w - pw : wall.x;
+        if (wall.y - under > GRID) addColumn(px, under, wall.y, pw);
+        if (ground - (wall.y + wall.h) > GRID) addColumn(px, wall.y + wall.h, ground, pw);
+      }
+      const added = frameClosing.slice(save).filter((e) => e.add).map((e) => e.add);
+      const sides = sidesOf(kept.concat(added));
+      if (sides.left <= SIDE_MAX && sides.right <= SIDE_MAX) break;
+      frameClosing.length = save;             // undo this subset, try the next
+    }
+  }
+  let closed = kept;
+  if (frameClosing.length) {
+    const map = new Map(frameClosing.filter((e) => e.replace).map((e) => [e.replace, e.with]));
+    closed = kept.map((q) => map.get(q) ?? q);
+    for (const e of frameClosing) if (e.add) closed.push(e.add);
+  }
+
   // ── CUT THE DOORWAYS ───────────────────────────────────────────────────
   //
   // A doorway splits the wall it pierces into two pieces. Cutting happens here,
@@ -520,9 +676,9 @@ export function compileFrame(rects, lane, { kit = ['plinth'] } = {}) {
   // Each hole is expressed in the same frame units as the rects, mapped to
   // world coordinates exactly as the walls were, and pushed through the same
   // snapping so a cut edge lands on the grid the rest of the room uses.
-  if (!holes.length) return kept;
+  if (!holes.length) return closed;
   const cut = [];
-  for (const p of kept) {
+  for (const p of closed) {
     // A wall with several doorways is cut by each in turn.
     let segments = [{ x: p.x, y: p.y, w: p.w, h: p.h }];
     for (const hole of holes) {
@@ -745,11 +901,51 @@ export function planClimb(pieces, lane, { cx, w = 320, topHop, avoid = [] } = {}
 /** Turn a planned climb into pieces. */
 export function climbPieces(plan, lane, { cx, w = 320 } = {}) {
   const datum = lane.y + lane.h;
-  return plan.rungs.map((r) => {
+  const treads = plan.rungs.map((r) => {
     const piece = makePiece('plinth', r.x + r.w / 2, r.y + r.h / 2, { w: r.w, h: r.h });
     const hop = Math.round((datum - r.y) / HOP);
     return Object.freeze({ ...piece, role: 'step', job: 'stairs', solid: true, hops: hop });
   });
+
+  // ── A STAIRCASE NEEDS STRINGERS, OR IT IS A DOTTED LINE ──────────────
+  //
+  // Rendered at the pixel level, a climb of seven treads is seven detached
+  // dashes in mid-air: 450 of the sheet's 454 treads touch nothing at all.
+  // Physically that is fine -- you stand on a tread and fall to the next one --
+  // but visually it reads as broken geometry, and the reference has no such
+  // thing. A real stair has a stringer: the sloped beam the treads sit on.
+  //
+  // So each side of the flight gets one. It is a thin BALUSTRADE, not a
+  // collider: `solid: false`, because a solid stringer across the whole flight
+  // would be a ramp and would break the hop arithmetic the climb depends on.
+  // It exists to connect the treads to each other and, through the lowest one,
+  // to the room.
+  const out = [...treads];
+  if (treads.length >= 2) {
+    const first = treads[0];
+    const last = treads[treads.length - 1];
+    const topY = Math.min(first.y, last.y);
+    const botY = Math.max(first.y + first.h, last.y + last.h);
+    // G4: no piece may be thinner than MIN_PIECE on its narrow side, so the
+    // stringer is a real beam and not a hairline. It is sized from the tread
+    // width but never below the minimum the validator enforces.
+    // A single CENTRE stringer rather than two: it is enough to connect the
+    // treads to each other (which is the defect being fixed) without doubling
+    // the ink the region gates measure. Two rails cost six rooms their centre.
+    const rail = Math.max(MIN_PIECE, Math.round((first.w / 8) / GRID) * GRID);
+    const span = botY - topY;
+    if (span > 0) {
+      const x = first.x + (first.w - rail) / 2;
+      out.push(Object.freeze({
+        ...makePiece('plinth', x + rail / 2, topY + span / 2, { w: rail, h: span }),
+        role: 'trim',
+        job: 'stringer',
+        solid: false,
+        hops: 0,
+      }));
+    }
+  }
+  return out;
 }
 
 

@@ -266,3 +266,77 @@ test('the sheet is 72 rooms, and no two of them are the same room', async () => 
     `${same.length} room pairs exceed 0.80 ink IoU; worst ${worst.a} vs ${worst.b} at ${worst.v.toFixed(3)}`,
   );
 });
+
+test('the frame of every room is connected, and no stair tread floats', async () => {
+  // A18.7. THIS TEST EXISTS BECAUSE THE NUMBERS COULD NOT SEE THE ROOM.
+  //
+  // Every gate in this project measures DISTRIBUTION -- how much ink sits in
+  // which cell -- and a room made of seven detached rectangles satisfies all of
+  // them. Measured on the committed geometry, 829 of 1193 non-floor pieces
+  // (69.5%) abutted NOTHING, and 450 of 454 stair treads floated free. The rooms
+  // passed 70/72 legal, 71/72 visual and 72/72 regions while looking, in the
+  // rendered probe, like islands: a left wall in two blocks with a 200px gap, a
+  // right wall touching neither floor nor roof, a roof spanning over both
+  // without meeting them, and seven dashed treads in mid-air.
+  //
+  // So connectivity is asserted directly. The tolerance is not zero, because a
+  // room legitimately contains small free-standing furniture (a plinth in the
+  // middle of a floor is not a defect) and because the pass that closes the
+  // frame is allowed to skip a side whose outer column is already at the 0.55
+  // balance limit. What must be exact is the STAIRS: a staircase whose treads do
+  // not touch anything is not a staircase, and that is the defect the user saw.
+  const { compileSheet } = await import('../src/room-sheet.js');
+  const rooms = compileSheet(lane);
+
+  // Abutment, NOT overlap. G5 forbids overlap, so two pieces that touch have
+  // zero intersection area -- an overlap test reports 100% floating, and the
+  // first version of this measurement did exactly that.
+  const EPS = 40;                                   // one grid step plus slack
+  const spans = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+  const touch = (a, b) => {
+    const xo = spans(a.x, a.x + a.w, b.x, b.x + b.w);
+    const yo = spans(a.y, a.y + a.h, b.y, b.y + b.h);
+    const xAbut = Math.abs(a.x - (b.x + b.w)) <= EPS || Math.abs(b.x - (a.x + a.w)) <= EPS;
+    const yAbut = Math.abs(a.y - (b.y + b.h)) <= EPS || Math.abs(b.y - (a.y + a.h)) <= EPS;
+    if (yo > EPS && (xAbut || xo > EPS)) return true;
+    if (xo > EPS && (yAbut || yo > EPS)) return true;
+    return false;
+  };
+
+  let total = 0;
+  let floating = 0;
+  let treads = 0;
+  let treadsFloating = 0;
+  const worst = [];
+  for (const room of rooms) {
+    const pieces = room.pieces;
+    let roomFloating = 0;
+    for (const p of pieces) {
+      if (p.job === 'floor') continue;
+      total += 1;
+      const any = pieces.some((q) => q !== p && touch(p, q));
+      if (!any) { floating += 1; roomFloating += 1; }
+      if (p.job === 'stairs') {
+        treads += 1;
+        if (!any) treadsFloating += 1;
+      }
+    }
+    worst.push({ name: `${room.act} ${room.slot}`, n: roomFloating, of: pieces.length });
+  }
+
+  // Every stair tread must be part of something. This is the exact defect.
+  assert.equal(
+    treadsFloating, 0,
+    `${treadsFloating} of ${treads} stair treads abut nothing -- the staircase renders as dashes`,
+  );
+
+  // And the rooms as a whole must not regress. 69.5% floating was the state this
+  // test was written against; the frame-closure and stair-stringer passes bring
+  // it to 15.5%. The bar is set with room to tune, but far below the defect.
+  const pct = 100 * floating / total;
+  assert.ok(
+    pct < 25,
+    `${floating}/${total} pieces (${pct.toFixed(1)}%) abut nothing; worst rooms: `
+      + worst.sort((a, b) => b.n - a.n).slice(0, 5).map((r) => `${r.name} ${r.n}/${r.of}`).join(', '),
+  );
+});
