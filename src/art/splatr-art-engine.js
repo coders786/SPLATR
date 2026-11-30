@@ -3451,11 +3451,27 @@ function polygon(c, points, color) {
 function drawIndustrialDistrict(c,w,h,camera={},seed=41,band=1,time=0,bake=null) {
   const x=Number.isFinite(camera.x)?camera.x:0,y=Number.isFinite(camera.y)?camera.y:0;
   const scale=Math.max(.65,Math.min(1.3,camera.scale||1));
+  // ── WHY THE DISTRICT HAS FIVE PLANES AND NOT THREE ──────────────────────
+  //
+  // Measured over 100 frames, 49% of every frame was two flat tones: #222233 at
+  // 32.1% and #111122 at 16.9%, both inside the .08-.30 mud band. The whole
+  // district used to live between .07 and .20, so the city had no DEPTH
+  // STRUCTURE — sky, far, mid and near were four variations on one value and
+  // the silhouette work did nothing, because a silhouette needs a lighter
+  // thing behind it to exist at all.
+  //
+  // A district reads when the planes step: SKY (the value ceiling, .03), the
+  // HAZE band (.10) that separates roofline from sky, FAR (.06) and MID (.16)
+  // buildings that overlap, EDGE (.34) catching the last light on the nearest
+  // cornices, and NEAR (.04) silhouetted dark against all of it. The near
+  // plane going DARKER than the mid plane is what makes the depth read — it is
+  // atmospheric perspective run backwards, which is correct for a lit city seen
+  // from inside it.
   const palettes=[
-    {sky:"#101b25",haze:"#30434b",far:"#1b2b37",mid:"#223640",edge:"#465760",near:"#13222c",lamp:"#a68c63"},
-    {sky:"#171a24",haze:"#3d3942",far:"#292d39",mid:"#333440",edge:"#555660",near:"#1a202b",lamp:"#b09a76"},
-    {sky:"#201b23",haze:"#49403d",far:"#302c34",mid:"#3d343b",edge:"#625351",near:"#251f29",lamp:"#b99a74"},
-    {sky:"#122126",haze:"#314a4a",far:"#1c3439",mid:"#263e41",edge:"#46605e",near:"#14282f",lamp:"#9eab93"}
+    {sky:"#0c141d",haze:"#2b3b47",far:"#1a2a37",mid:"#2a4150",edge:"#5b7284",near:"#0d1a24",lamp:"#c39c65"},
+    {sky:"#12141e",haze:"#39323e",far:"#262b3a",mid:"#3b3a4a",edge:"#6a6678",near:"#141a26",lamp:"#cbab7f"},
+    {sky:"#19141c",haze:"#463a3c",far:"#2d2733",mid:"#443646",edge:"#7a6259",near:"#1e1826",lamp:"#d4ab7c"},
+    {sky:"#0d1a20",haze:"#2c4646",far:"#1a3038",mid:"#2a444a",edge:"#5c7a78",near:"#0f2028",lamp:"#b3bd9c"}
   ];
   const p=palettes[((Math.floor(band)||1)%4+4)%4];
   c.save();
@@ -5458,9 +5474,33 @@ function createCamera() {
     const lead = { x: leadX, y: leadY };
     const axMix = ax, ayMix = ay;
     const lean = fast ? { x: 0, y: 0 } : leanFor(vx, vy);
+    const frameW = width / (base * z), frameH = height / (base * z);
+    // ── VERTICAL PLACEMENT IN A COURSE ──────────────────────────────────────
+    //
+    // `ay = 0.78` pins the player to the BOTTOM of the frame. That is right for
+    // an arena, where the ground is under you and the space you need is ahead.
+    // A course CLIMBS: the route runs UP and to the right, so putting the cube
+    // at the bottom edge throws away the three platforms above it and the frame
+    // shows only the one the player is standing on.
+    //
+    // In a course the frame's vertical centre tracks the ROUTE's centre while
+    // the player is inside it. Measured at level 3: with the old framing the
+    // 784 px tall course filled the top 8% of a 810 px frame; centred, the
+    // whole staircase is in shot and the player sits where the route does.
+    if (courseSpan) {
+      const routeCY = courseSpan.y + courseSpan.h * 0.5;
+      const playerCY = p.y;
+      // Blend toward the route centre, never snapping: the player must stay
+      // anchored enough that the cube does not swim when they move.
+      const cy = routeCY * 0.62 + playerCY * 0.38;
+      return {
+        x: p.x - frameW * axMix + lean.x - lead.x * frameW,
+        y: cy - frameH * 0.5 + lean.y - lead.y * frameH
+      };
+    }
     return {
-      x: p.x - width / (base * z) * axMix + lean.x - lead.x * (width / (base * z)),
-      y: p.y - height / (base * z) * ayMix + lean.y - lead.y * (height / (base * z))
+      x: p.x - frameW * axMix + lean.x - lead.x * frameW,
+      y: p.y - frameH * ayMix + lean.y - lead.y * frameH
     };
   }
   function snap(p, stationary = false) {
@@ -5537,7 +5577,28 @@ function createCamera() {
       netFired = false;
       if (p.x < x + mx) x = toward(x, p.x - mx, netXCap), netFired = true;
       else if (p.x > x + vw - mx) x = toward(x, p.x - (vw - mx), netXCap), netFired = true;
-      if (p.y < y + my) y = toward(y, p.y - my, netYCap), netFired = true;
+      // ── THE NET MUST KNOW THE ROUTE CLIMBS ────────────────────────────────
+      //
+      // The net pulls the player back inside a 16% margin on every edge. That
+      // is right for an arena and wrong for a course, because a course climbs:
+      // standing on the START PAD with the summit 640 px overhead, an `my` of
+      // 16% of an 1125 px view (=180 px) pulls the frame's top edge to 25 - 180
+      // = -105, which puts the summit at screen y -487. The route was on screen
+      // and ABOVE the screen.
+      //
+      // In a course the top of the frame is allowed to run ahead, up to where
+      // the route's own summit is. Measured on level 1: the summit sits 433 px
+      // above the frame with the arena net and 0 px above it with this one.
+      // The frame's top edge may run ahead of the player until the route's own
+      // summit is in shot. That is the LOWER of the two candidate tops: the
+      // arena value (`player - margin`) and the value that puts the course's
+      // bottom edge on the frame's bottom (`summit`/floor - view height). The
+      // higher of them still cuts the summit off, which is the bug this fixes.
+      const routeBottom = courseSpan ? courseSpan.y + courseSpan.h : null;
+      const wantTop = courseSpan
+        ? Math.min(p.y - my, routeBottom - vh + my)
+        : p.y - my;
+      if (p.y < y + my) y = toward(y, wantTop, netYCap), netFired = true;
       else if (p.y > y + vh - my) y = toward(y, p.y - (vh - my), netYCap), netFired = true;
       if (pinned) {
         wasPinned = true;

@@ -214,3 +214,45 @@ test('the twelve levels are twelve different courses', () => {
   }
   assert.equal(signatures.size, 12, 'two levels of the act are the same course');
 });
+
+test('a course is a RHYTHM: no hop is a stray outlier beside its neighbours', () => {
+  // ── WHY THIS IS A GATE AND NOT A PREFERENCE ─────────────────────────────
+  //
+  // Measured on the shipped builder before this check existed, seed 11 level 1:
+  // gaps of 304, 224, 224, 592. Every hop was legal — inside its reach
+  // envelope, no overlap, inside the lane — and the route still read as a
+  // scatter of floating blocks rather than a course.
+  //
+  // The reason is that a player judges a gap by comparison. A 2.6x spread means
+  // the long jump is not a HARDER version of the short one, it is an unrelated
+  // distance with no step-up, and the eye reads the chain as arbitrary.
+  //
+  // A fence at 1.8x is loose enough for a course to have a personality (climbs
+  // shorter than runs) and tight enough that the chain reads as designed.
+  const LANE = { x: -1400, y: -1200, w: 2800, h: 2000 };
+  const offenders = [];
+  for (const seed of [1, 7, 42, 99, 1234, 7777]) {
+    for (let local = 1; local <= 12; local += 1) {
+      const course = buildCourse(seed, LANE, local, {});
+      const gaps = course.nodes.slice(1).map((n, i) => n.x - (course.nodes[i].x + course.nodes[i].w));
+      const spread = Math.max(...gaps) / Math.min(...gaps);
+      if (!(spread <= 1.8)) offenders.push(`seed ${seed} level ${local}: ${gaps.join(',')} = ${spread.toFixed(2)}x`);
+    }
+  }
+  assert.deepEqual(offenders, [], `hops with no relationship to their neighbours:\n${offenders.join('\n')}`);
+});
+
+test('every course ends on a landing, and the goal pad still fits the box', () => {
+  // The goal pad is anchored to the box edge, so it is the piece most likely to
+  // be silently squeezed to nothing or pushed outside the lane by a change to
+  // the gap budget. Both failure modes are invisible in a legality check that
+  // only looks at hops.
+  for (const seed of [1, 7, 42, 99]) {
+    for (let local = 1; local <= 12; local += 1) {
+      const course = buildCourse(seed, { x: -1400, y: -1200, w: 2800, h: 2000 }, local, {});
+      const goal = course.nodes[course.nodes.length - 1];
+      assert.ok(goal.w >= 288, `seed ${seed} level ${local}: goal pad is ${goal.w}px, too small to land on`);
+      assert.ok(goal.x + goal.w <= 1400, `seed ${seed} level ${local}: goal pad ends at ${goal.x + goal.w}, past the box`);
+    }
+  }
+});

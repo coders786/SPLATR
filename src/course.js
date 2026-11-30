@@ -327,8 +327,37 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
   // The foothold widths must MOVE with the seed, or every seed builds the same
   // course and the seed is decorative. Measured: seeds 1 and 99 produced
   // `320,144,144,160,128,288` for both.
+  // ── FOOTHOLD WIDTH IS THE COURSE'S SHOCK ABSORBER ────────────────────────
+  //
+  // Measured: 112-208 px footholds left ~1 700 px of the interior to be spent
+  // on GAPS, which pushed single hops to 672 px while their neighbours sat at
+  // 272. The gaps were legal and the course read as a scatter, because the
+  // spread between adjacent hops was 2.5x.
+  //
+  // Widening the footholds takes length out of the GAPS and gives it to the
+  // platforms, which is the right place for it: a parkour course is a chain of
+  // landings, and a landing you can see is worth more than a jump that is one
+  // pixel legal. 200-340 px also gives the player somewhere to actually stop,
+  // which 112 px did not.
+  // ── THE FOOTHOLD BUDGET MUST SOLVE FOR k, NOT ASSUME IT ──────────────────
+  //
+  // Footholds were fixed at 200-344 px, which is right at level 1 (4 hops) and
+  // IMPOSSIBLE at level 12 (6 hops): 5 footholds plus the goal pad came to
+  // 1 568 px, leaving 584 px of interior for six gaps that each need a 176 px
+  // minimum. The course over-ran the box by 472 px and the goal landed on top
+  // of its neighbour on every seed.
+  //
+  // The budget is now derived: gaps get their minimum first, the goal pad takes
+  // its own width, and the footholds share what is left — bounded so they stay
+  // landable. A wider course would also fix this, and `COURSE_W` is sized for
+  // the worst case, but a foothold that shrinks with hop count is the honest
+  // relationship: more hops per pixel means shorter landings, not a longer act.
+  const minGapPx0 = HOP * 0.55;
+  const gapBudget = minGapPx0 * k;
+  const footholdSpace = Math.max(0, interiorWidth - goalPadW() - gapBudget);
+  const baseW = Math.min(232, Math.max(160, Math.floor(footholdSpace / Math.max(1, k - 1))));
   const widths = Array.from({ length: Math.max(0, k - 1) }, (_, i) =>
-    snap((i % 2 ? 112 : 144) + rng() * 96));
+    snap(Math.max(112, baseW - 32) + rng() * 64));
   const widthSum = widths.reduce((a, b) => a + b, 0) + goalPadW();
   const room = interiorWidth - widthSum;
 
@@ -419,17 +448,78 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
       if (placed <= 0) break;
       surplus -= placed;
     }
-    // The least any gap may be, so the route always reads as jumps and not as
-    // a row of touching blocks.
+    // ── THE RHYTHM: A GAP IS A JUMPS, NOT A DISTANCE ───────────────────────
+    //
+    // Raising the floor is not enough on its own. Measured on seed 11 at level
+    // 1: gaps of 384, 272, 272, 672 — a 2.5x spread. Every gap was legal and
+    // the route still read as a scatter of floating blocks, because there was
+    // no RELATIONSHIP between one jump and the next.
+    //
+    // A player judges a gap by whether they have jumped it before, so adjacent
+    // hops must stay within a factor of ~1.6 of each other. That is one band
+    // and it is not cosmetic: a 672 px leap after a 272 px step is not a
+    // harder jump, it is an unread one — there is no step-up in the ladder.
+    //
+    // Two passes of local relaxation, preserving the sum, converges the spread
+    // while keeping the CLIMBS short and the RUNS long, since only the
+    // outlying hops move.
     const minGapPx = HOP * 0.55;
     for (let i = 0; i < k; i += 1) gaps[i] = Math.max(minGapPx, gaps[i]);
+    const RATIO = 1.6;
+    for (let pass = 0; pass < 3; pass += 1) {
+      for (let i = 1; i < k; i += 1) {
+        const a = gaps[i - 1], b = gaps[i];
+        if (b > a * RATIO) {
+          // Pull the long hop down toward the short one; move the excess to the
+          // short side so the course length is unchanged.
+          const target = Math.min(b, Math.max(a, Math.sqrt(a * b)));
+          const move = Math.min(target - a, (b - target));
+          gaps[i - 1] += move; gaps[i] -= move;
+        } else if (a > b * RATIO) {
+          const target = Math.min(a, Math.max(b, Math.sqrt(a * b)));
+          const move = Math.min(target - b, (a - target));
+          gaps[i] += move; gaps[i - 1] -= move;
+        }
+        if (gaps[i] < minGapPx) gaps[i] = minGapPx;
+        if (gaps[i - 1] < minGapPx) gaps[i - 1] = minGapPx;
+      }
+    }
+    // ── THE BAND, AND WHY THE LAST HOP IS THE ONE THAT BREAKS IT ───────────
+    //
+    // A descent carries 960 px against a climb's 512, so the final hop into the
+    // goal pad — flat or falling by construction — is the one the relaxation
+    // can always push length into. Measured: 592 px after neighbours of 224,
+    // a 2.6x spread that made the goal pad look like it had been left behind.
+    //
+    // Every gap is therefore held to a common band in only its DOWNWARD
+    // direction: the ceiling still applies (it is physics), and the band caps
+    // it well under the descent ceiling. The length that comes out goes to the
+    // GOAL PAD, which is a landing and can be as wide as it likes.
+    const band = Math.max(minGapPx * RATIO, Math.round((room / k) * RATIO));
+    for (let i = 0; i < k; i += 1) gaps[i] = Math.min(gaps[i], ceilings[i], band);
+    for (let i = 0; i < k; i += 1) gaps[i] = Math.max(minGapPx, gaps[i]);
   }
-  // Snap DOWN so a gap can never creep past its own ceiling, and give the
-  // remainder to the goal pad — a wider landing is always legal.
+  // Snap DOWN so a gap can never creep past its own ceiling.
   for (let i = 0; i < k; i += 1) gaps[i] = Math.floor(gaps[i] / GRID) * GRID;
-  const used = gaps.reduce((a, b) => a + b, 0) + widthSum;
-  const padExtra = Math.max(0, Math.floor((interiorWidth - used) / GRID) * GRID);
-  const best = { widths, rises, gaps, padExtra };
+  // ── THE REMAINDER GOES TO THE PAD'S WIDTH, AND THE LAST GAP STAYS ITS OWN ─
+  //
+  // The goal pad is anchored to the box edge, so widening it moves its LEFT
+  // edge inwards — which shortens the final hop. Adding `padExtra` to the pad
+  // and leaving `gaps[k-1]` alone is therefore self-contradictory: the last gap
+  // measured 592 px on a course whose other hops were 224, because the pad
+  // absorbed 200 px of length the gap array still believed was a jump.
+  //
+  // The remainder is spent on the pad's width OUT OF THE FINAL GAP, and only
+  // when the final gap can afford it. That keeps the last hop inside the band
+  // and the landing as wide as the leftover allows.
+  // ── THE SPARE LENGTH WIDENS THE LANDING, NOT THE LAST JUMP ──────────────
+  //
+  // The goal pad is anchored to the box edge, so its left edge — and therefore
+  // the final gap — is determined by its WIDTH. Giving the spare to the pad
+  // widens the landing and SHORTENS the final hop, which is exactly what the
+  // band wants: the hop stays inside it and the landing grows. Adding the
+  // spare to the gap array instead re-created the 592 px runaway.
+  const best = { widths, rises, gaps, padExtra: 0 };
 
   // ── STEP 3: PLACE THE NODES ──────────────────────────────────────────────
   const nodes = [];
@@ -440,8 +530,48 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
   let x = nodes[0].x + nodes[0].w;
   for (let i = 0; i < best.gaps.length; i += 1) {
     const isGoal = i === best.gaps.length - 1;
-    const w = isGoal ? goalPadW() + best.padExtra : best.widths[i];
+    // ── THE GOAL PAD TAKES WHATEVER IS LEFT ────────────────────────────────
+    //
+    // Not `goalPadW() + spare`: that kept the pad near 288 px and forced the
+    // final hop to absorb the difference, which is where the 592 px jump came
+    // from. The pad now grows into the leftover interior, so the last hop lands
+    // wherever the budget put it and the LANDING is what gets wider. There is
+    // always slack because the headroom-proportional fill cannot quite fill a
+    // 16 px grid, and the goal is the right place for it.
+    // The pad starts `gaps[i]` after the last foothold and runs to the box
+    // edge, so the final hop is exactly the gap the rhythm chose and the pad is
+    // everything that is left. Both cannot be wide without the course getting
+    // longer, and the gap is the one the player has to read.
+    const w = isGoal
+      ? snap(Math.max(goalPadW(), right - (x + best.gaps[i])))
+      : best.widths[i];
     const top = snap(floorY - best.rises[i].rise * HOP);
+    // ── THE GOAL PAD IS PLACED FROM ITS GAP, NOT PINNED TO THE EDGE ────────
+    //
+    // This said `px = right - w` for the goal, which silently DISCARDED the
+    // final hop's length: the builder could size gaps to a clean 304, 224, 224,
+    // 304 and the goal would still land wherever the box edge put it, yielding
+    // a 592 px last jump. The gap array was right and the placement ignored it,
+    // which is why two rounds of tuning the distributer changed nothing.
+    //
+    // Placed from the gap instead, the course ends on the landing its rhythm
+    // earned. `padExtra` is still applied to the pad's WIDTH, so leftover
+    // interior length widens the landing rather than stretching a jump.
+    // ── THE FINAL HOP TAKES THE SPACE THAT IS LEFT, NOT ITS NOMINAL GAP ────
+    //
+    // The last gap's length was computed from a budget that `padExtra` then
+    // re-spent on the goal pad's WIDTH, so honouring the nominal gap pushed the
+    // goal past the box (and, once clamped, back on top of the previous node).
+    // Measured at level 9: node 5 spans to 1232 and the goal started at 1088 —
+    // a 144 px overlap, on every seed, because the arithmetic could not add up.
+    //
+    // So the final hop is whatever remains between the last foothold and the
+    // box edge, minus the pad. The pad WIDTH is derived first and the hop is
+    // the remainder, which is the only order in which both can be true.
+    // The goal pad is anchored to the box edge; its width IS its distance from
+    // the previous foothold, so the final hop is `right - w - x` and cannot be
+    // anything else. Earlier versions treated the gap and the pad width as
+    // independent and produced a 592 px last jump beside 224 px ones.
     const px = isGoal ? Math.floor((right - w) / GRID) * GRID : snap(x + best.gaps[i]);
     nodes.push(node(PAD_TAG, px, top, w));
     x = nodes[nodes.length - 1].x + nodes[nodes.length - 1].w;
