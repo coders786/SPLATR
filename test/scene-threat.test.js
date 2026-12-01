@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SCENE_THREAT, LAP_THREAT, threatScaleFor, sheetFor,
-  LEVELS_PER_SCENE, SCENE_ORDER, BOSS_LEVELS,
+  LEVELS_PER_SCENE, SCENE_ORDER, BOSS_LEVELS, bossFor,
 } from '../src/level-plan.js';
 import { planEncounter } from '../src/encounters.js';
 import { geometryFor } from '../src/level-geometry.js';
@@ -72,12 +72,17 @@ test('a rest room stays a rest room in every act', () => {
   }
 });
 
-test('a boss room keeps its authored identity at every scale', () => {
+test('a boss level keeps its authored identity at every scale', () => {
+  // A boss is not a column on the sheet — it is derived from the level number
+  // by `bossFor`, which is why the row no longer carries one. The assertion is
+  // the same promise: every boss level, in every act, still raises its boss.
   for (let scene = 0; scene < SCENE_ORDER.length; scene += 1) {
     for (const local of BOSS_LEVELS) {
-      const row = sheetFor(scene * LEVELS_PER_SCENE + local);
-      assert.ok(row.boss, `scene ${scene + 1} room ${local} still raises a boss`);
+      const level = scene * LEVELS_PER_SCENE + local;
+      const row = sheetFor(level);
+      assert.ok(bossFor(level), `scene ${scene + 1} level ${local} still raises a boss`);
       assert.equal(row.local, local);
+      assert.ok(row.climb > 0 && row.run > 0, 'and it is still a real course');
     }
   }
 });

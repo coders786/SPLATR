@@ -78,138 +78,167 @@ export const SCENE_PROGRAMME = Object.freeze({
   twilight: Object.freeze({
     name: 'THE MASTERS',
     levels: Object.freeze([
-      'THE FLOOR', 'FIRST RAIL', 'UNDERSIDE', 'THE LANDLORD', 'BREATHING ROOM',
-      'TWO DOORS', 'THE STAIR', 'THE SECOND LANDLORD', 'THE CHUTE',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE FIRST RUN', 'THE LONG RUN', 'FIRST RAIL',
+      'RAIL AND RUN', 'THE LAUNCH', 'LAUNCH AND LAND',
+      'THE HIGH SHELF', 'SHELF BREAK', 'THE HAZARD LINE',
+      'TWO HAZARDS', 'THE CRUCIBLE', 'THE LAST RUN',
     ]),
     notes: Object.freeze([
-      'Stand on it. That is the whole lesson.',
-      'A rail is a floor you can only use once.',
-      'The ceiling drops. Do not be under it.',
-      'Ten plates. Four verbs. One room.',
-      'No boss. No timer. Take the whole floor.',
-      'Two lanes, one cube. Move, then cut.',
-      'Climb it. The rail is the shortcut.',
-      'Same box. It has learned your answers.',
-      'Narrow. Everything in it is a threat.',
-      'Both sides at once. Pick the nearer one.',
-      'Up. The floor is not coming with you.',
-      'Four phases. It starts with the first.',
+      'Four hops from the pad to the goal. Nothing on the way yet.',
+      'The same route, one hop longer. Learn its rhythm.',
+      'A rail crosses the second gap. Take it or jump it.',
+      'Two rails now. The route is a choice, not a line.',
+      'A launch pad throws you a whole hop up. Aim it.',
+      'Launch, then keep running. The landing is the trick.',
+      'The shelf hangs over the route. Go under or go over.',
+      'Two shelves, and the gap between them is the way.',
+      'The line is dangerous now. Every gap has an edge.',
+      'Hazards on both sides of the route. Pick one.',
+      'The whole course, every verb, one run to the goal.',
+      'Six hops, six verbs, and it does not let you stop.',
     ]),
   }),
   tokyo: Object.freeze({
     name: 'NEON',
     levels: Object.freeze([
-      'THE BANK', 'MOVING RAIL', 'OVERHEAD', 'THE BANKER', 'OPEN NIGHT',
-      'TWO SIGNALS', 'THE CLIMB', 'THE SECOND BANKER', 'THE VENT',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE OPEN FLOOR', 'THE WIDE RUN', 'SIGNAL RAIL',
+      'TWIN SIGNAL', 'THE VENT', 'VENT AND DROP',
+      'THE OVERHANG', 'OVERHANG BREAK', 'THE LIVE LINE',
+      'DOUBLE LIVE', 'THE SPINE', 'THE LAST SIGNAL',
     ]),
     notes: Object.freeze([
-      'The floor is flat and the light is not.',
-      'This rail moves. Learn where it goes.',
-      'The roof travels too. Watch it.',
-      'It banks. You cannot.',
-      'Nothing moves for a moment. Enjoy it.',
-      'Two signals, one exit.',
-      'Up through the advertisements.',
-      'It has your timing now.',
-      'A vent is a corridor with a ceiling.',
-      'Both lanes are lit. Both are real.',
-      'Up, and the walls are closer.',
-      'It plays the whole act back at you.',
+      'Flat, lit, and four hops long. Read the light.',
+      'The same floor at speed. The route is longer than it looks.',
+      'A neon rail runs the second gap. It glows where it ends.',
+      'Two rails, two directions. Only one comes back.',
+      'A vent fires you upward. Land it or lose the run.',
+      'Vent then drop. The descent is the harder half.',
+      'The overhang covers the middle. Go under it.',
+      'A second overhang, further up, with a gap beneath.',
+      'The line is live now. The route lights up as you take it.',
+      'Two live lines and one crossing. Commit early.',
+      'Every signal in the district, on one route.',
+      'Six hops through the whole grid, top to bottom.',
     ]),
   }),
   foundry: Object.freeze({
     name: 'FOUNDRY',
     levels: Object.freeze([
-      'THE BELT', 'HOT FLOOR', 'THE LID', 'THE FOREMAN', 'COOLING',
-      'TWO FURNACES', 'THE LADDER', 'THE SECOND FOREMAN', 'THE FLUE',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE COLD BELT', 'THE BELT AT SPEED', 'HOT RAIL',
+      'RAIL BURN', 'THE PISTON', 'PISTON AND DROP',
+      'THE LADLE', 'LADLE BREAK', 'THE SPILL',
+      'TWO SPILLS', 'THE CRUCIBLE', 'THE LAST POUR',
     ]),
     notes: Object.freeze([
-      'Everything here moves on a belt.',
-      'The belt is fast and the kick still gives 640.',
-      'The lid is molten. Do not touch it.',
-      'It has been here longer than you.',
-      'The fires are out. Cross.',
-      'Two furnaces. One of them is a decoy.',
-      'Climb the gantries. They do not stop.',
-      'The second shift is angrier.',
-      'A flue is the only cool line.',
-      'Both lines are hot.',
-      'Up the gantry. Do not stop moving.',
-      'It runs this floor. You are the visitor.',
+      'The belt is cold. Four hops and nothing burning.',
+      'Same belt, run it faster. The rhythm is the lesson.',
+      'A hot rail crosses the gap. Stand on it once.',
+      'Two hot rails. They do not wait for you.',
+      'A piston throws you up a hop. Time the throw.',
+      'Piston up, then drop past the belt. Mind the fall.',
+      'The ladle hangs over the route. Pass beneath it.',
+      'Two ladles and the gap between them is the route.',
+      'The spill is on the floor now. Every landing is hot.',
+      'Spills on both sides. There is one clean line.',
+      'The crucible is the goal and the route is on fire.',
+      'Six hops across the pour. Nothing here is cool.',
     ]),
   }),
   manga: Object.freeze({
     name: 'MANGA',
     levels: Object.freeze([
-      'THE PANEL', 'SPEED LINE', 'UNDER THE INK', 'THE EDITOR', 'DEADLINE',
-      'TWO PANELS', 'THE LADDER', 'THE SECOND EDITOR', 'THE GUTTER',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE OPEN PANEL', 'THE PANEL AT PACE', 'INK RAIL',
+      'TWIN INK', 'THE THROW', 'THROW AND FALL',
+      'THE GUTTER', 'GUTTER BREAK', 'THE BLEED LINE',
+      'DOUBLE BLEED', 'THE SPLASH', 'THE LAST PANEL',
     ]),
     notes: Object.freeze([
-      'The frame is drawn. You are inside it.',
-      'Speed lines are a legal line. Follow them.',
-      'The ink drops. It is heavier than it looks.',
-      'It edits the room while you are in it.',
-      'The page is blank. Move however you like.',
-      'Two panels, and you are in the gutter.',
-      'Climb the frame edges.',
-      'The second draft is crueller.',
-      'The gutter is thin and it is safe.',
-      'Both panels are live.',
-      'Up, over the border.',
-      'It draws the act back at you.',
+      'A clean panel. Four hops and the ink is still off.',
+      'The same panel, inked in. Speed lines are not decoration.',
+      'An ink rail rides the second gap. It is one pixel wide.',
+      'Two ink rails crossing. Only one is drawn to the goal.',
+      'A throw line launches you a hop up. Follow the motion.',
+      'Throw, then fall into the next panel. Keep the frame.',
+      'The gutter cuts the route in half. Jump the panel edge.',
+      'Two gutters. The space between is a landing.',
+      'The bleed is in the line now. Every edge smears.',
+      'Bleed on both pages. The clean line is thin.',
+      'The splash page. The whole route is one image.',
+      'Six hops and the ink never dries.',
     ]),
   }),
   synth: Object.freeze({
     name: 'SYNTH',
     levels: Object.freeze([
-      'THE GRID', 'BLINK RAIL', 'UNDERLINE', 'THE ENGINEER', 'STANDBY',
-      'TWO PULSES', 'THE LADDER', 'THE SECOND ENGINEER', 'THE CHANNEL',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE GRID', 'GRID AT SPEED', 'BLINK RAIL',
+      'TWIN BLINK', 'THE PULSE', 'PULSE AND PHASE',
+      'THE UNDERLINE', 'UNDERLINE BREAK', 'THE CHANNEL',
+      'TWO CHANNELS', 'THE ENGINE', 'THE LAST BEAT',
     ]),
     notes: Object.freeze([
-      'Everything is on a beat. Find it.',
-      'This rail blinks out. Cross on the light.',
-      'The underline is structural.',
-      'It keeps the beat. You have to.',
-      'Nothing pulses. Learn the space.',
-      'Two pulses, out of phase.',
-      'Climb on the off-beat.',
-      'The second one syncs to you.',
-      'One channel stays lit.',
-      'Both channels are on.',
-      'Up, and the grid follows.',
-      'It conducts. You perform.',
+      'An empty grid. Four hops on the beat.',
+      'The same grid, double time. Stay on the measure.',
+      'A blink rail exists for half a bar. Use it in time.',
+      'Two blink rails, out of phase. One is always there.',
+      'A pulse lifts you a hop. Wait for the downbeat.',
+      'Pulse, then phase through the drop. Keep the tempo.',
+      'The underline runs under the route. Ride it or climb.',
+      'Two underlines, crossing. The route is a chord.',
+      'The channel carries you now. Every gap is on-grid.',
+      'Two channels in counterpoint. Pick the melody.',
+      'The engine room. The whole grid is amplified.',
+      'Six hops, one arpeggio, and the beat never drops.',
     ]),
   }),
   void: Object.freeze({
     name: 'VOID',
     levels: Object.freeze([
-      'NO FLOOR', 'FIRST SHELF', 'THE DARK', 'THE KEEPER', 'SILENCE',
-      'TWO LIGHTS', 'THE LADDER', 'THE SECOND KEEPER', 'THE NEEDLE',
-      'CROSSFIRE', 'THE ASCENT', 'THE WARDEN',
+      'THE FIRST STEP', 'THE DARK RUN', 'SHELF RAIL',
+      'TWIN SHELF', 'THE THROW', 'THROW INTO NOTHING',
+      'THE LONG DARK', 'DARK BREAK', 'THE NEEDLE LINE',
+      'TWIN NEEDLE', 'THE KEEPER RUN', 'THE LAST LIGHT',
     ]),
     notes: Object.freeze([
-      'There is no floor. The universal escape is gone.',
-      'One shelf. Stand on it.',
-      'The dark is not empty.',
-      'It was here before the room was.',
-      'Nothing here wants anything.',
-      'Two lights, and neither is a floor.',
-      'Climb into nothing.',
-      'It has learned where you stand.',
-      'A needle is a corridor with no walls.',
-      'Both lights move.',
-      'Up. There is nothing under you.',
-      'It ends the act the way the act began: with nothing.',
+      'One pad, one goal, four hops of nothing between.',
+      'The same nothing, longer. The route is what you remember.',
+      'A rail to stand on in the dark. It is the only floor.',
+      'Two shelves in the void. Neither is attached to anything.',
+      'A throw with no ground under it. Commit fully.',
+      'Throw into the dark and find the landing by feel.',
+      'The gaps are wider here. Nothing catches you.',
+      'A shelf, a gap, a shelf, and no floor anywhere.',
+      'The needle threads the route. Touch it once.',
+      'Two needles, crossing in the dark.',
+      'The keeper is at the end. The route is still the route.',
+      'Six hops through the last of the light.',
     ]),
   }),
 });
 
 /** The designed card for one level: scene programme + act sheet + plan row. */
+/**
+ * The six course elements, by id. A COURSE vocabulary, in the order a run meets
+ * them: one new verb every two levels, as `COURSE_SHEET` schedules it. Kept
+ * here as a plain table rather than imported from `course.js` so this module
+ * stays a LEAF — it is read by the level select, which must not pull the
+ * physics constants in behind it.
+ */
+export const COURSE_ELEMENT_LESSON = Object.freeze({
+  spine: 'A course is a line. Take the line.',
+  rail: 'Some gaps are crossed without touching down.',
+  launch: 'The spring is a door, not a toy.',
+  shelf: 'Arrive fast and leave faster.',
+  hazard: 'The line is safe. The gaps are not.',
+  crucible: 'Everything the course taught, in one run.',
+});
+
+/** The verbs a player owns by the time they reach course `local`. */
+export function courseVocabularyAt(local) {
+  const order = ['spine', 'rail', 'launch', 'shelf', 'hazard', 'crucible'];
+  const unlock = { spine: 1, rail: 3, launch: 5, shelf: 7, hazard: 9, crucible: 11 };
+  return Object.freeze(order.filter((id) => unlock[id] <= local));
+}
+
 export function designFor(levelNumber, { sceneFor, levelLocal, sheetFor }) {
   const local = levelLocal(levelNumber);
   const scene = sceneFor(levelNumber);
@@ -217,6 +246,19 @@ export function designFor(levelNumber, { sceneFor, levelLocal, sheetFor }) {
   const plan = sheetFor(levelNumber);
   const programme = SCENE_PROGRAMME[scene.id];
   const i = local - 1;
+  // ── THE CARD DESCRIBES A COURSE ─────────────────────────────────────────
+  //
+  // This used to return `beat`/`signature`/`lesson`/`budget`/`motif` — six facts
+  // about a CHAMBER. `beat` decided the room's five-section rhythm, `budget` how
+  // many enemies it fielded, `motif` which props stood in it. The runtime has no
+  // chamber any more, so five of the six were describing a level that could not
+  // be built: the ATLAS showed a room's floor plan, its beat name and its
+  // prop motif, and entering it opened a parkour course.
+  //
+  // A course card carries what a course HAS: the element it introduces, the
+  // vocabulary you know by then, how far it climbs and how long it runs. Those
+  // four facts are also exactly what the plate draws, so the picture and the
+  // words cannot disagree.
   return Object.freeze({
     level: levelNumber,
     local,
@@ -225,16 +267,15 @@ export function designFor(levelNumber, { sceneFor, levelLocal, sheetFor }) {
     world: programme?.name ?? scene.name,
     title: programme?.levels?.[i] ?? `LEVEL ${local}`,
     note: programme?.notes?.[i] ?? '',
-    beat: row.beat,
-    beatName: BEATS[row.beat].name,
-    reads: BEATS[row.beat].reads,
-    signature: row.signature,
-    lesson: row.lesson,
-    budget: plan.budget,
-    plateau: plan.plateau,
-    boss: row.boss ?? null,
-    kit: plan.kit,
-    motif: plan.motif,
+    // The course itself.
+    element: plan.element,
+    vocabulary: courseVocabularyAt(local),
+    climb: plan.climb,
+    run: plan.run,
+    // Still true of the RUN, not the level: a boss is fielded by the encounter
+    // director on these numbers, and the act still needs its junctions.
+    boss: row?.boss ?? null,
+    lesson: COURSE_ELEMENT_LESSON[plan.element] ?? '',
   });
 }
 

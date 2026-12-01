@@ -650,6 +650,21 @@ function gateFor(elementId, goal, floorY, left, right, kit = null) {
  * Every property the header claims, as a check that returns named problems
  * instead of throwing, so a test can report all of them at once.
  */
+/**
+ * The route's bounding box, in world space. Derived from the nodes here so the
+ * camera, the atlas plate and the level diagram all measure the same rectangle;
+ * `continuous-sectors.js` publishes this as `state.geometry.courseSpan`.
+ */
+export function courseSpanOf(course) {
+  const nodes = course?.nodes;
+  if (!Array.isArray(nodes) || !nodes.length) return null;
+  const b = nodes.reduce((a, n) => ({
+    x: Math.min(a.x, n.x), y: Math.min(a.y, n.top),
+    r: Math.max(a.r, n.x + n.w), b: Math.max(a.b, n.top + n.h),
+  }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity });
+  return { x: b.x, y: b.y, w: b.r - b.x, h: b.b - b.y };
+}
+
 export function courseProblems(course) {
   const problems = [];
   const nodes = course.nodes;

@@ -20,6 +20,7 @@ import {postDue,choosePost,postLine} from './post.js';
 // cannot drift apart.
 import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
 import {geometryFor,validateSheet,levelSetFor,laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
+import {courseSpanOf} from './course.js';
 import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
 // it survives a save/restore by being recomputed rather than stored, and the
@@ -170,10 +171,7 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
     // bottom at y = PLAYER_SIZE / 2.
     // The course's own bounds travel with the geometry so the camera can frame
     // the whole route. Derived from the nodes, never guessed.
-    const cs = furniture.nodes.reduce((a, n) => ({
-      x: Math.min(a.x, n.x), y: Math.min(a.y, n.top),
-      r: Math.max(a.r, n.x + n.w), b: Math.max(a.b, n.top + n.h),
-    }), { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity });
+    const cs = courseSpanOf(furniture);
     state.geometry = {
       ...furniture,
       // The scene and the slot travel with the geometry: the painter uses the
@@ -181,7 +179,7 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
       scene: level.scene,
       archetype: furniture.element?.id ?? null,
       groundY: PLAYER_SIZE / 2,
-      courseSpan: { x: cs.x, y: cs.y, w: cs.r - cs.x, h: cs.b - cs.y },
+      courseSpan: cs,
     };
     // ── THE CUBE IS PUT ON THE START PAD, ONCE THE COURSE EXISTS ────────────
     //

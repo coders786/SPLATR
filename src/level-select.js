@@ -32,7 +32,8 @@
 import { SCENE_ORDER, LEVELS_PER_SCENE, levelLocal, sceneFor, sceneIndex, bossFor, breakFor, sheetFor } from './level-plan.js';
 import { designFor } from './level-design.js';
 import { drawLevelDiagram as engineDiagram, drawRoomPlate as enginePlate } from './art/splatr-art-engine.js';
-import { geometryFor, levelSetFor } from './level-geometry.js';
+import { levelSetFor, laneFor, SCENE_KIT } from './level-geometry.js';
+import { buildCourse, courseSpanOf } from './course.js';
 // CHUNK 18 A18.6: the atlas is a MAP, and a map with no roads is a legend. The
 // route gives every room the side it leaves by and the room it leads to, so the
 // strip can draw the actual path through the act instead of twelve unconnected
@@ -40,13 +41,27 @@ import { geometryFor, levelSetFor } from './level-geometry.js';
 import { exitFor, entryFor, actRoute } from './room-route.js';
 
 /**
- * The room's pieces, from the same `geometryFor()` the game builds from.
- * The art engine is dependency-free and cannot import this, so the geometry is
- * resolved here and passed in. A failure to build is not fatal: the diagram
- * still draws its frame, beat tag and boss ring.
+ * The course's pieces, from the same `buildCourse()` the game builds from.
+ *
+ * This called `geometryFor`, the CHAMBER builder, which is the single reason
+ * every card in the atlas showed a floor plan of scattered blocks and then
+ * opened a parkour course: the plate and the run were coming from two different
+ * level systems, and only one of them was the game.
+ *
+ * The seed is the level's own, so a card and the level it opens draw the same
+ * route. `laneFor` and the scene's own kit are what `continuous-sectors.js`
+ * passes, so a twilight card cannot show a cutter the scene cannot build.
+ *
+ * A failure to build is not fatal: the plate still draws its frame and label.
  */
 export function diagramFor(card, seed = Math.imul((card.level | 0), 2654435761) >>> 0) {
-  try { return geometryFor(seed, card.scene, card.local); } catch { return null; }
+  try {
+    const local = card.local ?? 1;
+    const course = buildCourse(seed, laneFor(seed, local, 'course'), local, {
+      kit: SCENE_KIT[card.scene] || null,
+    });
+    return { pieces: course.pieces, span: courseSpanOf(course), element: course.element, nodes: course.nodes };
+  } catch { return null; }
 }
 
 /** One call shape for the dialog, the tests and the evidence script. */
@@ -106,8 +121,15 @@ export function programme(seed = 1, reached = 1) {
   const rows = [];
   for (let level = 1; level <= TOTAL; level += 1) {
     const card = designFor(level, { sceneFor, levelLocal, sheetFor });
+    // The encounter half of the sheet travels with the course half: a row is
+    // both "which route is this" and "what is standing on it", and the atlas
+    // and the director must read the same row or a card can promise a fight the
+    // level does not field.
+    const fight = sheetFor(level) || {};
     rows.push(Object.freeze({
       ...card,
+      budget: fight.budget ?? 0,
+      plateau: !!fight.plateau,
       unlocked: level <= progress.unlocked,
       cleared: level < progress.unlocked,
       current: level === progress.unlocked,
@@ -328,8 +350,7 @@ export function createLevelSelect({
           !row.unlocked ? 'SEALED'
             : row.boss ? (row.boss === 'warden' ? 'WARDEN' : 'BOSS')
               : row.isBreak ? 'BREAK'
-                : row.plateau ? 'PLATEAU'
-                  : row.beatName.toUpperCase()),
+                : (row.element || 'COURSE').toUpperCase()),
         // The exit arrow. Text, not a glyph alone: it is the one fact on the
         // card a sighted player and a screen reader must agree on, and it is
         // also what makes the strip read left-to-right as a route.
@@ -364,9 +385,15 @@ export function createLevelSelect({
   function select(level) {
     const row = data.rows[level - 1];
     dTitle.textContent = row.unlocked ? row.title : 'SEALED';
+    // ── THE DETAIL PANEL DESCRIBES A COURSE ─────────────────────────────
+    //
+    // It used to read `beatName` and `reads` ("ARENA · a boss is a room with no
+    // exit") — the chamber's five-beat intent. There is no beat and there is no
+    // room. What a player needs before entering is the shape of the route they
+    // are about to run and which verb it is teaching.
     dBeat.textContent = row.unlocked
-      ? `${row.beatName.toUpperCase()} · ${row.reads}`
-      : 'Clear the room before it to open this one.';
+      ? `${row.climb} HOP CLIMB · ${row.run} HOPS LONG`
+      : 'Clear the course before it to open this one.';
     dNote.textContent = row.unlocked ? row.note : '';
     dLesson.textContent = row.unlocked ? `LESSON — ${row.lesson}` : '';
     dFacts.textContent = '';
@@ -374,11 +401,11 @@ export function createLevelSelect({
       const geo = diagramFor(row);
       const facts = [
         ['ACT', `${sceneIndex(level) + 1} / ${SCENES} — ${row.world}`],
-        ['ROOM', `${row.local} / ${LEVELS_PER_SCENE} · ${row.beatName.toLowerCase()}`],
-        ['FURNITURE', geo ? `${geo.pieces.length} pieces` : 'none'],
-        ['SET', `${row.set.length} objects`],
-        ['THREAT BUDGET', String(row.budget)],
-        ['MOTIF', row.motif],
+        ['COURSE', `${row.local} / ${LEVELS_PER_SCENE}`],
+        ['ELEMENT', (row.element || '—').toUpperCase()],
+        ['VOCABULARY', row.vocabulary.map((v) => v.toUpperCase()).join(' · ')],
+        ['ROUTE', `${row.climb} hops up · ${row.run} hops long`],
+        ['LANDINGS', geo ? `${geo.pieces.length} pieces` : 'none'],
         ['BOSS', row.boss ? row.boss.toUpperCase() : 'none'],
       ];
       for (const [k, v] of facts) {

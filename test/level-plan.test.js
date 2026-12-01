@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LEVELS_PER_SCENE, LEVELS_PER_CHAPTER, SCENE_ORDER, BOSS_LEVELS, BREAK_LEVEL, LEVEL_SHEET,
+  LEVELS_PER_SCENE, LEVELS_PER_CHAPTER, SCENE_ORDER, BOSS_LEVELS, BREAK_LEVEL, COURSE_SHEET,
   sceneIndex, sceneFor, sceneIdFor, lapFor, levelLocal, chapterFor, isBossLevel,
   isBreakLevel, bossFor, breakFor, pipModel, sheetFor, cadenceLine,
   STRAIN_PER_LEVEL_CLEAR, BREACH_MAX, breachAfterClear, breachAfterBreak,
@@ -93,23 +93,60 @@ test('the break cell is both a boss cell and the break cell', () => {
   assert.equal(cell.break, true);
 });
 
-test('the level sheet is a full scene and its budgets climb', () => {
-  assert.equal(LEVEL_SHEET.length, 12);
-  assert.deepEqual(LEVEL_SHEET.map(r => r.local), [1,2,3,4,5,6,7,8,9,10,11,12]);
-  // The table is the plan's Appendix A ladder.
-  assert.deepEqual(LEVEL_SHEET.map(r => r.budget), [7,10,10,12,12,14,15,17,17,18,22,34]);
-  for (let i = 1; i < LEVEL_SHEET.length; i++) {
-    assert.ok(LEVEL_SHEET[i].budget >= LEVEL_SHEET[i - 1].budget, `budget drops at row ${i + 1}`);
+test('the course sheet is a full scene, and one new verb arrives every two levels', () => {
+  // ── THIS USED TO ASSERT A ROOM'S BUDGET LADDER ─────────────────────────
+  //
+  // `[7,10,10,12,12,14,15,17,17,18,22,34]` enemies per chamber, with plateaus
+  // at 5 and 9. Every number was a fact about a room that no longer exists: the
+  // runtime builds a parkour COURSE now, and the sheet's job is to name the verb
+  // each level introduces and how the route is shaped.
+  //
+  // The cadence is the user's requirement — a new element every two levels —
+  // so it is asserted as a cadence rather than as a table that happens to look
+  // right. Six elements over twelve levels is exactly two levels each.
+  assert.equal(COURSE_SHEET.length, 12);
+  assert.deepEqual(COURSE_SHEET.map(r => r.local), [1,2,3,4,5,6,7,8,9,10,11,12]);
+
+  const order = ['spine', 'rail', 'launch', 'shelf', 'hazard', 'crucible'];
+  for (let i = 0; i < 12; i += 1) {
+    assert.equal(COURSE_SHEET[i].element, order[Math.floor(i / 2)],
+      `level ${i + 1} should introduce ${order[Math.floor(i / 2)]}`);
   }
-  // Levels 5 and 9 are the two plateaus after a boss; nothing else is.
-  assert.deepEqual(LEVEL_SHEET.filter(r => r.plateau).map(r => r.local), [5, 9]);
+  // Every pair is the SAME element: that is what "one every two levels" means.
+  for (let i = 0; i < 12; i += 2) {
+    assert.equal(COURSE_SHEET[i].element, COURSE_SHEET[i + 1].element,
+      `levels ${i + 1} and ${i + 2} must share an element`);
+  }
 });
 
-test('the sheet wraps with the scene, so level 13 is row 1 again', () => {
+test('a course gets taller and longer as the act goes on', () => {
+  // The silhouette is the design: level 1 is a flat four-hop line and level 12
+  // is a six-hop climb. A sheet where `climb` never rises would build twelve
+  // identical-looking courses, which is the failure the redesign exists to fix.
+  for (let i = 1; i < COURSE_SHEET.length; i += 1) {
+    assert.ok(COURSE_SHEET[i].climb >= COURSE_SHEET[i - 1].climb,
+      `climb drops at level ${i + 1}`);
+    assert.ok(COURSE_SHEET[i].run >= COURSE_SHEET[i - 1].run,
+      `run drops at level ${i + 1}`);
+  }
+  assert.ok(COURSE_SHEET[11].climb > COURSE_SHEET[0].climb, 'the act climbs');
+  assert.ok(COURSE_SHEET[11].run >= COURSE_SHEET[0].run, 'the act lengthens');
+});
+
+test('the course sheet wraps with the scene, so level 13 is row 1 again', () => {
   assert.equal(sheetFor(1).local, 1);
   assert.equal(sheetFor(13).local, 1);
-  assert.equal(sheetFor(12).boss, 'warden');
-  assert.equal(sheetFor(24).boss, 'warden');
+  // AND IT WRAPS TO A COURSE, NOT TO AN EMPTY SLOT — the wrapped row must still
+  // carry the fields the builder needs, or every level past 12 builds nothing.
+  assert.equal(sheetFor(13).element, sheetFor(1).element);
+  assert.equal(typeof sheetFor(25).climb, 'number');
+  // A boss is not a property of the ROUTE. It is fielded by the encounter
+  // director on the level number, so `sheetFor` no longer reports one and
+  // `bossFor` remains the single source: a level 12 course is an ordinary
+  // course you happen to be chased through.
+  assert.equal(bossFor(12), 'warden');
+  assert.equal(bossFor(24), 'warden');
+  assert.equal(sheetFor(12).boss, undefined, 'the sheet describes the course, not the fight');
 });
 
 test('the breach counter fills over twelve levels and resets on the break', () => {

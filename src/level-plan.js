@@ -194,27 +194,55 @@ export function cadenceLine(n) {
 }
 
 /**
- * The 12-level sheet, as the director walks it. This is data, not balance:
- * `budget` is the threat budget the encounter planner should field (the
- * plan's Appendix A ladder), and `plateau` marks the two breathing levels
- * (5 and 9) that follow a boss.
+ * ── THE COURSE SHEET: TWELVE COURSES, NOT TWELVE ROOMS ────────────────────
  *
- * Chunk 1 uses only `budget` and `plateau`. Later chunks read `kit`/`motif`.
+ * This replaced `LEVEL_SHEET`, which described twelve CHAMBERS. Its fields were
+ * `budget` (how many enemies the room fields), `plateau` (a rest room), `motif`
+ * (which props stand in it) and `kit` (which furniture it gets). Every one of
+ * those is a fact about a room you SURVIVE, and the runtime stopped being rooms
+ * when the course builder landed: `src/course.js` now authors a line from a
+ * start pad to a goal with 4-6 hops between them.
+ *
+ * The sheet was the last place still describing the old thing, and it showed:
+ * the ATLAS offered seventy-two sealed room floor-plans and every one of them
+ * opened the same course-shaped fight.
+ *
+ * What a course needs to know is different, and shorter:
+ *
+ *   element    the verb this level introduces. One every TWO levels — the
+ *              cadence asked for. `vocabularyAt` still exposes the full set the
+ *              player knows by then, because a level 9 still uses rails.
+ *   climb      how many hops the route climbs. This is the silhouette: a course
+ *              that climbs 2 hops reads flat, one that climbs 6 reads tall.
+ *   run        how many hops it is long, before level scaling adds more.
+ *
+ * It ALSO keeps `budget` and `plateau`, and that is deliberate: those two are
+ * the FIGHT, not the route. The encounter planner fields `budget` enemies and
+ * `SCENE_THREAT` scales it per act, which is how a level gets harder without
+ * getting longer. Dropping them here broke seven tests in `scene-threat.test.js`
+ * — the ladder is real balance data and no part of the course redesign was ever
+ * entitled to delete it. Two columns, two concerns, one row per level.
+ *
+ * `TOTAL_LEVELS` is still 72 (6 scenes x 12) and a scene is still twelve
+ * courses. What changed is that the twelve are now a PROGRAMME — each introduces
+ * a verb and then reuses it — rather than eleven variations on one room.
  */
-export const LEVEL_SHEET = Object.freeze(
+export const COURSE_SHEET = Object.freeze(
   [
-    { local: 1, budget: 7, plateau: false, motif: 'trampoline', kit: 'bare' },
-    { local: 2, budget: 10, plateau: false, motif: 'carom', kit: 'rail' },
-    { local: 3, budget: 10, plateau: false, motif: 'lid', kit: 'rail-ceiling' },
-    { local: 4, budget: 12, plateau: false, motif: 'trampoline', kit: 'rail-ceiling', boss: 'landlord' },
-    { local: 5, budget: 12, plateau: true, motif: 'post+carom', kit: 'brake' },
-    { local: 6, budget: 14, plateau: false, motif: 'gate+trampoline', kit: 'brake' },
-    { local: 7, budget: 15, plateau: false, motif: 'stair+well', kit: 'brake-spring' },
-    { local: 8, budget: 17, plateau: false, motif: 'gate+well', kit: 'brake-spring', boss: 'landlord' },
-    { local: 9, budget: 17, plateau: true, motif: 'chute', kit: 'angle' },
-    { local: 10, budget: 18, plateau: false, motif: 'post+chute+racket', kit: 'angle' },
-    { local: 11, budget: 22, plateau: false, motif: 'lid+chute+racket', kit: 'full' },
-    { local: 12, budget: 34, plateau: false, motif: 'all', kit: 'full', boss: 'warden' },
+    //     the COURSE              the FIGHT
+    //  lvl  element     climb run  budget plateau
+    { local: 1,  element: 'spine',    climb: 2, run: 4, budget: 7,  plateau: false },
+    { local: 2,  element: 'spine',    climb: 2, run: 4, budget: 10, plateau: false },
+    { local: 3,  element: 'rail',     climb: 3, run: 4, budget: 10, plateau: false },
+    { local: 4,  element: 'rail',     climb: 3, run: 5, budget: 12, plateau: false },
+    { local: 5,  element: 'launch',   climb: 4, run: 5, budget: 12, plateau: true  },
+    { local: 6,  element: 'launch',   climb: 4, run: 5, budget: 14, plateau: false },
+    { local: 7,  element: 'shelf',    climb: 5, run: 5, budget: 15, plateau: false },
+    { local: 8,  element: 'shelf',    climb: 5, run: 6, budget: 17, plateau: false },
+    { local: 9,  element: 'hazard',   climb: 6, run: 6, budget: 17, plateau: true  },
+    { local: 10, element: 'hazard',   climb: 6, run: 6, budget: 18, plateau: false },
+    { local: 11, element: 'crucible', climb: 6, run: 6, budget: 22, plateau: false },
+    { local: 12, element: 'crucible', climb: 6, run: 6, budget: 34, plateau: false },
   ].map(Object.freeze),
 );
 
@@ -284,10 +312,22 @@ export const threatScaleFor = (n) => {
  * Returns a frozen copy rather than the shared row: a caller that mutated
  * `sheet.budget` would silently rebalance the whole game.
  */
+/**
+ * The course a level number builds. Scene scaling does NOT live here: a course's
+ * shape is authored (`climb`/`run`) and a later scene does not make the same
+ * route longer, it makes the FIGHT on it harder. That scaling is
+ * `threatScaleFor`, which the encounter director applies.
+ *
+ * (An earlier draft added a hop per lap using `lapFor(n)`. That function counts
+ * SCENE laps — it returns 1 for all seventy-two designed levels and only moves
+ * past them — so the branch was dead code that read as if it did something.
+ * Deleted rather than left in place to mislead the next reader.)
+ */
 export const sheetFor = (n) => {
-  const row = LEVEL_SHEET[levelLocal(n) - 1];
+  const row = COURSE_SHEET[levelLocal(n) - 1];
+  if (!row) return null;
   const scale = threatScaleFor(n);
-  if (!row || scale === 1) return row;
+  if (!row.budget || scale === 1) return row;
   return Object.freeze({ ...row, budget: Math.round(row.budget * scale) });
 };
 

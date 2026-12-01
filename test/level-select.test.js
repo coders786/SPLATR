@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { validateProgramme, ACT_SHEET, BEATS, SCENE_PROGRAMME, designFor } from '../src/level-design.js';
+import { validateProgramme, ACT_SHEET, BEATS, SCENE_PROGRAMME, designFor, COURSE_ELEMENT_LESSON } from '../src/level-design.js';
+import { COURSE_SHEET } from '../src/level-plan.js';
 import { programme, progressFrom, drawLevelDiagram } from '../src/level-select.js';
 import {
   SCENE_ORDER, TOTAL_LEVELS, LEVELS_PER_SCENE, levelLocal, sceneFor, bossFor, sheetFor,
@@ -60,28 +61,38 @@ test('the beat sheet passes its own design rules', () => {
   assert.deepEqual(problems, [], problems.join('\n'));
 });
 
-test('every one of the 72 rooms has a designed card, and no two share a signature', () => {
+test('every one of the 72 courses has a card, and every card describes a course', () => {
+  // ── THIS USED TO CHECK FOR CHAMBER SIGNATURES ──────────────────────────
+  //
+  // It asserted twelve distinct `ACT_SHEET.signature` values ("the-stair",
+  // "the-chute") and a positive enemy `budget` per room. Both belong to the
+  // retired chamber system, and checking them is how the old level select
+  // stayed "green" while offering seventy-two rooms that all opened the same
+  // course. A card is now checked for the facts a COURSE has.
   assert.equal(TOTAL_LEVELS, 72, 'six scenes of twelve');
-  assert.equal(ACT_SHEET.length, 12);
-  const sigs = new Set();
+  assert.equal(COURSE_SHEET.length, 12);
   const titles = new Set();
+  const elements = new Set();
   for (let level = 1; level <= TOTAL_LEVELS; level += 1) {
     const card = designFor(level, deps);
     assert.ok(card.title && card.title !== `LEVEL ${card.local}`, `L${level} has no designed title`);
     assert.ok(card.note.length > 10, `L${level} has no note`);
     assert.ok(card.lesson.length > 10, `L${level} has no lesson`);
-    assert.ok(BEATS[card.beat], `L${level} has an unknown beat`);
-    // The signature is the ACT SHEET's, so it repeats across scenes on purpose
-    // (level 7 is "the stair" in all six). It must be unique WITHIN an act.
-    assert.ok(Number.isFinite(card.budget) && card.budget > 0);
+    // THE FOUR FACTS A COURSE HAS. A card missing any of them cannot be drawn
+    // as a course plate, and the plate would fall back to the old floor plan.
+    assert.ok(Object.keys(COURSE_ELEMENT_LESSON).includes(card.element), `L${level} has an unknown element: ${card.element}`);
+    assert.ok(card.vocabulary.includes(card.element), `L${level} does not own its own element`);
+    assert.ok(card.vocabulary[0] === 'spine', `L${level} does not start from the spine`);
+    assert.ok(Number.isInteger(card.climb) && card.climb > 0, `L${level} has no climb`);
+    assert.ok(Number.isInteger(card.run) && card.run > 0, `L${level} has no run length`);
     titles.add(card.title);
+    elements.add(card.element);
   }
-  for (let i = 0; i < 12; i += 1) sigs.add(ACT_SHEET[i].signature);
-  assert.equal(sigs.size, 12, 'two slots in an act share a signature');
+  // Six verbs over the programme, in the order they arrive.
+  assert.equal(elements.size, 6, 'all six course elements are represented');
   // Titles repeat across acts only where the scene deliberately re-scores the
-  // same beat (THE WARDEN appears six times, once per act). That is 6 copies of
-  // a handful of names, not 72 identical ones.
-  assert.ok(titles.size >= 40, `only ${titles.size} distinct room titles`);
+  // same beat. That is 6 copies of a handful of names, not 72 identical ones.
+  assert.ok(titles.size >= 40, `only ${titles.size} distinct course titles`);
 });
 
 test('bosses sit at 4, 8 and 12 of every act and nowhere else', () => {
@@ -95,16 +106,22 @@ test('bosses sit at 4, 8 and 12 of every act and nowhere else', () => {
   for (let act = 0; act < 6; act += 1) assert.equal(bossFor(act * 12 + 12), 'warden');
 });
 
-test('the act escalates: the threat budget never falls inside an act', () => {
-  // A level that is cheaper than the one before it, in the middle of an act,
-  // reads as a mistake. The two plateaus (5 and 9) are the sanctioned dips.
+test('the act escalates: a course never gets shorter or lower inside an act', () => {
+  // ── THE MEASURE OF ESCALATION MOVED FROM ENEMIES TO SHAPE ──────────────
+  //
+  // This read `sheetFor(n).budget` — how many enemies the chamber fielded — and
+  // skipped the two "plateau" rooms. Those rooms do not exist: the runtime
+  // builds a course, and the encounter director decides what is standing on it.
+  // What a course escalates in is its SHAPE, and that is monotone with no
+  // sanctioned dips: a later level is at least as tall and at least as long.
   for (let act = 0; act < 6; act += 1) {
     for (let local = 2; local <= 12; local += 1) {
       const prev = sheetFor(act * 12 + local - 1);
       const now = sheetFor(act * 12 + local);
-      if (now.plateau) continue;
-      assert.ok(now.budget >= prev.budget,
-        `act ${act + 1} level ${local}: budget fell ${prev.budget} → ${now.budget}`);
+      assert.ok(now.climb >= prev.climb,
+        `act ${act + 1} level ${local}: climb fell ${prev.climb} → ${now.climb}`);
+      assert.ok(now.run >= prev.run,
+        `act ${act + 1} level ${local}: run fell ${prev.run} → ${now.run}`);
     }
   }
 });
