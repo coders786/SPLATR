@@ -25,7 +25,6 @@ import {WAVE_ARENA,createWaveDirector} from './waves.js';
 import { createFractureState, gainFracture, consumeFracture, FRACTURE_PER_KILL, FRACTURE_MAX, FRACTURE_PER_MONOLITH } from './fracture.js';
 import {createContinuousDirector} from './continuous-sectors.js';
 import { createKillImprints, IMPRINT_BUDGET } from './kill-imprints.js';
-import { levelSetFor } from './level-geometry.js';
 // CHUNK 3: OVERDRIVE's length is a named rule now, not a literal at the two
 // places that happened to agree on it (setting it here, drawing its bar in
 // main.js). 5s is the doc's ask and the HUD reads the same constant.
@@ -498,7 +497,6 @@ export function createRun(
     /** The last heavy kill's screen-space punctuation, aged in ticks. */
     killFrame: null,
     /** The level's full-screen design objects (`room-plans.js`). */
-    levelSet: null,
     shatterDone: false,
     inputLock: false,
     phase: 'ready',

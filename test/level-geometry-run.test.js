@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun } from '../src/run.js';
-import { SCENE_ARCHETYPES, SCENE_KIT, validateSheet, rectIsGround } from '../src/level-geometry.js';
+import { SCENE_KIT } from '../src/level-geometry.js';
 import { courseProblems, COURSE_W } from '../src/course.js';
 import { HOP } from '../src/level-kit.js';
 import { sceneIdAt, elementAt, SECTORS_PER_SCENE } from '../src/endless.js';
@@ -174,8 +174,12 @@ test('the director announces a rejected room instead of shipping a broken one', 
   try {
     run.state.phase = 'playing';
     run.state.invul = 999999;
-    // A piece on the spawn is exactly what `validateSheet` exists to catch.
-    assert.ok(validateSheet([{ tag: 'plinth', x: -100, y: -100, w: 240, h: 48, solid: true }]).length > 0);
+    // A course that cannot be made is what `courseProblems` exists to catch —
+    // it replaced `validateSheet`, which graded a chamber for legality while
+    // every legal chamber was unplayable. A real course with its middle torn
+    // out produces the same verdict a torn course would.
+    const torn = { ...run.state.geometry, nodes: [] };
+    assert.ok(courseProblems(torn).length > 0, 'a course with no route is rejected');
     // And an empty sheet is always legal.
     assert.deepEqual(run.world.setGeometry([]), 0);
     assert.equal(run.world.geometry.length, 0);

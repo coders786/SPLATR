@@ -86,7 +86,12 @@ export async function captureAll({ outDir = 'tools/shots', count = 100, seed = 4
         else if (w?.phase === 'breach') tag = 'breach';
         else if (w?.phase === 'return') tag = 'return';
         else if (run.state.wave?.number > 1) tag = `wave${run.state.wave.number}`;
-        if (run.state.levelSet > 1) tag = `act${run.state.levelSet}-${tag}`;
+        // The tag used to be `act${levelSet}` — but `levelSet` was a ROOM-PLAN
+        // set index (1..12 slots), not an act, so the screenshots were filed
+        // under an act number that did not exist. The place a wave happens is
+        // its scene, which is what the file name should say.
+        const scene = run.state.scene || run.state.geometry?.scene;
+        if (scene) tag = `${scene}-${tag}`;
         snap(tag);
       }
     }

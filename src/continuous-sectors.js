@@ -19,7 +19,7 @@ import {postDue,choosePost,postLine} from './post.js';
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
 import {shapeAt,sceneAt,sceneIdAt,elementAt,vocabularyAt,threatAt,isBossSector,bossAt,nameAt,SECTORS_PER_SCENE,lapAt} from './endless.js';
-import {levelSetFor,laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
+import {laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
 import {courseSpanOf} from './course.js';
 import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
@@ -212,7 +212,6 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // the painter supplies each scene's materials, so the same architecture reads
   // as six different places. Never passed to `setGeometry`: the set is scenery,
   // and scenery that stops the cube is a bug.
-  state.levelSet = levelSetFor(level.local);
   // The arcade has one Rush, not a second pace-triggered surge state.
   state.breakthrough=null;
   wave.pace=createSpeedPace(wave.number);wave.cleanBanks=createCleanBanks();
