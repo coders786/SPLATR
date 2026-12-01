@@ -2,6 +2,7 @@ import {tailToolkitReadout} from './tail-toolkit.js';
 import {reactiveShellReadout} from './needle-phase.js';
 import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
+import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
 import {createCombatTrace} from './combat-trace.js';
 import {frameReport,createConsoleRing,captureConsole,CONSOLE_LINES} from './frame-report.js';
 import {createVisualTutorial,tutorialObjective,tutorialAnnouncement,tutorialWhy,TUTORIAL_LINES} from './visual-tutorial.js';
@@ -62,6 +63,25 @@ const tutorialHintSpeech=Object.freeze({
 });
 const devMode = isDevMode(location.href);
 const storage = createProfileStorage(() => localStorage, devMode);
+// ── §14 PROGRESSION, ALONGSIDE THE EXISTING PROFILE ─────────────────────────
+//
+// §3 protects the save system, so this is ADDITIVE: one new key,
+// `riot.progress.v1`, and every old key stays exactly as it was. The store is
+// created here and loaded once; `record()` below is the only writer.
+const progression = createProgressStore(() => localStorage);
+progression.load();
+// Flush on the two events PR10 names. `visibilitychange(hidden)` and `pagehide`
+// are the only two that fire reliably on mobile before a tab is frozen.
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') progression.flush(); });
+addEventListener('pagehide', () => progression.flush());
+// ── CROSS-TAB (PR10) ───────────────────────────────────────────────────────
+// Another tab finishing a course merges into this one rather than being
+// overwritten by it. `merge` takes max(stars) / min(time), so neither tab can
+// roll the other back.
+addEventListener('storage', (e) => {
+  if (e.key !== `riot.${PROGRESS_KEY}` || !e.newValue) return;
+  try { progression.merge(e.newValue); } catch {}
+});
 let combatTrace = null,
   nextFractureRumble = 0;
 const $ = (id) => document.getElementById(id),
@@ -181,6 +201,34 @@ function record() {
     try { storage.set('bestLevel', bestLevel); } catch {}
   }
   setText('result-best-wave', two(bestLevel));
+  // ── THE COURSE RECORD (§14 PR1-3) ────────────────────────────────────────
+  //
+  // A continuous run is a chain of courses, so the result of one is: which
+  // course it was, that it was CLEARED (reaching the sector the run started on
+  // at all means the previous course was left), how fast, and how cheaply.
+  // PAR and MARK need the H9 bots and the authored study cards, so they are
+  // passed as null here and recordCourse leaves those fields alone.
+  //
+  // This must never be able to break the debrief: a save failure is a notice,
+  // not an exception.
+  try {
+    const sector = Math.max(1, Math.floor(Number(reached) || 1));
+    const courseId = `s${String(sector).padStart(2, '0')}`;
+    progression.complete(courseId, {
+      stars: 1,                       // CLEAR is always the first star (PR2)
+      clearTicks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
+      slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
+      charges: Math.max(0, Math.floor(Number(s.edge) || 0)),
+    });
+    progression.flush();              // PR10: immediate flush on course complete
+    // Read back what is now on disk and show it: the per-course stars and the
+    // lifetime total. This is the visible proof the save exists.
+    const rec = progression.get().courses[courseId];
+    const total = progression.get().totalStars;
+    setText('result-stars', `${rec ? rec.stars : 0} / 3`);
+    setText('result-total', `${total} / 216`);
+  } catch {}
+  if (!progression.isAvailable()) setText('result-best-wave', `${two(bestLevel)} · not saving`);
   // ── CHUNK 2: THE DEBRIEF BANKS THE FRACTURE ─────────────────────────────
   //
   // The meter never resets between runs; this only writes the run's final

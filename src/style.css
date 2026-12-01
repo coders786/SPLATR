@@ -1044,8 +1044,14 @@ dd {
 }
 .result-stats {
   border-block: 1px solid #594150;
+  /* §14 U2: five cells now (sector, best wave, stars, total, kills) and a
+     320px screen cannot lay five in a row. Wrapping with a gap keeps every
+     label readable instead of squeezing them; `space-between` alone left the
+     second row ragged. */
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 6px 8px;
   padding-block: 10px;
 }
 .result-stats dt {
@@ -2315,6 +2321,15 @@ body:has(#panel[open]) #hud {
 .result-best-wave{background:#191d2e;border:1px solid #b2c76a66;border-radius:6px;padding:2px 10px;box-shadow:inset 0 0 12px #b2c76a14}
 .result-best-wave dt{color:#d8f19c;letter-spacing:1px}
 .result-best-wave dd{color:#eaffab;text-shadow:0 0 12px #d8f19c55}
+/* §14: the course record, beside the wave number. Deliberately quieter than
+   the score: a star count is a fact about the save, not the run in front of
+   you. The total is quieter still — it is context, not a headline. */
+.result-stars{background:#191d2e;border:1px solid #b2c76a44;border-radius:6px;padding:2px 10px}
+.result-stars dt{color:#c8dba0;letter-spacing:1px}
+.result-stars dd{color:#eaffab;text-shadow:0 0 10px #d8f19c44}
+.result-total{background:#151827;border:1px solid #ffffff14;border-radius:6px;padding:2px 10px}
+.result-total dt{color:#8b93ad;letter-spacing:1px}
+.result-total dd{color:#aab3c9}
 
 /* ── CHUNK 2: THE SHATTER EVENT BAR ──────────────────────────────────
    One component, three mounts: the slim ribbon across the top of the arena
