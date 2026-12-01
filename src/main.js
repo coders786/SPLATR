@@ -212,20 +212,30 @@ function record() {
   // This must never be able to break the debrief: a save failure is a notice,
   // not an exception.
   try {
-    const sector = Math.max(1, Math.floor(Number(reached) || 1));
-    const courseId = `s${String(sector).padStart(2, '0')}`;
-    progression.complete(courseId, {
-      stars: 1,                       // CLEAR is always the first star (PR2)
-      clearTicks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
-      slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
-      charges: Math.max(0, Math.floor(Number(s.edge) || 0)),
-    });
-    progression.flush();              // PR10: immediate flush on course complete
-    // Read back what is now on disk and show it: the per-course stars and the
-    // lifetime total. This is the visible proof the save exists.
-    const rec = progression.get().courses[courseId];
+    // ── WHICH COURSE DID THIS RUN ACTUALLY FINISH? ─────────────────────────
+    //
+    // `reached` is the sector the player DIED IN, not one they cleared. Band is
+    // a function of height climbed (`bandAt(-s.peak)`), so standing in band N
+    // is proof that band N-1 was traversed — and dying in band 1 is proof that
+    // nothing was cleared at all. Crediting `reached` awarded the first
+    // course's star to anyone who died on the spawn platform.
+    const completed = Math.floor(Number(s.band) || 1) - 1;
+    if (completed >= 1) {
+      const courseId = `s${String(Math.min(72, completed)).padStart(2, '0')}`;
+      progression.complete(courseId, {
+        stars: 1,                       // CLEAR is always the first star (PR2)
+        clearTicks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
+        slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
+        charges: Math.max(0, Math.floor(Number(s.edge) || 0)),
+      });
+      progression.flush();            // PR10: immediate flush on course complete
+    }
+    // Read back what is on disk and show it. On a run that cleared nothing the
+    // row still reads, so the player learns the shape of the number before the
+    // first time they move it.
+    const rec = completed >= 1 ? progression.get().courses[`s${String(Math.min(72, completed)).padStart(2, '0')}`] : null;
     const total = progression.get().totalStars;
-    setText('result-stars', `${rec ? rec.stars : 0} / 3`);
+    setText('result-stars', completed >= 1 ? `${rec ? rec.stars : 0} / 3` : '— / 3');
     setText('result-total', `${total} / 216`);
   } catch {}
   if (!progression.isAvailable()) setText('result-best-wave', `${two(bestLevel)} · not saving`);

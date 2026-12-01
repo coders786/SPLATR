@@ -66,6 +66,20 @@ session 2 : stars 3 (reported 0) ticks 300 slashes 12 charges 5
 PASS      : nothing regressed
 ```
 
+## A correctness bug in the wiring
+
+The first version credited `reached` — the sector the player **died in**. Band is
+a function of height climbed, so standing in band N is proof that band N−1 was
+traversed, and dying in band 1 is proof that nothing was cleared. As written, a
+player who died on the spawn platform was awarded the first course's star.
+
+The rule is now `completed = band - 1`, and a run that completed nothing shows
+`— / 3` instead of a zero. Boundaries checked:
+
+```
+band  1 -> (nothing)  |  band  2 -> s01  |  band 10 -> s09  |  band 73 -> s72
+```
+
 ## Checks
 
 - `node --test` → **1797 tests / 1743 pass / 0 fail**
