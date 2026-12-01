@@ -1330,7 +1330,7 @@ function open(next) {
          shopping trip in the middle of a wave. */
       const panel = $('pause-page');
       if (panel) panel.dataset.intrusion = String(automatic);
-      for (const id of ['pause-manual', 'pause-options', 'pause-practice', 'pause-shop', 'pause-level-select']) {
+      for (const id of ['pause-manual', 'pause-options', 'pause-practice', 'pause-shop']) {
         const node = $(id);
         if (node) node.hidden = automatic;
       }
@@ -1437,18 +1437,13 @@ $('pause-btn').onclick = () => {
 };
 // ── THE ATLAS IS GONE ────────────────────────────────────────────────────
 //
-// There was a seventy-two-card level select here: `createLevelSelect` built a
-// map of six acts, twelve sealed rooms each, and `start({ startLevel })` dropped
-// you into the one you picked. None of it survives the endless run. You cannot
-// pick a level that does not exist, and there is nothing to unlock.
+// ── THE LEVEL SELECT IS GONE, NOT REPURPOSED ─────────────────────────────
 //
-// The pause entry stays because the button is in the DOM and a dead button is
-// worse than a repurposed one: it now says how deep you are and starts nothing.
-$('pause-level-select').onclick = () => {
-  if (dialog.open) dialog.close();
-  const depth = run?.state?.wave?.number || 1;
-  say(`SECTOR ${depth} — ${nameAt(depth)}. There are no levels to pick; the run goes until you fall.`);
-};
+// There was a seventy-two-card picker here, and after the endless rewrite there
+// was a button still labelled "Level select" that opened a sentence explaining
+// there was nothing to select. A repurposed dead button is still the concept
+// showing through; the button and its label are both removed from index.html.
+// `bestLevel` remains as "deepest sector reached", which the HUD shows.
 $('manual-btn').onclick = $('pause-manual').onclick = () => open('manual');
 $('options-btn').onclick = $('pause-options').onclick = () => open('options');
 $('end-btn').onclick = () => {
@@ -1779,24 +1774,18 @@ sceneGallery = createSceneGallery({
   paint: (ctx, w, h, card) => drawWorldIdentity(ctx, w, h, { world: card.id, time: 0, motion: false, sector: 1 }),
   motion: () => opts.motion,
 });
-/* ── THE LEVEL SELECT WAS A PAUSE-MENU SECRET ────────────────────────────
-   A 72-room atlas already existed -- six acts, each room drawn from its own
-   geometry, with plates, beats and lessons. Its ONLY entry point was
-   `#pause-level-select`, so a player had to start a run and pause it to find
-   the map of the game. From the main menu it was unreachable, which reads as
-   "there is no level system".
-   It is now the third thing on the menu, named the way a player names it.
-   `openLevelSelect` is defined above this point in the module. */
-const levelsButton=document.createElement('button');
-levelsButton.id='levels-btn';levelsButton.className='choice quiet';
-levelsButton.innerHTML='<svg class="icon"><use href="#i-map" /></svg><span>Levels</span>';
-levelsButton.onclick=()=>openLevelSelect();
-$('main-nav').append(levelsButton);
+/* ── THE MENU'S "LEVELS" ENTRY IS GONE WITH THE LEVELS ────────────────────
+   It was added so the 72-room atlas had an entry point that was not buried in
+   the pause menu. There is no atlas and there are no levels, so the entry was
+   left calling `openLevelSelect`, a function that no longer exists — which is a
+   ReferenceError on the FIRST line of menu setup, i.e. the game did not start.
+   The gallery of the six scenes is the Art book entry below, which is what the
+   atlas actually was: art, not a level picker. */
 /* ── "SCENES" DID NOT SAY WHAT IT WAS ─────────────────────────────────────
    The menu entry was one word next to GARAGE, and the word describes the
    BACKDROPS, not a game mode. A player reasonably asked "what is scenes in
    this menu". The entry now names the thing it opens. */
-const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes you unlock by clearing twelve levels each. Art, not gameplay.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
+const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes the run passes through, and the art that carries them.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
 for(const [id,name]of Object.entries({'start-btn':'play','manual-btn':'guide','options-btn':'settings','customize-btn':'shop','resume-btn':'play','pause-restart':'retry','pause-practice':'practice','pause-manual':'guide','pause-options':'settings','retry-btn':'retry','home-btn':'back','end-btn':'back'}))prependIcon($(id),name);
