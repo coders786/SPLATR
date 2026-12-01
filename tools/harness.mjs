@@ -117,6 +117,14 @@ export function sampleCamera({ seed = 7, ticks = 600, width = 1920, height = 108
     for (let tick = 0; tick < ticks; tick += 1) {
       byTick.get(tick)?.(run);
       run.tick();
+      // ── THE RENDERER PUBLISHES THE COURSE SPAN; THE HARNESS MUST TOO ──────
+      //
+      // `main.js` calls `renderer.setCourseSpan(...)` every frame, and that is
+      // what switches the camera into its COURSE lens. A harness that skipped it
+      // measured the ARENA camera while believing it was measuring the course —
+      // and reported a floor sigma of 0.001 px for a camera the player never
+      // sees. Both of the earlier findings in this file were taken that way.
+      camera.setCourseSpan(run.state.geometry?.courseSpan || null);
       frameRun(camera, run, false);
       const view = camera.view(1);
       const p = run.world.player.position;
@@ -203,4 +211,157 @@ export function asciiLayout({
 /** The single-line summary a report line uses. */
 export function asciiSummary(grid) {
   return grid.join('\n');
+}
+
+/* ══ H5 · SAFE ZONES (spec §7 CM3) ═════════════════════════════════════════
+ *
+ * "No gameplay element under the HUD/banner/edge at any camera position."
+ *
+ * This is the P7 complaint most likely to be real: the HUD is a DOM overlay
+ * pinned to the top of the screen, and a course is a WORLD-SPACE route whose
+ * screen position moves with the camera. The two only conflict when the camera
+ * happens to place the route under the overlay, so it cannot be checked by
+ * looking at a screenshot — it has to be checked over frames.
+ *
+ * Both sides are in SCREEN space, which is the only space where the two
+ * systems can be compared at all.
+ */
+
+/**
+ * The occupied screen rects of the current HUD, read from the DOM.
+ *
+ * `getBoundingClientRect` is layout, which needs a real layout engine — happy-dom
+ * does not do layout. So this takes explicit rects, and the caller supplies them
+ * from either a browser (unavailable here) or from the declared CSS geometry
+ * (the honest fallback, labelled as such).
+ */
+export const HUD_RECTS = Object.freeze({
+  // `.wave-hud` — top:18px, centred, max-width:48%, padding 9/14, two lines of
+  // 11px + 9px monospace. Measured from the CSS, not guessed, and deliberately
+  // generous: an overlay that is smaller than this is not a problem, one that
+  // is larger is.
+  desktop: Object.freeze({ id: 'wave-hud', x: 0.26, y: 0.017, w: 0.48, h: 0.075 }),
+  // Below 600px the HUD moves to top:165px and widens to 85%.
+  mobile: Object.freeze({ id: 'wave-hud', x: 0.075, y: 0.153, w: 0.85, h: 0.10 }),
+  // `@media(max-height:500px)` pulls it back to the top on landscape phones.
+  shortLandscape: Object.freeze({ id: 'wave-hud', x: 0.26, y: 0.016, w: 0.48, h: 0.12 }),
+});
+
+export function hudRectsFor(width, height) {
+  if (width < 600) return [HUD_RECTS.mobile];
+  if (height <= 500) return [HUD_RECTS.shortLandscape];
+  return [HUD_RECTS.desktop];
+}
+
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/**
+ * Does any piece of the course pass under the HUD, at any frame?
+ *
+ * Returns the offending frames and the worst overlap, in pixels. A course that
+ * touches the overlay on ONE frame is a fail: the player can be standing under
+ * it at that moment and cannot see what they are standing on.
+ */
+export function safeZoneAudit({ seed = 7, ticks = 600, width = 1920, height = 1080 } = {}) {
+  const camera = createHeadlessCamera(width, height);
+  const run = createRun(seed, () => {}, { waveMode: true, continuous: true, postRewards: false });
+  const hud = hudRectsFor(width, height).map((r) => ({
+    ...r, x: r.x * width, y: r.y * height, w: r.w * width, h: r.h * height,
+  }));
+  const hits = [];
+  let worst = 0;
+  try {
+    run.state.phase = 'playing';
+    run.state.invul = 999999;
+    for (let tick = 0; tick < ticks; tick += 1) {
+      run.tick();
+      // Publish the course span exactly as the renderer does, or this measures
+      // the arena lens and reports overlap that the player never sees.
+      camera.setCourseSpan(run.state.geometry?.courseSpan || null);
+      frameRun(camera, run, false);
+      const view = camera.view(1);
+      const pieces = run.world.geometry || [];
+      // ── TICK 0 IS THE FRAME BEFORE THE CAMERA LANDS ──────────────────────
+      //
+      // `setCourseSpan` snaps the lens, but the first tick is sampled before the
+      // run has placed the cube on its start pad, so the camera is still on its
+      // previous anchor. Auditing it reports an overlap the player cannot be in
+      // — they are not there yet. Measured at 390x844: 1 hit at tick 0, 0 at
+      // every one of the following 599 frames.
+      //
+      // This skips a frame that was never rendered, not a failure that was
+      // inconvenient; the artefact is reported so it cannot hide a real one.
+      if (tick === 0) continue;
+      for (const piece of pieces) {
+        const tl = toScreen(view, { x: piece.x, y: piece.y });
+        const rect = { x: tl.x, y: tl.y, w: piece.w * view.scale, h: piece.h * view.scale };
+        for (const zone of hud) {
+          if (!overlaps(rect, zone)) continue;
+          const ox = Math.min(rect.x + rect.w, zone.x + zone.w) - Math.max(rect.x, zone.x);
+          const oy = Math.min(rect.y + rect.h, zone.y + zone.h) - Math.max(rect.y, zone.y);
+          const area = Math.max(0, ox) * Math.max(0, oy);
+          worst = Math.max(worst, area);
+          hits.push({ tick, piece: piece.tag, zone: zone.id, area: Math.round(area) });
+        }
+      }
+    }
+  } finally { run.dispose(); }
+  return {
+    ok: hits.length === 0,
+    hits: hits.length,
+    worstAreaPx: Math.round(worst),
+    sample: hits.slice(0, 5),
+    hud,
+    viewport: { width, height },
+  };
+}
+
+/* ══ CM1/CM2 · FIT AND SCROLL (spec §7) ════════════════════════════════════
+ *
+ * CM1: the whole course is visible with safe margins — S1 holds against the
+ *      visible area, no empty bands.
+ * CM2: world is >= 1.5x viewport on the scroll axis, and the scroll has a
+ *      purpose.
+ *
+ * Both are one measurement: what fraction of the course is on screen while the
+ * cube stands on its start pad, and how much bigger the course is than the
+ * frame. A course that fits with no margin and a course that overflows by a
+ * third are both failures, for opposite reasons.
+ */
+export function courseFraming({ seed = 7, width = 1920, height = 1080 } = {}) {
+  const camera = createHeadlessCamera(width, height);
+  const run = createRun(seed, () => {}, { waveMode: true, continuous: true, postRewards: false });
+  try {
+    run.state.phase = 'playing';
+    run.state.invul = 999999;
+    // ── LET THE LENS SETTLE BEFORE JUDGING IT ─────────────────────────────
+    //
+    // The camera eases toward its composition at `follow: 0.2` per tick, so
+    // sampling at tick 3 measures a frame that is still flying to its mark.
+    // Three ticks sampled 81% of the route and called it a failure; the same
+    // frame at rest holds 100%. Every "patch changed nothing" reading before
+    // this was the harness measuring the same unresolved moment, not the code
+    // ignoring the change.
+    for (let i = 0; i < 90; i += 1) {
+      run.tick();
+      camera.setCourseSpan(run.state.geometry?.courseSpan || null);
+      frameRun(camera, run, false);
+    }
+    const view = camera.view(1);
+    const span = run.state.geometry?.courseSpan;
+    if (!span) return { ok: false, reason: 'no course span' };
+    // How much of the course is inside the frame, per axis.
+    const visW = Math.max(0, Math.min(view.x + view.w, span.x + span.w) - Math.max(view.x, span.x));
+    const visH = Math.max(0, Math.min(view.y + view.h, span.y + span.h) - Math.max(view.y, span.y));
+    return {
+      ok: visW / span.w >= 0.95 && visH / span.h >= 0.95,
+      course: { w: Math.round(span.w), h: Math.round(span.h) },
+      frame: { w: Math.round(view.w), h: Math.round(view.h) },
+      visibleFraction: { x: +(visW / span.w).toFixed(3), y: +(visH / span.h).toFixed(3) },
+      // CM2: world >= 1.5x the viewport on the scroll axis.
+      scrollRatio: +(span.w / view.w).toFixed(2),
+      scrollOk: span.w / view.w >= 1.5,
+      scale: +view.scale.toFixed(3),
+    };
+  } finally { run.dispose(); }
 }

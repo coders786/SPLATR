@@ -5430,13 +5430,39 @@ function createCamera() {
   // course lens frames the whole route, and its scale is derived from the route
   // itself — never guessed.
   let courseSpan = null;            // { x, y, w, h } of the authored course
+  /**
+   * Breathing room around the route, in world px.
+   *
+   * Named `coursePad` and NOT `pad`, because this file already has a module-level
+   * `function pad(c)` and a local `const pad` silently loses to it — every
+   * `pad * 2` became `NaN`, `fits` became false, and the held-course branch was
+   * dead code that read as live. See `courseScale` for what that cost.
+   */
+  const coursePad = 120;
+  /**
+   * The band at the top of the screen the HUD owns, as a fraction of height.
+   *
+   * Matches the CSS: 7.5% on desktop (`.wave-hud` at top:18px plus two lines of
+   * text), 26% on a landscape phone under 500 px tall (where `@media
+   * (max-height:500px)` makes the HUD proportionally much taller). Both the
+   * SCALE and the POSITION of a course frame respect it, because either one
+   * alone can still push content under the overlay.
+   */
+  function hudBandFraction() { return height <= 500 ? 0.26 : 0.075; }
   function courseScale() {
     if (!courseSpan) return null;
     // The pad gives the route breathing room at its two ends. 260 px each side
     // was too generous on a 2752 px course: it dropped the width fit to 0.44,
     // where the cube draws at 20 px. 120 px still clears the start/goal pads and
     // lifts the fit to 0.48.
-    const pad = 120;
+    // ── NOT `pad` ─────────────────────────────────────────────────────────
+    //
+    // This was `const pad = 120`. There is a module-level `function pad(c)` in
+    // this file, and the local `const` loses to it, so every `pad * 2` below was
+    // `NaN` — which silently made `fits` false, the held-course branch dead, and
+    // the whole "centre the frame on the route" intent unreachable. Measured:
+    // the frame settled 631 px left of the route centre and cropped 19% of the
+    // course while the code read as if it handled that case.
     // ── FIT THE ROUTE'S LENGTH, NOT ITS BOUNDING BOX ──────────────────────
     //
     // `Math.min` of the two axes CONTAINS the box, which is right for a poster
@@ -5453,9 +5479,27 @@ function createCamera() {
     //
     // A 0.46 floor keeps the cube legible on narrow viewports; below that the
     // route would not fit anyway and the lens falls back to containing it.
-    const widthFit = width / (courseSpan.w + pad * 2);
-    const contain = Math.min(widthFit, height / (courseSpan.h + pad * 2));
-    if (widthFit >= 0.46) return Math.min(widthFit, 1);
+    // ── CM3: FIT INSIDE THE USABLE VIEWPORT, NOT THE WHOLE SCREEN ──────────
+    //
+    // The fit used the full `height`, but the top of the screen belongs to the
+    // HUD (a DOM overlay pinned there). Measured on 1920x1080: the width fit is
+    // 1.385, which puts a course whose top is at world y=-592 onto screen y=22
+    // — and the HUD band is y=18..99. The plinth the first sector is gated on
+    // is drawn UNDER the overlay, which is exactly the §2 P7 complaint
+    // ("content clips under HUD/banner"). It reproduced at 1920x1080,
+    // 1366x768 and 844x390; 1024x768 and 390x844 happened to clear it because
+    // their width fit is already below the height fit.
+    //
+    // The reserved band is a FRACTION of the height, matching the CSS: 7.5% on
+    // desktop (`.wave-hud` at top:18px plus two lines), 26% on a short
+    // landscape phone (where the HUD is taller relative to the screen). The
+    // numbers are the HUD's own geometry, so a bigger HUD automatically
+    // reserves more.
+    const hudBand = hudBandFraction();
+    const usableH = height * (1 - hudBand);
+    const widthFit = width / (courseSpan.w + coursePad * 2);
+    const contain = Math.min(widthFit, usableH / (courseSpan.h + coursePad * 2));
+    if (widthFit >= 0.46) return Math.min(widthFit, usableH / (courseSpan.h + coursePad * 2), 1);
     // Narrow viewports (phones held upright) cannot fit a 2752 px line at any
     // legible scale, so they contain the box and accept the player travelling
     // through the route instead of seeing all of it. This is the only case
@@ -5520,10 +5564,37 @@ function createCamera() {
       // a full-width fit it contributes nothing and the whole course is held.
       const routeCX = courseSpan.x + courseSpan.w * 0.5;
       const travelled = (p.x - courseSpan.x) / courseSpan.w;      // 0..1
-      const cx = routeCX * 0.72 + p.x * 0.28 + (travelled - 0.5) * frameW * 0.22;
+      // ── CM1: WHEN THE WHOLE COURSE FITS, HOLD IT ──────────────────────────
+      //
+      // The follow term is worth having when the route is wider than the frame,
+      // because then something has to be cropped and the player's end is the
+      // right thing to keep. When the frame ALREADY contains the whole route,
+      // following can only push one end off screen: measured at 1920x1080 the
+      // frame sat 751 px left of centre and cropped 19% of the course — the
+      // GOAL end — while 511 px of empty space sat unused on the right. That is
+      // the §7 CM1 failure "S1 holds against the visible area / no empty bands".
+      //
+      // So: if the frame is wide enough for the route plus its margin, centre on
+      // the route and drop the follow entirely. Otherwise follow as before,
+      // weighted by travel.
+      const fits = frameW >= courseSpan.w + coursePad * 2;
+      const cx = fits
+        ? routeCX
+        : routeCX * 0.72 + p.x * 0.28 + (travelled - 0.5) * frameW * 0.22;
+      // ── THE FRAME SITS IN THE USABLE AREA, NOT THE WHOLE SCREEN ──────────
+      //
+      // Centring the frame on the route's centre pushes half the route into the
+      // top of the screen — which the HUD owns. Measured at 1920x1080 before
+      // this: the sector-1 course spans world y -592..192, so its top edge
+      // landed on screen y=22 against a HUD band of 18..99, and the gated
+      // plinth was drawn under the overlay (§2 P7).
+      //
+      // The frame is offset DOWN by half the reserved band, so the route centres
+      // inside the space that is actually visible. Everything above the band
+      // stays HUD; everything below is the route's.
       return {
         x: cx - frameW * 0.5 + lean.x - lead.x * frameW,
-        y: cy - frameH * 0.5 + lean.y - lead.y * frameH
+        y: cy - frameH * 0.5 + frameH * hudBandFraction() * 0.5 + lean.y - lead.y * frameH
       };
     }
     return {
@@ -5588,7 +5659,22 @@ function createCamera() {
           height / (base * zoom) * 0.14
         );
       }
-      const vw = width / (base * zoom), vh = height / (base * zoom), dzX = vw * CAMERA.deadzoneX, dzY = vh * CAMERA.deadzoneY, fallLead = v.y > 0 ? CAMERA.fallLead * Math.pow(clamp(v.y / CAMERA.fallLeadVy, 0, 1), 2) : 0, errX = d.x - x, errY = d.y + fallLead - y, dxIn = Math.abs(errX) <= dzX ? 0 : errX - Math.sign(errX) * dzX, dyIn = Math.abs(errY) <= dzY ? 0 : errY - Math.sign(errY) * dzY, dx = dxIn * CAMERA.follow * aimK, dy = dyIn * CAMERA.follow * aimK, dist = Math.hypot(dx, dy), cap = CAMERA.maxCamStepY, soft = cap * (1 - Math.exp(-dist * 1 / cap)), k = dist > 1e-6 ? Math.min(1, soft / dist) : 1;
+      const vw = width / (base * zoom), vh = height / (base * zoom);
+      // ── A HELD COURSE SHOT HAS NO DEADZONE ────────────────────────────────
+      //
+      // The deadzone is a FOLLOWING device: it stops the camera twitching at a
+      // target the player barely moved. On a course whose whole route is in
+      // frame the camera is not following anything — it is holding a fixed
+      // composition, so a deadzone makes it converge on a point that is NOT the
+      // target and stop. Measured at 1920x1080: the frame settled 631 px left of
+      // the route centre — 5% of a 2992 px frame per axis, three times over —
+      // and it stayed there, because the error sat inside the band forever.
+      //
+      // With the route held, the deadzone is zero and the camera reaches the
+      // composition it was given.
+      const routeHeldX = courseSpan && vw >= courseSpan.w + 240;
+      const vwDz = routeHeldX ? 0 : vw;
+      const dzX = vwDz * CAMERA.deadzoneX, dzY = vh * CAMERA.deadzoneY, fallLead = v.y > 0 ? CAMERA.fallLead * Math.pow(clamp(v.y / CAMERA.fallLeadVy, 0, 1), 2) : 0, errX = d.x - x, errY = d.y + fallLead - y, dxIn = Math.abs(errX) <= dzX ? 0 : errX - Math.sign(errX) * dzX, dyIn = Math.abs(errY) <= dzY ? 0 : errY - Math.sign(errY) * dzY, dx = dxIn * CAMERA.follow * aimK, dy = dyIn * CAMERA.follow * aimK, dist = Math.hypot(dx, dy), cap = CAMERA.maxCamStepY, soft = cap * (1 - Math.exp(-dist * 1 / cap)), k = dist > 1e-6 ? Math.min(1, soft / dist) : 1;
       const sx = dx * k, sy = dy * k, capX = CAMERA.maxStepXPx;
       x += Math.abs(sx) > capX ? Math.sign(sx) * capX : sx;
       y += sy;
@@ -5603,8 +5689,25 @@ function createCamera() {
       let netFired = false;
       const mx = vw * 0.16, my = vh * 0.16, netXCap = Math.max(CAMERA.maxStepXPx, Math.abs(v.x) * 1.15 + 2), netYCap = Math.max(CAMERA.maxCamStepY, Math.abs(v.y) * 1.15 + 2), toward = (cur, want, cap2) => Math.abs(want - cur) > cap2 ? cur + Math.sign(want - cur) * cap2 : want;
       netFired = false;
-      if (p.x < x + mx) x = toward(x, p.x - mx, netXCap), netFired = true;
-      else if (p.x > x + vw - mx) x = toward(x, p.x - (vw - mx), netXCap), netFired = true;
+      // ── THE SAFETY NET EXISTS TO CATCH A RUNAWAY, NOT TO REFRAME A COURSE ─
+      //
+      // The net drags the frame to keep the cube inside it. That is right in an
+      // arena, where the world is unbounded and losing the player is the only
+      // real risk. On a course whose WHOLE ROUTE IS ALREADY IN FRAME it is
+      // actively wrong: the cube stands on the start pad at the route's left
+      // edge, which is outside a 16% margin, so the net immediately pulls the
+      // frame 751 px left and crops the goal end off screen. Measured at
+      // 1920x1080: the course fit exactly (frame 2992 px, route 2752 + 240 pad)
+      // and 19% of it was still outside the frame.
+      //
+      // So when the frame holds the whole route, the cube cannot be lost and the
+      // net stands down. When the route is wider than the frame, the net is on
+      // exactly as before.
+      const routeHeld = courseSpan && vw >= courseSpan.w + 240;
+      if (!routeHeld) {
+        if (p.x < x + mx) x = toward(x, p.x - mx, netXCap), netFired = true;
+        else if (p.x > x + vw - mx) x = toward(x, p.x - (vw - mx), netXCap), netFired = true;
+      }
       // ── THE NET MUST KNOW THE ROUTE CLIMBS ────────────────────────────────
       //
       // The net pulls the player back inside a 16% margin on every edge. That
