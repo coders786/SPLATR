@@ -10,7 +10,7 @@ import {drawTrainingCard} from './art/splatr-art-engine.js';
  * be a lesson. The short labels are the only visible copy; the real encounter
  * is what teaches the detail after the card is chosen.
  */
-export const LESSON_CARD_COPY=Object.freeze({
+const LESSON_CARD_COPY=Object.freeze({
  slash:Object.freeze({title:'SLASH WINDOW',signal:'TIMING',move:'CUT'}),
  fang:Object.freeze({title:'FANG',signal:'CHARGE',move:'DODGE'}),
  pulse:Object.freeze({title:'PULSE',signal:'RING WAVE',move:'PARRY'}),

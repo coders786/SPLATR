@@ -32,7 +32,7 @@ export const debutLevel = (index) => index * SECTORS_PER_SCENE + 1;
 export const lockLine = (index) => `FURTHER IN · SCENE ${index + 1} ARRIVES AT SECTOR ${debutLevel(index)}`;
 
 /** How a scene's boss cadence reads on the card. */
-export const sceneBossLine = (index) => {
+const sceneBossLine = (index) => {
   const first = Array.from({ length: 40 }, (_, i) => debutLevel(index) + i).find(isBossSector);
   return `BOSS EVERY 5 SECTORS · FIRST AT ${first}`;
 };

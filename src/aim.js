@@ -60,7 +60,7 @@ export function panicWindow(run, pressed, motion = true) {
 
 /** 0.2 at full grip, eased over five wall ticks either side so the beat
  *  enters and leaves like a breath rather than a hard cut. */
-export function panicGrip(state) {
+function panicGrip(state) {
   if (!state.panicTicks) return 0;
   return Math.min(1, state.panicWarm / 5, state.panicTicks / 5);
 }

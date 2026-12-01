@@ -6,7 +6,7 @@ export const REPRISE=Object.freeze({length:140,samples:6,spacing:28,delay:12,wid
 const kinds=new Set(['fang','pulse','prism','fork','bastion','rift','well','crown','monolith']);
 export const repriseEligible=(e,allowBoss=false)=>!!e&&e.hp>0&&kinds.has(e.kind)&&!e.paper&&!e.tutorialProtected&&!e.tutorialTargetPlayer&&(!e.pinned||e.kind==='monolith')&&(e.kind!=='monolith'||allowBoss);
 /** Expanded closed AABBs stop the full replay lane, including grazing walls. */
-export function clipRepriseSegment(a,b,geometry=[],pad=REPRISE.width/2){
+function clipRepriseSegment(a,b,geometry=[],pad=REPRISE.width/2){
  let fraction=1;const dx=b.x-a.x,dy=b.y-a.y;
  for(const r of geometry){let lo=0,hi=1;for(const [k,d,size]of [['x',dx,'w'],['y',dy,'h']]){
   const min=r[k]-pad,max=r[k]+r[size]+pad;

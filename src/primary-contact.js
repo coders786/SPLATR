@@ -3,7 +3,7 @@
 import {primaryWidth} from './primary-width.js';
 import {sweepGeometry} from './slice-safe.js';
 export const SNIPER=Object.freeze({power:.9,width:.9,plates:1});
-export const EXTRA_PLATE_CAP=2;
+const EXTRA_PLATE_CAP=2;
 export function precisionShot(eyes,power=0,shot=0){
  const eligible=eyes==='sniper'&&Number.isFinite(power)&&power>=SNIPER.power;
  return {shot,power,eligible,spent:false,widthScale:eligible?SNIPER.width:1};

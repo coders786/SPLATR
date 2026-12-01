@@ -1,5 +1,5 @@
 /** Credits are per defeated full-size enemy, never per hit, fragment or speed. */
-export const ENEMY_CREDITS=Object.freeze({fang:2,prism:3,fork:3,bastion:4,crown:10,pulse:3,rift:4,well:4,monolith:25});
+const ENEMY_CREDITS=Object.freeze({fang:2,prism:3,fork:3,bastion:4,crown:10,pulse:3,rift:4,well:4,monolith:25});
 export const ENEMY_NAMES=Object.freeze({fang:'Fang',prism:'Prism',fork:'Fork',bastion:'Armor',crown:'Crown',pulse:'Pulse',rift:'Rift',well:'Well',fragment:'Fragments',monolith:'Monolith'});
 export function createKillLedger(){return {kills:0,credits:0,points:0,rows:{}};}
 export function recordEnemyReward(previous,{kind,small=false,paper=false,points=0,creditMultiplier=1}={}){

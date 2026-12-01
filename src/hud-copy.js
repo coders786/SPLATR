@@ -23,7 +23,7 @@ import {OVERDRIVE} from './flow.js';
  */
 
 /** The three names the old HUD used for the same escalation, collapsed. */
-export const RUSH_LABEL = 'RUSH';
+const RUSH_LABEL = 'RUSH';
 
 /**
  * The merged pace/hyper readout.
@@ -72,8 +72,7 @@ export function bossChargeReadout(pct, tier = 0) {
 }
 
 /** The four-second starter hint. One sentence, first kill retires it. */
-export const START_HINT = 'AIM & CLICK TO CUT';
-export const START_HINT_KILLS = 1;
+const START_HINT_KILLS = 1;
 
 /** The corner damage line's ceiling: four words. */
 export const DAMAGE_LINE_MAX_WORDS = 4;

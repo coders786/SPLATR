@@ -68,12 +68,6 @@ import { clamp } from './levels.js';
  */
 export const LANDLORD = Object.freeze({ every: 5, shareWithWarden: false });
 
-/** The landlord's first possible sector: the first boss slot the run reaches. */
-export function landlordFirst() {
-  for (let n = 1; n < 64; n += 1) if (landlordDue(n)) return n;
-  return LANDLORD.every;
-}
-
 /**
  * Does sector `number` raise the landlord?
  *

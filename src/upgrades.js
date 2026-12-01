@@ -235,9 +235,6 @@ export const UPGRADE_CATALOG = Object.freeze([
   }),
 ].map(Object.freeze));
 
-export const UPGRADES = UPGRADE_CATALOG;
-export const UPGRADE_POOL = UPGRADE_CATALOG;
-
 const byId = new Map(UPGRADE_CATALOG.map(x => [x.id, x]));
 
 /** Parse the short human trade-off language into a stable object. */
@@ -314,8 +311,6 @@ export function upgradePresentation(upgrade, context = {}) {
     accessibleName: source.title,
   });
 }
-export const presentUpgrade = upgradePresentation;
-export const deriveUpgradePresentation = upgradePresentation;
 
 function luckyVariant(source) {
   const fields = { ...(source.fields || {}) }, comparisons = source.comparisons.map(raw => ({ ...raw }));

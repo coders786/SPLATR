@@ -37,7 +37,7 @@ const LESSONS = [
  * was priced at 3% of a hat. One board of three lessons now pays close to a
  * cosmetic on its own.
  */
-export const LESSON_POINTS = 30;
+const LESSON_POINTS = 30;
 const learningQuests=LESSONS.flatMap(([category,kind,label,instruction,goals,target],step)=>goals.map((goal,variant)=>Object.freeze({id:`learn-${step}-${variant}`,category,tier:0,label,instruction,goal,kind,target,points:LESSON_POINTS,lesson:true,step:Math.floor(step/3)})));
 export const QUESTS = Object.freeze([
   ...learningQuests,

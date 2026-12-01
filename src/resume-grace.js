@@ -1,8 +1,8 @@
 // A pause is a wall-clock interruption, not simulation time. Freeze for the
 // reacquisition cue, then ramp the fixed-step clock up without changing the
 // physics step or borrowing the player's existing invulnerability.
-export const RESUME_HOLD_MS = 400;
-export const RESUME_RAMP_MS = 400;
+const RESUME_HOLD_MS = 400;
+const RESUME_RAMP_MS = 400;
 const rampIntegral = t => .1 * t + .9 * t * t * t / (3 * RESUME_RAMP_MS * RESUME_RAMP_MS);
 function integral(ms) {
   const t = Math.max(0, ms - RESUME_HOLD_MS);

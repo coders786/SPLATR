@@ -59,7 +59,7 @@ const raw={
 export const UI_ICONS=Object.freeze(Object.fromEntries(Object.entries(raw).map(([name,paths])=>[name,Object.freeze([...paths])])));
 export const BUFF_ICONS=Object.freeze({fleet:'speed',reach:'reach',breaker:'breaker',linger:'linger',bounty:'score',guard:'guard',barrier:'shield',comet:'rocket',cleaver:'hammer',duelist:'glass',bastion:'twinshield'});
 export const STAGE_ICONS=Object.freeze({pace:'speed',launch:'bolt',surge:'bank',recharge:'retry',breach:'breach',land:'land',complete:'check'});
-export function iconPaths(name){const paths=UI_ICONS[name];if(!paths)throw new RangeError(`Unknown UI icon: ${name}`);return paths.map((d,i)=>`<path d="${d}"${i?' stroke="var(--icon-accent,currentColor)"':''}/>`).join('');}
+function iconPaths(name){const paths=UI_ICONS[name];if(!paths)throw new RangeError(`Unknown UI icon: ${name}`);return paths.map((d,i)=>`<path d="${d}"${i?' stroke="var(--icon-accent,currentColor)"':''}/>`).join('');}
 export function iconMarkup(name){return `<svg class="ui-icon" data-ui-icon="${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${iconPaths(name)}</svg>`;}
 export function iconNode(name,doc=document){const host=doc.createElement('span');host.innerHTML=iconMarkup(name);return host.firstElementChild;}
 export function prependIcon(element,name){if(!element)return;element.querySelector(':scope > svg.ui-icon,:scope > svg.icon')?.remove();element.prepend(iconNode(name,element.ownerDocument));element.dataset.icon=name;}

@@ -24,7 +24,7 @@ import { placePlayer, stopPlayer } from '../src/physics.js';
 // secretly grow to achieve it.
 
 const sweep = (level, ticks = 900) => {
-  const run = createRun(7, () => {}, { waveMode: true, continuous: true, postRewards: false, startLevel: level });
+  const run = createRun(7, () => {}, { waveMode: true, continuous: true, postRewards: false, startSector: level });
   run.state.phase = 'playing'; run.state.invul = 999999;
   placePlayer(run.world, { x: -400, y: -190 }); stopPlayer(run.world);
   const acted = new Set(); const peakConcurrent = { value: 0 };
@@ -76,7 +76,7 @@ test('the concurrency budget did NOT grow to buy that fairness', () => {
 test('a body that has never acted is preferred over one that keeps acting', () => {
   // The direct form of the rule, independent of geometry: given two bodies in
   // range, the one with fewer turns taken must be chosen.
-  const run = createRun(7, () => {}, { waveMode: true, continuous: true, postRewards: false, startLevel: 1 });
+  const run = createRun(7, () => {}, { waveMode: true, continuous: true, postRewards: false, startSector: 1 });
   run.state.phase = 'playing'; run.state.invul = 999999;
   placePlayer(run.world, { x: 0, y: -190 }); stopPlayer(run.world);
   for (let i = 0; i < 30; i += 1) run.tick();

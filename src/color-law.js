@@ -87,7 +87,7 @@ export const BAND = Object.freeze({
 
 /** Minimum saturation before a colour is allowed to speak. A grey does not
  *  get to mean "safe" or "lethal"; it is scenery. */
-export const MIN_CHROMA = 0.28;
+const MIN_CHROMA = 0.28;
 
 /**
  * `#rrggbb` → `{r,g,b}` in 0..255. Tolerates the `#rgb` shorthand and a
@@ -172,7 +172,7 @@ export function isRewardKind(kind) {
  * Shown once, on the bottom-edge ticker, and never again (see `lawHint`).
  */
 export const LAW_HINT = 'GREEN CUTS · RED HURTS · GOLD PAYS';
-export const LAW_HINT_TICKS = 420;
+const LAW_HINT_TICKS = 420;
 
 /** The legend retires after the first few cuts, not on a timer alone: a player
  *  who has cut three things has been taught. */

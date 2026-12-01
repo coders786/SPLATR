@@ -318,7 +318,7 @@ export function boostPlayer(world, factor, ceiling) {
  *  remains for callers that need to re-assert a floor along the CURRENT
  *  heading without re-aiming. Returns the speed actually set.
  */
-export function holdSpeed(world, speed = 0) {
+function holdSpeed(world, speed = 0) {
   const v = world.player.velocity,
     len = Math.hypot(v.x, v.y);
   if (!Number.isFinite(len) || len < 0.001) return 0;

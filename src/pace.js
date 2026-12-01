@@ -152,16 +152,3 @@ export function assistRange(state, { focus = false, airborne = false } = {}) {
   return { corridor: focus ? width * 1.32 : airborne ? width * 1.18 : width, snap };
 }
 
-/** Document-level pacing for the camera. Zoom is pinned to 1: the old
- *  "widen to 0.75 while aiming" is what made aiming feel like a lurch. Only
- *  the lean-toward-travel term survives, and it is weaker than before. */
-export function lensWiden() {
-  return 0;
-}
-
-/** The held-focus zoom-out, which the brief asks for twice and the player
- *  asked to remove. Returns a constant 1: no dolly, no breathing room, no
- *  motion sickness. Kept as a function so a future veto is one edit. */
-export function lensScale() {
-  return 1;
-}

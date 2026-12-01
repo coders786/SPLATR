@@ -1,5 +1,5 @@
 /** Tail powers only. No render timers, particle sources or extra collision route. */
-export const SPECTRUM=Object.freeze({kills:3,cooldown:120});
+const SPECTRUM=Object.freeze({kills:3,cooldown:120});
 /** Retain 15% of ordinary steering LOSS, never multiply speed by 1.15.
  * Hyper and already stronger-than-normal (>1) bank retention keep ownership. */
 export function viperRetention(normal,{speed=0,hyper=false,enabled=true}={}){

@@ -32,7 +32,7 @@ export const HIT_FREEZE_TICKS = 2;
  *  clock and the gravity scale stay coupled to it, so the committed parabola
  *  survives the window instead of desyncing from it. */
 export const HIT_SLOW_TICKS = 15;
-export const HIT_SLOW_SCALE = 0.15;
+const HIT_SLOW_SCALE = 0.15;
 /** Screenspace rim flash after a hit. */
 export const HIT_RIM_TICKS = 36;
 /** CHUNK 2: how long the frame stays below real time, in ticks, measured from

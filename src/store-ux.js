@@ -231,7 +231,7 @@ export function primaryAction({ item, owned = false, equipped = false, coins = 0
  * should be asked in, and what each screen is FOR. Used by the UI to decide
  * what to show, and by the test to prove the shape.
  */
-export const SCREEN_QUESTION = Object.freeze({
+const SCREEN_QUESTION = Object.freeze({
   shelf: 'What can I get for this part of my build?',
   detail: 'What changes if I take it?',
   sandbox: 'Let me feel it before I commit.',

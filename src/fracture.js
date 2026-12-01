@@ -41,7 +41,7 @@ export function fractureTier(pct) {
 // tiers above: the sky begins cracking long before the warning tier does, so a
 // player who watches the horizon learns the number before the HUD shows the
 // word. Stages: 0 = clear plum twilight, 1 = 10%, 2 = 35%, 3 = 60%, 4 = 88%.
-export const FRACTURE_SKY = Object.freeze([
+const FRACTURE_SKY = Object.freeze([
   Object.freeze({ at: 0, label: 'CLEAR SKY' }),
   Object.freeze({ at: 10, label: 'HAZE' }),
   Object.freeze({ at: 35, label: 'CRACKED SKY' }),

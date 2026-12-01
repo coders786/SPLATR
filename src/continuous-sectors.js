@@ -40,16 +40,16 @@ const PLAYER_HALF = 23;
 //                    on here would stop the field at every clear (verified: the
 //                    run parked in `phase:'choose'` with no picker on screen).
 //   postRewards    — one auto-picked card per clear, no UI, no stop.
-export function createContinuousDirector({seed,world,combat,state,emit=()=>{},catalogRewards=false,postRewards=false,onUpgrade=null,onRush=null,startLevel=1}) {
+export function createContinuousDirector({seed,world,combat,state,emit=()=>{},catalogRewards=false,postRewards=false,onUpgrade=null,onRush=null,startAt=1}) {
  const cells=new Map(), arena=world.arena;
  // ── START LEVEL ──────────────────────────────────────────────────────────
  // The level select needs to put the player INTO a chosen level, not only at
- // level 1. `startLevel` is the number the director's own ladder would have
+ // level 1. `startAt` is the number the director's own ladder would have
  // reached, so every derived value (scene, local, lap, chapter, boss, kit)
  // is recomputed from it by the same functions a played run uses. Nothing is
  // spliced in or special-cased: `number` is seeded and the ladder takes it
  // from there, exactly like a run that walked there.
- const first=Math.max(1,Math.floor(Number(startLevel)||1));
+ const first=Math.max(1,Math.floor(Number(startAt)||1));
  // The scene follows from the level, so a run that STARTS at level 30 opens in
  // the right backdrop. Without this the renderer falls back to its twilight
  // default and a level select entry point would be visually wrong until the

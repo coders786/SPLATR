@@ -37,7 +37,7 @@ export const FULL_SCREEN_TELL = 48;
 /** Damage is 1 per hit, ever (F6). Wardens stagger instead of hitting twice. */
 export const MAX_DAMAGE = 1;
 /** Longest a verb may be, so the band cannot overflow (px, at 1x). */
-export const BAND_WIDTH = 44;
+const BAND_WIDTH = 44;
 
 /**
  * The counterplay a record must name (F10), and the input that performs it.

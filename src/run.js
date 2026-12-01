@@ -108,7 +108,7 @@ import { tierOf } from './motion.js';
  *  bot: chain resets to 0 collapsed score 10x; a cap of 3 leaves ordinary
  *  scoring intact while still requiring a fresh four-link run for hyper.
  */
-export const MISS_CAP = 3;
+const MISS_CAP = 3;
 
 /** The highest the ORDINARY rally ratchet may lift the speed ceiling.
  *
@@ -118,7 +118,7 @@ export const MISS_CAP = 3;
  *  temporary and the number can always come back down. Hyper is exempt -- it
  *  sets its own ceiling and drops it on exit.
  */
-export const RALLY_CEIL = 58;
+const RALLY_CEIL = 58;
 
 export const MAX_EDGE = 3,
   /** Ticks (~133 ms at 1x) during which the shape you just cut cannot hurt you. */
@@ -182,8 +182,6 @@ export const MAX_EDGE = 3,
 // the hyper ceiling are untouched, so the game still feels fast. What it buys
 // is time -- the field gets to exist in front of the player before they have
 // flown past it.
-export const MAX_ASCENT_VY = MOVEMENT.ascent;
-
 // ── THE VIEWPORT WATCHDOG ──────────────────────────────────────────────────
 //
 // A backstop, not the fix. The fix for the empty field was in levels.js (the
@@ -196,7 +194,7 @@ export const MAX_ASCENT_VY = MOVEMENT.ascent;
 // stream is forced to resync. Resyncing is the honest repair -- it rebuilds
 // cells relative to the player instead of inventing shapes, so the field the
 // player gets is the field the seed says belongs there.
-export const RAIL_SETTLE_VY = 1.2;
+const RAIL_SETTLE_VY = 1.2;
 
 export const EMPTY_WATCHDOG_TICKS = 90;
 export const WATCHDOG_REACH = 1800;
@@ -307,8 +305,6 @@ export const chainWindow = (chain) => Math.max(24, CHAIN_TIME - chain * 6);
  * here rather than inline so the behaviour can be asserted directly instead of
  * inferred from a 400-tick simulation that has to reproduce a floor.
  */
-export const MOVE_WINDOW = 12;
-
 /** Append one tick's displacement to the window and recompute the mean.
  *  Mean distance per TICK, not per second: every consumer already speaks in
  *  px/tick and the speed tiers are calibrated to that. */
@@ -350,7 +346,7 @@ export function ballisticAim(from, to, speed) {
  * projection. Keeping it pure makes the before/after card math and the active
  * run state use the same source of truth.
  */
-export function resolveUpgradeModifiers(owned = [], temporary = null) {
+function resolveUpgradeModifiers(owned = [], temporary = null) {
   const list = [...(Array.isArray(owned) ? owned : [])];
   if (temporary && !list.some(x => x?.id === temporary.id)) list.push(temporary);
   const out = {
@@ -391,14 +387,10 @@ export function resolveUpgradeModifiers(owned = [], temporary = null) {
   return Object.freeze(out);
 }
 
-export function upgradeHas(state, id) {
-  return !!state?.upgradeModifiers?.ids?.includes(id) || !!state?.upgrades?.some(x => x?.id === id);
-}
-
 export function createRun(
   seed,
   emit = () => {},
-  { warmup = false, staged = warmup, viewport = null, combatTrace = null, combatSourceTrace = null, equipment = null, waveMode = false, controlPractice = false, continuous = false, arena = null, fracturePct = 0, catalogRewards = false, postRewards = false, startLevel = 1 } = {},
+  { warmup = false, staged = warmup, viewport = null, combatTrace = null, combatSourceTrace = null, equipment = null, waveMode = false, controlPractice = false, continuous = false, arena = null, fracturePct = 0, catalogRewards = false, postRewards = false, startSector = 1 } = {},
 ) {
   // Stream the normal neighbourhood, but keep its other bodies off the
   // Hold the rest of the stream until the first live Fang is cut (or the
@@ -796,7 +788,7 @@ export function createRun(
   if(viewport)world.viewport={...viewport};
   // 6C stays opt-in: focused harnesses and future modes can request the
   // catalog, while ordinary gameplay keeps the 6B reward path unchanged.
-  const waveDirector=waveMode?(continuous?createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush,startLevel}):createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade})):null;
+  const waveDirector=waveMode?(continuous?createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush,startAt:startSector}):createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade})):null;
   if (!lesson && !waveMode) stream.sync(SPAWN, s.line);
   function nearest() {
     const p = world.player.position;

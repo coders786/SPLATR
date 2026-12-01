@@ -19,7 +19,7 @@ export const TEACHING_SCENARIOS=Object.freeze([
 // The original guided adapter remains available to old integrations and tests.
 // The shipped lesson dialog uses THE_WATCH below: it never pauses the real run
 // behind a NEXT button.
-export const TEACHING_STEPS=Object.freeze({
+const TEACHING_STEPS=Object.freeze({
  slash:[['launch','LAUNCH','Aim at a target and release. In slingshot mode, pull away and release; longer pulls launch harder. A launch briefly activates your blade.'],['cut','CUT','Cross a target before the slash ends. A cut extends the blade and returns Edge.'],['clear','FINISH','Cut all three targets. You can reset or skip a lesson at any time.']],
  fang:[['tell','WATCH THE WARNING','The pointed lane shows where Fang will charge. Its body is safe during the warning.'],['attack','WATCH THE CHARGE','The bright chevron marks the charging body. Only this active charge hurts on contact.'],['clear','TRY IT','Dodge the lane, then launch through Fang while your blade is active.']],
  pulse:[['tell','WATCH THE WIND-UP','Look for the concentric rings gathering around Pulse.'],['attack','WATCH THE RING','The expanding rim is dangerous; the space behind it is safe.'],['clear','TRY IT','Dodge the rim or early-parry it at the start of a dash, then cut Pulse.']],

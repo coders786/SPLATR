@@ -1161,7 +1161,7 @@ function restoreField({resume = true} = {}) {
 // twilight, which would paint the wrong backdrop for the first twelve levels.
 // Module scope: both start() and the music beat in safeStep() need it.
 function sceneOf(state) { return state.scene || sceneIdAt(state.wave?.number || 1); }
-function start({learningGround:learn=false,startLevel=1}={}) {
+function start({learningGround:learn=false,startSector=1}={}) {
   if(customize?.isOpen||controlPractice?.isOpen||teaching?.isOpen) return;
   delete game.dataset.frameFault;
   // CHUNK 7: a new run starts with a clean diagnostic slate, and says so.
@@ -1186,10 +1186,10 @@ function start({learningGround:learn=false,startLevel=1}={}) {
   // separate path: one auto-picked card per clear, no UI, no stop. Both flags
   // exist because one means "ask the player" and the other means "give it to
   // them". See src/post.js.
-  // THE LEVEL SELECT ENTRY POINT. `startLevel` is the number the director's own
+  // THE LEVEL SELECT ENTRY POINT. `startSector` is the number the director's own
   // ladder would have reached, so a chosen room is entered through exactly the
   // same path a played run arrives by: same scene, same kit, same boss slot.
-  else run = createRun(seed, event, {waveMode:true,continuous:true,catalogRewards:false,postRewards:true,viewport:renderer.questView(),equipment:customize?.snapshot(),combatTrace,fracturePct:fractureMirror,startLevel});
+  else run = createRun(seed, event, {waveMode:true,continuous:true,catalogRewards:false,postRewards:true,viewport:renderer.questView(),equipment:customize?.snapshot(),combatTrace,fracturePct:fractureMirror,startSector});
   // QA/debug handle: ?debug in the URL or riot.debug=1 in localStorage exposes
   // the live run to automated playtests. Never set for an ordinary player.
   if (new URLSearchParams(location.search).has('debug') || storage.get('debug', '0') === '1') window.__riot = run;

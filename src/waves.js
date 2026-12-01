@@ -33,7 +33,7 @@ export const WAVE_BUFFS=Object.freeze([
  {id:'guard',title:'SAFE EDGE',stat:'CUT GRACE +8',note:'More escape time after contact.',guard:8,category:'HANDLING'},
  {id:'barrier',title:'ONE-HIT WARD',stat:'BLOCK 1 HIT',note:'One otherwise damaging enemy hit is blocked next wave. No health is restored.',shield:1,category:'STAKES'},
 ].map(x=>Object.freeze(x)));
-export const waveBrief=encounterBrief;
+const waveBrief=encounterBrief;
 
 function retainUpgrade(state,buff){
  if(!buff?.fields)return false;

@@ -1,6 +1,6 @@
 /** Pure wave-bank recognition and steering. No physics/DOM/store imports.
  * Distances are world pixels, speeds px/nominal tick, time simulation ticks. */
-export const CLEAN_BANK = Object.freeze({travel:140,clearance:64,cooldown:24,corner:90,chainWindow:180,slowGrace:90,maxSteer:Math.PI/3});
+const CLEAN_BANK = Object.freeze({travel:140,clearance:64,cooldown:24,corner:90,chainWindow:180,slowGrace:90,maxSteer:Math.PI/3});
 export function createCleanBanks(){return {ticks:0,travel:0,away:true,armed:false,shot:0,total:0,chain:0,best:0,lastSide:null,lastAt:-Infinity,slow:0,flash:0,steered:false,retention:0};}
 export function steerBank(velocity,normal,aim){
  const speed=Math.hypot(velocity.x,velocity.y),n=Math.hypot(normal.x,normal.y),a=aim&&Math.hypot(aim.x,aim.y);

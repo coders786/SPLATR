@@ -116,7 +116,7 @@ export function freshSeed(last) {
 }
 export const bandAt = (y) => 1 + Math.floor(Math.max(0, -y) / BAND);
 const DISTRICTS = ['Undercut','Razor Belt','Black Circuit','Static Bloom','Dead Channel','Aftershock'];
-export const districtIndex = (seed, band) => (Math.max(1,Math.floor(band||1))-1)%DISTRICTS.length;
+const districtIndex = (seed, band) => (Math.max(1,Math.floor(band||1))-1)%DISTRICTS.length;
 export const district = (seed, band) => DISTRICTS[districtIndex(seed, band)];
 // Leave a clear lane BETWEEN formations, including across cell seams.
 // The long diagonal is a single stroke opportunity, not a cluster of foes.

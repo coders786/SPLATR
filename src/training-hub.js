@@ -40,10 +40,6 @@ export const TRAINING_DOORS = Object.freeze([
   }),
 ]);
 
-export function trainingDoors() {
-  return TRAINING_DOORS;
-}
-
 /** Build the hub into `host`. All three doors must have callbacks that exist —
  * an unhooked door renders disabled with the reason on its face, never a
  * button that silently does nothing. */

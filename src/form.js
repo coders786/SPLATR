@@ -80,7 +80,7 @@ export const GRADE_AT = Object.freeze([1.0, 1.7, 2.8]);
  *  events. Gating on a minimum sample is what stops the live readout from
  *  announcing a form the player has not actually played.
  */
-export const MIN_SAMPLE = Object.freeze({ dashes: 3, seconds: 6 });
+const MIN_SAMPLE = Object.freeze({ dashes: 3, seconds: 6 });
 
 export const FORMS = Object.freeze({
   weave: 'WEAVER',

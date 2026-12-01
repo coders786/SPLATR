@@ -107,5 +107,3 @@ export function diminishingRebound(arrival, {
 }
 
 // Descriptive aliases keep the pure rule easy to discover from tuning tools.
-export const reboundScale = diminishingRebound;
-export const diminishedRebound = diminishingRebound;
