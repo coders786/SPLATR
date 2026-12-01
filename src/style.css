@@ -3315,3 +3315,66 @@ body:has(#panel[open]) #hud {
 @media(prefers-reduced-motion:reduce){
   .atlas *{transition:none!important;animation:none!important}
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   §16 LEVEL COMPLETE — the staged result card
+   ══════════════════════════════════════════════════════════════════════════
+   Every value below is a CUSTOM PROPERTY the sequence writes each frame:
+   --lc-slide (0-1), --lc-opacity (0-1), --lc-flash, and data-* for discrete
+   beats. The CSS never decides WHEN anything happens (LC1/LC6); it only maps
+   the timeline's output to a transform. That is what makes reduced motion a
+   data change rather than a second code path.
+*/
+#result-page {
+  /* LC1 T+700: the card slides in from the bottom on transform+opacity only. */
+  transform: translateY(calc((1 - var(--lc-slide, 1)) * 26px));
+  opacity: var(--lc-opacity, 1);
+  transition: none; /* the sequence drives it; a CSS transition would fight it */
+}
+
+/* The flash. Capped at 25% alpha by the timeline (H5), so this is a plain
+   multiplier — the value has already been clamped where it is computed. */
+#result-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #fff;
+  opacity: var(--lc-flash, 0);
+  z-index: 4;
+}
+
+/* LC1 T+100: the counter flips to CLEARED. Text first, colour second. */
+#result-page[data-cleared='false'] #verdict { visibility: hidden; }
+
+/* LC1 T+900-1700: star rows stamp in sequence; UNEARNED STAY DIM, never absent,
+   so the card does not reshape while it is being read (LC2). */
+.result-star-rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px}
+.result-star-row{display:grid;grid-template-columns:64px 1fr;align-items:baseline;gap:8px;font-size:10px;letter-spacing:.06em}
+.result-star-row b{color:var(--dim);font-weight:400}
+.result-star-row span{color:#cfc6d8}
+.result-star-row[data-earned=false]{opacity:.38}
+.result-star-row[data-pending=true] span{font-style:italic;color:#8f98ab}
+/* Rows reveal against the stamp count, in order. */
+#result-page[data-stars-stamped='0'] .result-star-row:nth-child(2),
+#result-page[data-stars-stamped='0'] .result-star-row:nth-child(3),
+#result-page[data-stars-stamped='1'] .result-star-row:nth-child(3){opacity:.12}
+
+/* LC1 T+1200: NEXT is not pressable before the objective sequence is done.
+   A disabled button is skipped by Tab, which is what LC3's guard wants. */
+#next-course[disabled]{opacity:.35;cursor:not-allowed}
+#next-course{order:2}
+#retry-btn{order:1}
+#home-btn{order:3}
+
+/* LC5: the share line is a selectable string, hidden from AT (the same result
+   is announced by the live region). */
+.result-share{font-family:var(--mono);font-size:9px;color:var(--dim);word-break:break-all;margin:6px 0 0;user-select:all}
+
+/* LC6: reduced motion. The timeline already collapses to opacity ≤150 ms; this
+   stops the browser from adding its own motion on top. No information is
+   removed — only movement. */
+@media (prefers-reduced-motion: reduce) {
+  #result-page { transform: none !important; }
+  #result-page::before { display: none; }
+}

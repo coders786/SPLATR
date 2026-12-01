@@ -4,6 +4,8 @@ import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
 import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
 import { createAtlas } from './atlas-screen.js';
+import { continueTarget } from './atlas.js';
+import { createSequence, T as LC_T, starRows, nearMiss, focusTarget, shareText } from './level-complete.js';
 import {createCombatTrace} from './combat-trace.js';
 import {frameReport,createConsoleRing,captureConsole,CONSOLE_LINES} from './frame-report.js';
 import {createVisualTutorial,tutorialObjective,tutorialAnnouncement,tutorialWhy,TUTORIAL_LINES} from './visual-tutorial.js';
@@ -168,6 +170,52 @@ function buzz(ms) {
   if (opts.motion && navigator.userActivation?.hasBeenActive && navigator.vibrate)
     navigator.vibrate(ms);
 }
+/* ── §16: APPLY ONE FRAME OF THE SEQUENCE ─────────────────────────────────
+   The ONLY place the debrief's animation is decided. Everything here is read
+   from `stateAt(t)`, so the DOM never chooses when something happens — it
+   applies what the timeline says. LC6: reduced motion sends the same function
+   a collapsed state (opacity only, identical information) rather than taking a
+   different code path. */
+/**
+ * §16 LC3: a confirm press during the animation FINISHES it; the next press
+ * activates the focused button. Wired once, at capture, so it beats the
+ * buttons' own handlers — otherwise the first press would both finish the
+ * animation AND fire NEXT, which is the "second activates" rule inverted.
+ */
+function debriefPressGuard(e) {
+  if (!debrief || debrief.finished) return false;
+  if (page !== 'result') return false;
+  // Only confirm-ish keys and taps; not Tab, not Escape-that-closes.
+  const k = e.key;
+  const confirm = k == null || k === 'Enter' || k === ' ';
+  if (!confirm) return false;
+  debrief.finish();
+  applyDebrief(0);
+  e.preventDefault?.();
+  e.stopPropagation?.();
+  return true;
+}
+function applyDebrief(t) {
+  const st = debrief ? debrief.frame(t) : null;
+  if (!st) return;
+  const page = $('result-page');
+  if (!page) return;
+  // LC1 T+700: the card slides in (transform + opacity together).
+  page.style.setProperty('--lc-slide', String(st.slide));
+  page.style.setProperty('--lc-opacity', String(st.opacity));
+  page.style.setProperty('--lc-flash', String(st.flash));
+  // LC1 T+100: the counter flips to CLEARED.
+  page.dataset.cleared = String(st.cleared);
+  // LC1 T+900-1700: stars stamp one at a time; unearned stay dim (LC2).
+  page.dataset.starsStamped = String(st.starsStamped);
+  // LC1 T+1200: NEXT becomes enabled and focusable.
+  page.dataset.nextReady = String(st.nextEnabled);
+  const next = $('next-course');
+  if (next) { next.disabled = !st.nextEnabled; next.tabIndex = st.nextEnabled ? 0 : -1; }
+  // LC1 T+900-1500: the score counts up.
+  page.dataset.count = String(st.count);
+  if (st.done) page.dataset.sequence = 'done';
+}
 function record() {
   const s = run.state,
     record = s.score > best;
@@ -202,6 +250,14 @@ function record() {
     try { storage.set('bestLevel', bestLevel); } catch {}
   }
   setText('result-best-wave', two(bestLevel));
+  // ── §16 LC1 — AND SAVE FIRST ────────────────────────────────────────────
+  //
+  // `createSequence` fires 'save' at T+0 before anything else, and that beat is
+  // where the course record is written. So the flush below is not merely early,
+  // it is beat zero of the sequence, which is what LC1 asks for.
+  const attempts = (() => {
+    try { return Math.max(1, Math.floor(Number(storage.get('attempts', 0)) || 0) + 1); } catch { return 1; }
+  })();
   // ── THE COURSE RECORD (§14 PR1-3) ────────────────────────────────────────
   //
   // A continuous run is a chain of courses, so the result of one is: which
@@ -236,8 +292,55 @@ function record() {
     // first time they move it.
     const rec = completed >= 1 ? progression.get().courses[`s${String(Math.min(72, completed)).padStart(2, '0')}`] : null;
     const total = progression.get().totalStars;
-    setText('result-stars', completed >= 1 ? `${rec ? rec.stars : 0} / 3` : '— / 3');
     setText('result-total', `${total} / 216`);
+    // ── THE SEQUENCE ────────────────────────────────────────────────────────
+    // Everything that used to snap into place at once is now applied per frame
+    // by `applyDebrief`. The rows are computed HERE, once, from real numbers;
+    // the timeline only decides when each becomes visible.
+    const rows = starRows({ stars: rec ? rec.stars : (completed >= 1 ? 1 : 0), botsLive: false });
+    debrief = createSequence({
+      reduced: !opts.motion,
+      onBeat: (name, info) => {
+        if (name === 'save') { progression.flush(); return; }
+        // Stars stamp one at a time with the game's own tick, LC1's rising
+        // pitch, and nothing waits on audio (LC6).
+        if (name === 'stars') audio?.ui?.();
+        if (name === 'next') $('next-course')?.focus?.();
+        if (info.skipped) applyDebrief(1);   // a returning tab lands complete
+      },
+    });
+    debrief.start();
+    applyDebrief(0);
+    // The star rows, as DOM: a row that is not earned yet stays DIM rather than
+    // absent, so the card never reshapes while it is being read (LC2).
+    const mount = $('result-star-rows');
+    if (mount) {
+      mount.replaceChildren();
+      for (const row of rows) {
+        const li = document.createElement('li');
+        li.className = 'result-star-row';
+        li.dataset.star = row.id;
+        li.dataset.earned = String(row.earned);
+        li.dataset.pending = String(!!row.pending);
+        li.append(Object.assign(document.createElement('b'), { textContent: row.label }),
+          Object.assign(document.createElement('span'), { textContent: row.detail }));
+        mount.append(li);
+      }
+    }
+    // LC3: focus lands on NEXT, or on RETRY for a player who keeps bouncing off.
+    const target = focusTarget({ stars: rec ? rec.stars : 0, attempts });
+    $('result-focus-target').dataset.target = target;
+    // LC5: the share line, built from the real numbers.
+    const shareNode = $('result-share-line');
+    if (shareNode) {
+      shareNode.textContent = shareText({
+        route: courseId.replace(/^s0?/, (m) => (m === 's' ? '' : '')),
+        name: '', stars: rec ? rec.stars : 0,
+        slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
+        ticks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
+      }).replace(/ ·  · /, ' · ');
+    }
+    setText('result-stars', completed >= 1 ? `${rec ? rec.stars : 0} / 3` : '— / 3');
   } catch {}
   if (!progression.isAvailable()) setText('result-best-wave', `${two(bestLevel)} · not saving`);
   // ── CHUNK 2: THE DEBRIEF BANKS THE FRACTURE ─────────────────────────────
@@ -1414,16 +1517,23 @@ function open(next) {
   }
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
+  // §16 LC3: on the debrief the focus target is NEXT — or RETRY for a player
+  // who has already bounced off this course more than twice. Focusing RETRY
+  // unconditionally put the player in front of the button that REPEATS their
+  // failure. `result-focus-target` is filled in by record().
+  const resultTarget = next === 'result'
+    ? ($('result-focus-target')?.dataset.target === 'retry' ? 'retry-btn' : 'next-course')
+    : null;
   const n = $(
     next === 'pause'
       ? 'resume-btn'
       : next === 'result'
-        ? 'retry-btn'
+        ? resultTarget
         : next === 'manual'
           ? 'manual-back'
           : 'audio-opt',
   );
-  n.focus({ preventScroll: true });
+  n?.focus({ preventScroll: true });
   dirty = true;
 }
 function back() {
@@ -1443,7 +1553,34 @@ dialog.addEventListener('cancel', (e) => {
 });
 document.querySelectorAll('.back').forEach((b) => (b.onclick = back));
 $('start-btn').onclick = () => start();
+/* Capture phase on the dialog: the guard runs BEFORE any button handler, so a
+   press mid-animation never also activates the button under the finger. */
+addEventListener('keydown', (e) => { debriefPressGuard(e); }, true);
+addEventListener('pointerdown', (e) => { debriefPressGuard(e); }, true);
 $('retry-btn').onclick = () => start({learningGround:false});
+/* §16 LC2: NEXT goes to the course after this one — the same target the Atlas's
+   CONTINUE button would pick, so the two can never disagree about "next". If
+   the next course is sealed (a star gate), NEXT falls back to the Atlas, which
+   explains the seal rather than dropping the player into a course they cannot
+   play. */
+/**
+ * The course NEXT should go to.
+ *
+ * Deliberately the SAME function the Atlas's CONTINUE button uses, so the two
+ * can never point at different courses. Returns null when the next course is
+ * sealed, which sends NEXT to the Atlas to explain rather than to a wall.
+ */
+function continueTargetFromSave() {
+  const t = continueTarget(progression.get());
+  if (!t || !t.sector) return null;
+  return t.sector;
+}
+$('next-course').onclick = () => {
+  let sector = null;
+  try { sector = continueTargetFromSave(); } catch {}
+  if (sector) { start({learningGround:false, startSector:sector}); return; }
+  atlas.open($('next-course'));
+};
 $('home-btn').onclick = home;
 $('resume-btn').onclick = () => restoreField();
 $('pause-restart').onclick = () => start({learningGround:false});
@@ -1681,6 +1818,7 @@ function safe(fn, where) {
    another window" artefact. One clamp here covers all of them. */
 let lastFrameAt = 0;
 const MAX_FRAME_GAP_MS = 64;
+let lastDebriefAt = null;
 function frame(realNow) {
   if(disposedGame)return;
   const now = lastFrameAt && realNow - lastFrameAt > MAX_FRAME_GAP_MS
@@ -1691,6 +1829,16 @@ function frame(realNow) {
   try {
     if (document.hidden) return;
     safe(() => waveUI?.update(), 'waveUI.update');
+    // §16 LC1/LC6: the debrief advances on the SAME rAF that draws the game —
+    // one clock, as the spec requires. `MAX_FRAME_GAP_MS` above already clamps
+    // a returning tab; when the tab was hidden we SKIP rather than replay,
+    // because replaying 1.7 s of animation the player never saw is worse than
+    // landing on the finished card.
+    if (debrief && !debrief.finished) {
+      const dt = lastDebriefAt == null ? 0 : Math.max(0, Math.min(MAX_FRAME_GAP_MS, now - lastDebriefAt));
+      lastDebriefAt = now;
+      if (document.hidden) debrief.skipToEnd(); else applyDebrief(dt);
+    }
     safeStep(now);
   } finally {
     // ALWAYS reschedule: a frame that throws must not end the animation.
@@ -1849,6 +1997,13 @@ sceneGallery = createSceneGallery({
    It is a screen, not a modal: `data-open` swaps the layout, and the run hides
    it. `onPlay` launches the sector the card names, which `start()` already
    supports (`startSector`). */
+/* ── §16 THE LEVEL-COMPLETE SEQUENCE ─────────────────────────────────────
+   LC1 is a timeline of eight beats; LC6 forbids implementing it as a timer
+   chain. `createSequence` is a pure function of elapsed ms, so the debrief
+   plays out over 1.7 s, a hidden tab jumps to the end instead of replaying,
+   and — critically — SAVE is beat zero, so the progress flush happens before
+   a single pixel of animation. */
+let debrief = null;
 const atlas = createAtlas({
   progress: () => progression.get(),
   onPlay: (sector) => { atlas.close(); start({ startSector: sector }); },

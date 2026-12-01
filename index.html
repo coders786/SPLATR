@@ -414,7 +414,16 @@
               <div class="fracture-result-foot"><span class="fracture-tier">CALM</span><em class="fracture-gained">+0.0 THIS RUN</em></div>
             </div>
             <p id="run-record" class="keys"></p>
+            <!-- ── §16 LC2: THE RESULT CARD, STAGED ────────────────────────
+                 These three blocks are populated by `record()` from real
+                 numbers and revealed by `applyDebrief` per the LC1 timeline.
+                 A star row is NEVER removed when unearned — it goes dim — so
+                 the card does not reshape while it is being read. -->
+            <ul id="result-star-rows" class="result-star-rows" aria-label="Stars"></ul>
+            <p id="result-share-line" class="result-share" aria-hidden="true"></p>
+            <span id="result-focus-target" hidden></span>
             <button id="retry-btn" class="choice primary">New run <kbd>↵</kbd></button
+            ><button id="next-course" class="choice primary" disabled>Next course <kbd>▸</kbd></button
             ><button id="home-btn" class="choice quiet">Main menu</button>
           </div>
         </section>
