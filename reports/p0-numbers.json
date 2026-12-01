@@ -1,0 +1,214 @@
+{
+  "arena": {
+    "value": {
+      "x": -45000,
+      "y": -78000,
+      "w": 90000,
+      "h": 90000,
+      "thick": 150
+    },
+    "source": "CONST",
+    "note": "the shipped run arena (levels.js)"
+  },
+  "courseArena": {
+    "value": {
+      "x": -2400,
+      "y": -3300,
+      "w": 4800,
+      "h": 3600
+    },
+    "source": "CONST",
+    "note": "the box a course is authored in"
+  },
+  "courseBox": {
+    "value": {
+      "w": 2760,
+      "h": 2240
+    },
+    "source": "CONST",
+    "note": "the course itself, smaller than the arena"
+  },
+  "playerSize": {
+    "value": 46,
+    "source": "CONST",
+    "note": "the cube"
+  },
+  "cubeHalf": {
+    "value": 46,
+    "source": "CONST",
+    "note": "playerSize / 2 — the body radius"
+  },
+  "RNG": {
+    "value": 896,
+    "source": "CONST",
+    "note": "THE RULER: REACH.flat.maxRun — the longest legal authored run."
+  },
+  "reachTable": {
+    "value": {
+      "flat": {
+        "rise": 0,
+        "maxRun": 896,
+        "id": "EASY"
+      },
+      "up1": {
+        "rise": 320,
+        "maxRun": 640,
+        "id": "EASY"
+      },
+      "up2": {
+        "rise": 640,
+        "maxRun": 480,
+        "id": "SOLID"
+      },
+      "down": {
+        "rise": -320,
+        "maxRun": 960,
+        "id": "DROP"
+      }
+    },
+    "source": "CONST",
+    "note": "the shipped grade table, for reference"
+  },
+  "movement": {
+    "value": {
+      "maxSpeed": 42,
+      "maxPull": 176,
+      "gravityScale": 0.001,
+      "gravityY": 1.35,
+      "floorKick": 22,
+      "ascent": 26,
+      "fall": 10
+    },
+    "source": "CONST",
+    "note": "the movement contract every jump resolves against"
+  },
+  "HOP": {
+    "value": 320,
+    "source": "CONST",
+    "note": "one lattice hop"
+  },
+  "GRID": {
+    "value": 16,
+    "source": "CONST",
+    "note": "grid step"
+  },
+  "minPiece": {
+    "value": 48,
+    "source": "CONST",
+    "note": "nothing narrower is buildable"
+  },
+  "minGap": {
+    "value": 76,
+    "source": "CONST",
+    "note": "nothing narrower is passable"
+  },
+  "edgeMargin": {
+    "value": 180,
+    "source": "CONST",
+    "note": "outer band a course may not use"
+  },
+  "spawnZone": {
+    "value": {
+      "x": -320,
+      "y": -320,
+      "w": 640,
+      "h": 640
+    },
+    "source": "CONST",
+    "note": "kept clear at the start"
+  },
+  "envelope": {
+    "value": {
+      "22": {
+        "rise": 946,
+        "apexTicks": 68,
+        "reachAtApex": 1518,
+        "reachAtRest": 3683,
+        "legalRun": "beyond REACH"
+      },
+      "26": {
+        "rise": 946,
+        "apexTicks": 68,
+        "reachAtApex": 1794,
+        "reachAtRest": 4586,
+        "legalRun": "beyond REACH"
+      },
+      "176": {
+        "rise": 97,
+        "apexTicks": 15,
+        "reachAtApex": 665,
+        "reachAtRest": 5059,
+        "legalRun": "inside REACH"
+      },
+      "280": {
+        "rise": 67,
+        "apexTicks": 9,
+        "reachAtApex": 418,
+        "reachAtRest": 4747,
+        "legalRun": "inside REACH"
+      }
+    },
+    "source": "SIM",
+    "note": "the REAL physics.js world: rise and reach per launch speed"
+  },
+  "springRise": {
+    "value": 1167,
+    "source": "CONST",
+    "note": "a spring rises this far, measured against the trampoline"
+  },
+  "springRiseRatio": {
+    "value": 1.35,
+    "source": "CONST",
+    "note": "a VELOCITY ratio; rise goes with its square"
+  },
+  "anchorGain": {
+    "value": 6,
+    "source": "CONST",
+    "note": "speed granted per anchor pass"
+  },
+  "derived.clusterNear": {
+    "value": 538,
+    "source": "CONST",
+    "note": "D1 nearest target in a cluster"
+  },
+  "derived.clusterFar": {
+    "value": 851,
+    "source": "CONST",
+    "note": "D1 farthest target in a cluster"
+  },
+  "derived.gapMin": {
+    "value": 1075,
+    "source": "CONST",
+    "note": "D2 between-cluster gap, needs a bank"
+  },
+  "derived.gapMax": {
+    "value": 1792,
+    "source": "CONST",
+    "note": "D2 upper bound before it reads as dead space"
+  },
+  "derived.voidMax": {
+    "value": 1344,
+    "source": "CONST",
+    "note": "S4 largest allowed empty circle"
+  },
+  "derived.scaleM": {
+    "value": 896,
+    "source": "CONST",
+    "note": "K5 medium tier"
+  },
+  "derived.scaleL": {
+    "value": 2688,
+    "source": "CONST",
+    "note": "K5 large tier — a landmark candidate"
+  },
+  "derived.reactionTicks": {
+    "value": 21,
+    "source": "CONST",
+    "note": "M6: 0.35s at 60 ticks/s"
+  },
+  "derived.leadTicks": {
+    "value": 32,
+    "source": "CONST",
+    "note": "M6: 1.5x reaction — minimum visible warning"
+  }
+}
