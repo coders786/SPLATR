@@ -59,13 +59,17 @@ const raw = Buffer.byteLength(html);
 const gz = gzipSync(html, { level: 9 }).length;
 const br = brotliCompressSync(html, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length;
 
-// Today: 1442 / 516 / 437. Ceilings carry a small margin over the measurement
-// so a formatting change does not read as a size regression; C7 lowers them to
-// the targets once the split lands.
+// Today: 1420 / 510 / 431 (C1 removed the atlas and quest layers).
+//
+// Ceilings carry a small margin over the measurement so a formatting change does
+// not read as a size regression. C7 lowers them to the targets once the split
+// lands. Lowered here rather than left at C0's numbers: a ceiling that stays put
+// while the bundle shrinks is not a guard, it is slack that future work can
+// spend by accident.
 const CEILINGS = {
-  raw: 1480 * KiB,
-  gzip: 530 * KiB,
-  brotli: 450 * KiB,
+  raw: 1450 * KiB,
+  gzip: 522 * KiB,
+  brotli: 442 * KiB,
 };
 
 const measured = {

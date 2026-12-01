@@ -39,16 +39,23 @@ Last updated: 2026-12-01 · Branch: `arena/61896ff6-splatr`
 
 ## THE NUMBERS WE ARE MOVING (measured 2026-12-01, before any ship work)
 
-| metric | today | target |
-|---|---|---|
-| Bundle raw | 1,441 KiB | **≤ 900 KiB** |
-| Bundle gzip | 516 KiB | **≤ 300 KiB** |
-| Bundle brotli | 437 KiB | **≤ 250 KiB** |
-| First-load JS executed | ~1,095 KiB | **≤ 500 KiB** |
-| Source lines (`src/`) | 44,231 | **≤ 25,000** |
-| Unreachable modules | 24 files / 4,967 lines | **0** |
-| Repo size (excl. node_modules/.git) | 247 MB | **≤ 20 MB** |
-| Test files | 214 / 26,257 lines | match surviving code |
+| metric | at plan (C0) | after C1 | target |
+|---|---|---|---|
+| Bundle raw | 1,441 KiB | **1,420 KiB** | ≤ 900 KiB |
+| Bundle gzip | 516 KiB | **510 KiB** | ≤ 300 KiB |
+| Bundle brotli | 437 KiB | **431 KiB** | ≤ 250 KiB |
+| First-load JS executed | ~1,095 KiB | ~1,073 KiB | ≤ 500 KiB |
+| Source lines (`src/`) | 28,642 | **22,250** | ≤ 25,000 ✔ already met |
+| Unreachable modules | 23 files / 4,726 lines | **0** ✔ | 0 |
+| `src/` files | 157 | **137** | — |
+| Test files | 214 | **200** | match surviving code |
+| Probe score (deterministic) | 15,180 | **15,180** | must not drift |
+
+`src/` lines already beat the ≤ 25,000 target. **The bundle has NOT moved much**
+(1442 → 1420 KiB) because the deleted modules were never in it — they were
+unreachable, so Vite already tree-shook them away. **Deleting dead code does not
+shrink the download.** The download is the art engine; C6/C7 are where the real
+number moves.
 
 **Measured facts that constrain the plan** (do not re-derive, they are checked):
 
@@ -120,31 +127,104 @@ C7 lowers these to the targets.
 
 ---
 
-### [ ] C1 · DEMOLISH THE ATLAS LAYER
+### [x] C1 · DEMOLISH THE ATLAS LAYER
 
 Delete every file that exists only to serve courses/levels/atlas/stars.
 
-**Files to delete (verify each with the probe after):**
-`src/atlas.js`, `src/atlas-screen.js`, `src/level-complete.js`,
-`src/progression.js`, `src/marks.js`, `src/par.js`, `src/bots.js`,
-`src/par-data.js`, `src/blueprint.js`, `src/course.js`, `src/level-kit.js`,
-`src/level-geometry.js`, `src/continuous-sectors.js`,
-`tools/par.mjs`, `tools/blueprint.mjs`,
-`scripts/check-blueprint.mjs`, `reports/p3-baseline.json`, `reports/par.json`,
-and their tests.
+> **THE PLAN'S DELETE LIST WAS WRONG — corrected here after measuring.** The
+> list below was written from memory. A dependency trace from `main.js` on
+> 2026-12-01 showed **four of those files are load-bearing core**:
+>
+> | file | actually imported by | what it really provides |
+> |---|---|---|
+> | `level-geometry.js` | `physics.js` | `sweepObb` + spring/anchor constants |
+> | `continuous-sectors.js` | `run.js` | `createContinuousDirector` |
+> | `level-kit.js` | `run.js` | `HOP` |
+> | `course.js` | `endless.js` | `ELEMENTS` |
+>
+> Deleting them breaks the game. They are **renamed/reduced later** (C1b), not
+> deleted now.
+>
+> Likewise **`progression.js` owns `progress.v1`, a protected save key**, and
+> `main.js` uses it for the debrief's save beat and its best/total display.
+> Dropping it would drop a live key, which §3 forbids. It is **kept and
+> rewritten in C2** (procedural run + high score), not deleted here.
+
+**What is actually dead — measured, not guessed.** Reverse reachability from
+`main.js`: 156 modules, 133 reachable, **23 unreachable (4,726 lines)**, and
+every one of the 23 has **no live importer**. Three separate islands:
+
+| island | files | lines |
+|---|---|---|
+| **quest / deed / prize** | `quest-ui` 1099, `deeds` 1039, `deed-tracker` 463, `quests` 353, `piece-value` 191, `prize-settlement` 74 | **3,219** |
+| **atlas / blueprint** | `blueprint` 835 | **835** |
+| **bots / par** | `bots` 362, `par` 180, `par-data` 523 | **1,065** |
+| **compat shims** (3–4 lines each, 11 files) | `art`, `camera`, `bake`, `atmosphere`, `cut-ink`, `guide`, `guideboard`, `lab-scene`, `world-clip`, `field-guide`, `equipment-art` … | **~41** |
+| **solo** | `combat-source-trace` 79 | **79** |
+
+Quests are the surprising one: **`quest-ui.js` is imported by nothing**, the
+other five only import each other, and none of it reaches `dist/` or appears in
+`index.html`. It is a finished system that was never plugged in. 16 test files
+cover it, so **those tests go with it** — the code is not coming back, and the
+tests are not verifying the game, they are verifying a module the game cannot
+reach.
+
+**Files to delete (verified: no live importer):**
 
 **Also remove:**
-- [ ] the Atlas menu entry + `atlasButton` in `src/main.js`
-- [ ] the hash router (`#/atlas`, `#/play`) in `src/main.js`
-- [ ] the debrief star rows (`result-star-rows`, `result-share-line`,
+- [x] the Atlas menu entry + `atlasButton` in `src/main.js`
+- [x] the hash router (`#/atlas`, `#/play`) in `src/main.js`
+- [x] the debrief star rows (`result-star-rows`, `result-share-line`,
       `result-focus-target`) added in P4(c)
-- [ ] `check-blueprint` from the `npm run build` chain
+- [x] `check-blueprint` from the `npm run build` chain
 
 **KEEP:** the run-end screen itself — score, best, retry. Stars are gone; a run
 ends with a number.
 
-**PROOF:** `npm run probe` green + `grep -rc "atlas\|blueprint\|progression" src/` = 0.
-**Note:** *filled in when done.*
+**PROOF:** `npm run probe` green + `grep -rc "atlas\|blueprint" src/` = 0 outside
+comments.
+
+**DONE — measured 2026-12-01.** 24 modules and 14 tests deleted.
+
+| | before C1 | after C1 |
+|---|---|---|
+| `src/` files | 157 | **137** |
+| `src/` lines | 28,642 | **22,250** (−6,392) |
+| bundle raw | 1442 KiB | **1420 KiB** |
+| bundle gzip | 516 KiB | **510 KiB** |
+| tests | 1869 | **1680** (1626 pass, 0 fail) |
+
+What actually happened, versus what the plan said would happen:
+
+- **Four "atlas" files were core** (`level-geometry`, `continuous-sectors`,
+  `level-kit`, `course`) and were NOT deleted. See the corrected note above.
+- **`progression.js` was kept**, because `progress.v1` is a protected key. It
+  lost its star-deciding role and gained `recordRun()` + `runs`/`best` fields,
+  additively. A save written before this release parses with zeroed run fields;
+  a save written after keeps them. **Proven by three new tests** in
+  `test/progression.test.js`.
+- **23 dead modules came out, not the 18 the plan listed** — the quest island
+  (`quest-ui` 1099, `deeds` 1039, `deed-tracker` 463, `quests` 353,
+  `piece-value` 191, `prize-settlement` 74) was not on the list at all and was
+  the single biggest deletion.
+- **Four compat shims were load-bearing for the tests**, not for the game:
+  `src/art.js`, `camera.js`, `lab-scene.js` are imported by real art tests, so
+  they stayed. `equipment-art`, `equipment-source-context` and `world-clip` were
+  re-pointed to the engine's own `legacy_*` exports and deleted.
+- **Three tests were rewritten, not deleted**, because their assertions were
+  good and only their source moved: two art-import tests, and
+  `interactables.test.js`, which compared against `blueprint.SHIPPED_FAMILIES`
+  (deleted) and now asserts against the engine's own `INTERACTABLE_SPECS`.
+- **The debrief is now a number.** `record()` writes `runs`/`best` instead of
+  stars/par/share, the NEXT COURSE button is gone (it pointed at a course), and
+  `applyDebrief`'s focus rule collapsed to a constant — which also fixed a real
+  bug, since the old rule could land focus on a `disabled` button and leave the
+  dialog with no focusable control.
+- **The probe grew a run-end stage.** It retires the run, ticks, and asserts the
+  debrief wrote a total and that the star apparatus is *absent*. This is the code
+  C1 rewrote, so the probe now covers it instead of stopping at "600 frames ran".
+
+Ceilings lowered to 1450 / 522 / 442 (raw / gzip / brotli) to bank the win.
 
 ---
 

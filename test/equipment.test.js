@@ -5,7 +5,9 @@ import {createRun} from '../src/run.js';
 import Matter from 'matter-js';
 import {createCanvas} from '@napi-rs/canvas';
 import {cube} from '../src/art.js';
-import {drawEquipmentWorld,drawEquipmentSlash} from '../src/equipment-art.js';
+import { legacy_equipment_art } from '../src/art/splatr-art-engine.js';
+const { drawEquipmentWorld, drawEquipmentSlash } = legacy_equipment_art;
+
 
 test('equipment catalog: unique items and stable slot defaults',()=>{
   assert.equal(ITEMS.length,67);assert.equal(new Set(ITEMS.map(x=>x.id)).size,67);

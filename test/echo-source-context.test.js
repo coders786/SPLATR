@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {combatSourceContext} from '../src/combat-source-context.js';
 import {readFileSync} from 'node:fs';
-import {equipmentSourceContext} from '../src/equipment-source-context.js';
 import {createCombatSourceTrace} from '../src/combat-source-trace.js';
 import {ECHO_SCENARIOS, runEchoScenario} from './support/echo-source-scenarios.js';
 
@@ -24,11 +24,11 @@ for (const name of ECHO_SCENARIOS) {
 }
 for (const [prefix, kind] of [['core', 'core-echo'], ['upgrade', 'upgrade-echo']]) {
   test(`${kind}: immutable explicit context is distinct from Prism and the other echo`, () => {
-    const context = equipmentSourceContext(kind);
+    const context = combatSourceContext(kind);
     assert.deepEqual(context, {kind, fromShear: true, secondary: true, swordSource: null});
-    assert.equal(equipmentSourceContext(kind), context);
-    assert.notEqual(context, equipmentSourceContext('prism-needle'));
-    assert.notEqual(context, equipmentSourceContext(kind === 'core-echo' ? 'upgrade-echo' : 'core-echo'));
+    assert.equal(combatSourceContext(kind), context);
+    assert.notEqual(context, combatSourceContext('prism-needle'));
+    assert.notEqual(context, combatSourceContext(kind === 'core-echo' ? 'upgrade-echo' : 'core-echo'));
     assert.ok(Object.isFrozen(context));
     assert.throws(() => {context.secondary = false;}, TypeError);
   });

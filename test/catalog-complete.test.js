@@ -6,7 +6,9 @@ import {aimPull,horizontalCutWidth,nearestEquipmentTarget,EQUIPMENT_LIMITS} from
 import {createRun} from '../src/run.js';
 import {createCanvas} from '@napi-rs/canvas';
 import {cube} from '../src/art.js';
-import {drawEquipmentWorld,drawEquipmentSlash,drawEquipmentEffects} from '../src/equipment-art.js';
+import { legacy_equipment_art } from '../src/art/splatr-art-engine.js';
+const { drawEquipmentWorld, drawEquipmentSlash, drawEquipmentEffects } = legacy_equipment_art;
+
 import Matter from 'matter-js';
 
 test('complete catalog has exact expanded slot counts and every hybrid part is real',()=>{

@@ -42,19 +42,21 @@
 export const PROGRESS_KEY = 'progress.v1';
 export const PROGRESS_SCHEMA = 1;
 
-/** PR2: three stars per course, 72 courses. */
+/** PR2: three stars per course, 72 courses. Kept for the save shape only. */
 export const STARS_PER_COURSE = 3;
 export const COURSE_COUNT = 72;
 export const MAX_STARS = STARS_PER_COURSE * COURSE_COUNT;
 
 /**
- * The unlock rule lives in ONE place (`atlas.js`), not two.
+ * This module STORES; it does not decide what is unlocked.
  *
- * It used to be duplicated here as `unlocked(progress, slot, actStars)`, which
- * re-derived an act's cleared slots from course ids with a `% 12` that only
- * happened to be right. `atlas.js` owns the course layout, so it owns the rule;
- * this module only stores stars. Callers that want "is this open" should ask
- * `atlas.js`.
+ * The unlock rule used to live in `atlas.js`, and this comment used to point
+ * there, which is how a reader found out the file had been deleted. There is
+ * no unlock rule now: C1 removed the courses, the atlas that laid them out and
+ * the stars that gated them. `courses` and `totalStars` survive because they are
+ * part of a live save key (§3) and deleting them would drop data that belongs to
+ * the player — but nothing reads them to gate anything any more. The live
+ * numbers are `runs` and `best`.
  */
 
 const n = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
@@ -85,6 +87,15 @@ export function emptyProgress() {
     act: 1,
     // A one-time notice the UI shows when a save was migrated or reset (PR10).
     notice: null,
+    // ── RUNS (§3: ADDITIVE) ─────────────────────────────────────────────
+    //
+    // The game is scored per run now, so the document carries a run summary
+    // beside the course table. `courses` is untouched — a save written by an
+    // older build still parses, and a save written here still has every field
+    // that build expects. This is the additive half of the §3 rule, not a
+    // replacement of it.
+    runs: 0,
+    best: 0,
   };
 }
 
@@ -146,6 +157,12 @@ export function parseProgress(raw) {
 
   out.totalStars = totalStarsOf(out);
   out.act = n(doc.act) || 1;
+  // ── THE RUN SUMMARY (§3: additively) ────────────────────────────────────
+  // Absent in every save written before this release, so absent must mean zero
+  // rather than "drop it" — otherwise `recordRun` increments `undefined` on the
+  // first run after an upgrade and the count restarts at 1 forever.
+  out.runs = Math.max(0, n(doc.runs));
+  out.best = Math.max(0, n(doc.best));
   if (out.notice === null && doc.notice) out.notice = String(doc.notice);
   return out;
 }
@@ -283,6 +300,25 @@ export function createProgressStore(backend, { now = () => Date.now(), debounceM
       const changed = recordCourse(doc, id, result);
       schedule();
       return changed;
+    },
+    /**
+     * Record a finished run.
+     *
+     * Additive: `runs` counts them and `best` keeps the high score, which is the
+     * number the debrief and the menu read. Never throws on a partial object —
+     * a missing field is a zero, not an exception, because this is called from
+     * the run-end path where a throw would eat the debrief.
+     */
+    recordRun(result = {}) {
+      // A default parameter only covers `undefined`, not `null` — and this is
+      // called from the run-end path, where a throw would take the debrief with
+      // it. The docstring below promises it never throws; this makes that true.
+      if (!result || typeof result !== 'object') result = {};
+      const score = Math.max(0, Math.floor(Number(result.score) || 0));
+      doc.runs = Math.max(0, Math.floor(Number(doc.runs) || 0)) + 1;
+      if (score > (Number(doc.best) || 0)) doc.best = score;
+      schedule();
+      return { runs: doc.runs, best: doc.best };
     },
     /** Debounced save. */
     save() { schedule(); },

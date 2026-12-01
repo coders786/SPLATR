@@ -205,14 +205,19 @@ test('§10: placement is deterministic per seed but moves between seeds', () => 
   assert.notDeepEqual(a.pieces, c.pieces, 'but it must move the furniture');
 });
 
-test('§10: the interactable library is the one the blueprint advertises', async () => {
-  const bp = await import('../src/blueprint.js');
-  // `phase` in the blueprint is the design-level name for `phase_plate`.
-  const alias = { phase: 'phase_plate' };
-  for (const id of bp.SHIPPED_FAMILIES) {
-    const mapped = alias[id] ?? id;
-    if (mapped === 'plinth' || mapped === 'spring' || mapped === 'anchor' || mapped === 'cutter' || mapped === 'rail') continue;
-    assert.ok(isInteractable(mapped),
-      `the blueprint claims "${id}" ships, but the engine has no implementation for it`);
+test('§10: every interactable the library claims is actually usable by a course', async () => {
+  // This used to compare the engine against `blueprint.SHIPPED_FAMILIES`, a
+  // design-side list of intended families. The blueprint is deleted with the
+  // atlas layer, so that list has no home — and comparing TWO LISTS was always
+  // the weaker check. This asserts against the engine itself: every tag the
+  // registry publishes must be a tag the physics can resolve, or the registry
+  // is lying about itself.
+  const { INTERACTABLE_TAGS, INTERACTABLE_SPECS, isInteractable } = await import('../src/interactables.js');
+  assert.ok(INTERACTABLE_TAGS.length > 0, 'the interactable registry is empty');
+  for (const tag of INTERACTABLE_TAGS) {
+    assert.ok(isInteractable(tag), `registry publishes "${tag}" but denies it`);
+    assert.equal(typeof INTERACTABLE_SPECS[tag], 'object', `"${tag}" has no spec`);
   }
+  // And the other direction: a tag the registry does not publish is refused.
+  assert.equal(isInteractable('__not_a_tag__'), false, 'the registry accepts tags it does not publish');
 });

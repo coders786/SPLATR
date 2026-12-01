@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
-import { clipWorldToHUD } from '../src/world-clip.js';
+import { legacy_world_clip } from '../src/art/splatr-art-engine.js';
+const { clipWorldToHUD } = legacy_world_clip;
 
 for (const [w, h] of [
   [900, 730],

@@ -251,3 +251,45 @@ test('§3: progression uses ONE new key and touches no existing one', () => {
     ['riot.best', 'riot.bestLevel', 'riot.bestWave', `riot.${PROGRESS_KEY}`].sort(),
   );
 });
+
+// ── THE RUN SUMMARY (§3: additive) ─────────────────────────────────────────
+//
+// C1 replaced the star/course record on the debrief with a plain run number.
+// The save shape had to absorb that WITHOUT breaking the §3 promise: an old
+// save still parses, a new save keeps its fields, and the writer cannot throw.
+
+test('a save written before runs existed still parses, with zeroed fields', () => {
+  const old = JSON.stringify({
+    schema: 1,
+    courses: { s01: { stars: 2, seen: true } },
+    totalStars: 2,
+    act: 1,
+  });
+  const doc = parseProgress(old);
+  assert.equal(doc.runs, 0, 'absent runs must read as 0, not undefined');
+  assert.equal(doc.best, 0, 'absent best must read as 0, not undefined');
+  assert.equal(doc.totalStars, 2, 'and the old fields must survive untouched');
+  assert.equal(doc.notice, null, 'an older save is migrated, not flagged corrupt');
+});
+
+test('runs and best survive a round trip through storage', () => {
+  const saved = JSON.stringify({ schema: 1, courses: {}, totalStars: 0, act: 1, runs: 7, best: 9999 });
+  const doc = parseProgress(saved);
+  assert.equal(doc.runs, 7);
+  assert.equal(doc.best, 9999);
+});
+
+test('recordRun counts a run, keeps the high score, and never throws', () => {
+  const { backend } = fakeBackend({});
+  const s = createProgressStore(backend);
+  s.load();
+
+  assert.deepEqual(s.recordRun({ score: 500 }), { runs: 1, best: 500 });
+  // A WORSE run counts, and must not lower the best.
+  assert.deepEqual(s.recordRun({ score: 200 }), { runs: 2, best: 500 });
+  // Garbage in the run-end path is a zero, not an exception: a throw here would
+  // take the debrief with it.
+  assert.equal(s.recordRun(null).runs, 3);
+  assert.equal(s.recordRun({ score: -40 }).best, 500, 'a negative score cannot set a best');
+  assert.equal(s.recordRun({}).runs, 5);
+});

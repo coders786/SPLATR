@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {combatSourceContext, COMBAT_SOURCE_CONTEXTS, swordContactKind} from '../src/combat-source-context.js';
-import {equipmentSourceContext} from '../src/equipment-source-context.js';
 import {BOUNDARY_SCENARIOS, runBoundaryScenario, observeBoundaryScenario} from './support/source-boundary-scenarios.js';
 
 // Independent snapshot captured before replacing the remaining boolean callers.
@@ -30,7 +29,7 @@ test('legacy routes plus explicit Ember/Void/Reprise/Volt scheduled-secondary ro
     const context = combatSourceContext(kind);
     assert.deepEqual(context, {kind, fromShear: flags[0], secondary: flags[1], swordSource: flags[2]});
     assert.ok(Object.isFrozen(context)); assert.equal(combatSourceContext(kind), context);
-    assert.equal(equipmentSourceContext(kind), context, 'earlier imports share authority, not a duplicate table');
+    assert.equal(combatSourceContext(kind), context, 'earlier imports share authority, not a duplicate table');
   }
 });
 

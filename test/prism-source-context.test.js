@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {equipmentSourceContext} from '../src/equipment-source-context.js';
+import {combatSourceContext} from '../src/combat-source-context.js';
 import {createRun} from '../src/run.js';
 import {createCombatSourceTrace} from '../src/combat-source-trace.js';
 import {placePlayer, stopPlayer} from '../src/physics.js';
@@ -27,16 +27,16 @@ const hits = trace => trace.entries().filter(e => e.type === 'cut-result' && e.s
 const side = () => ({surface: 'rail', nx: 1, ny: 0, x: -350, y: -100, depth: 10});
 
 test('Prism has one immutable explicit context preserving the legacy contact flags', () => {
-  const context = equipmentSourceContext('prism-needle');
+  const context = combatSourceContext('prism-needle');
   assert.deepEqual(context, {kind: 'prism-needle', fromShear: true, secondary: true, swordSource: null});
-  assert.equal(equipmentSourceContext('prism-needle'), context, 'no per-hit policy allocation');
+  assert.equal(combatSourceContext('prism-needle'), context, 'no per-hit policy allocation');
   assert.ok(Object.isFrozen(context));
   assert.throws(() => {context.secondary = false;}, TypeError);
 });
 
 test('unknown or unmigrated kinds fail explicitly instead of becoming primary contacts', () => {
   for (const kind of [undefined, null, '', 'primary', 'sword-laser', 'coil-chain', 'Prism', '__proto__', 'constructor', {}, Symbol('needle')]) {
-    assert.throws(() => equipmentSourceContext(kind), RangeError);
+    assert.throws(() => combatSourceContext(kind), RangeError);
   }
 });
 

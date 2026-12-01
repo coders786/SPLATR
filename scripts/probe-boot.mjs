@@ -157,6 +157,13 @@ class Node {
   removeChild(n) { this.children = this.children.filter((c) => c !== n); n.parent = null; return n; }
   setAttributeNS(_ns, k, v) { this.setAttribute(k, v); }
   getBoundingClientRectTop() { return 0; }
+  // ── <dialog> ────────────────────────────────────────────────────────
+  // The debrief is a modal dialog; `open()` calls `showModal()` on it. Without
+  // these the run-end path throws before it can be inspected.
+  showModal() { this.open = true; this.attrs.open = ''; }
+  show() { this.open = true; this.attrs.open = ''; }
+  close(returnValue) { this.open = false; delete this.attrs.open; this.returnValue = returnValue ?? null; }
+  requestClose() { this.close(); }
   toggleAttribute(k, on) { if (on === undefined || on) this.setAttribute(k, ''); else this.removeAttribute(k); return !!on; }
   animate() { return { finished: Promise.resolve(), cancel() {}, finish() {}, play() {}, pause() {} }; }
   getAnimations() { return []; }
@@ -651,14 +658,47 @@ const play = (() => {
   } catch (e) {
     thrown = e;
   }
+  const score = run.state?.score ?? 0;
+
+  // ── END THE RUN AND READ THE DEBRIEF ────────────────────────────────────
+  //
+  // C1 rewrote the run-end path: the star rows, the share line and the NEXT
+  // COURSE button are gone, and the record is a plain number. A probe that
+  // stops at "600 frames ran" cannot see any of that, so it retires the run and
+  // reads what the debrief actually wrote. A crash here is the failure C1 was
+  // most likely to introduce and least likely to notice.
+  let debrief = null;
+  try {
+    run.retire?.();
+    // One frame is what the app's own loop would do next.
+    run.tick?.();
+    const page = byId.get('result-page');
+    const total = byId.get('result-total');
+    const stars = byId.get('result-stars');
+    const share = byId.get('result-share-line');
+    const rows = byId.get('result-star-rows');
+    debrief = {
+      phase: run.state?.phase ?? null,
+      pageCleared: page?.attrs?.['data-cleared'] ?? null,
+      total: total?._text ?? null,
+      // These three MUST be absent — the star apparatus is what C1 deletes.
+      starsPresent: !!stars,
+      sharePresent: !!share,
+      rowsPresent: !!rows,
+    };
+  } catch (e) {
+    thrown = thrown ?? e;
+  }
+
   return {
     ok: !thrown,
     reason: thrown ? `${thrown.message} | ${String(thrown.stack || '').split('\n')[1]?.trim() || ''}` : null,
     frames: 600,
     startScore: start,
     phaseBefore,
-    score: run.state?.score ?? 0,
+    score,
     phase: run.state?.phase ?? null,
+    debrief,
   };
 })();
 
@@ -687,6 +727,17 @@ if (missing.length) failures.push(`${missing.length} markup ids never became nod
 if (!play.ok) failures.push(`600-frame run failed: ${play.reason}`);
 else if (!(play.score > 0)) failures.push(`600-frame run scored ${play.score}; nothing happened`);
 if (!rendererAlive()) failures.push('renderer did not come up (main.js:97)');
+// ── THE RUN-END SCREEN ──────────────────────────────────────────────────
+// C1 deleted the star apparatus. If any of it comes back, this notices; if the
+// debrief stops writing its number, this notices that too.
+if (play.debrief) {
+  const d = play.debrief;
+  if (d.phase !== 'over') failures.push(`run did not end: phase ${d.phase}`);
+  if (d.total === null || d.total === '') failures.push('debrief wrote no run total');
+  if (d.starsPresent) failures.push('debrief still has a result-stars row');
+  if (d.sharePresent) failures.push('debrief still has a result-share-line');
+  if (d.rowsPresent) failures.push('debrief still has a result-star-rows mount');
+}
 for (const e of result.errors) failures.push(`runtime error during boot: ${e}`);
 
 // ── 6. THE REPORT ─────────────────────────────────────────────────────────
@@ -706,6 +757,7 @@ if (result.errors.length) {
   for (const e of result.errors) console.log(`  ${e}`);
 }
 if (play.ok) console.log(`played            ${play.frames} frames, score ${play.score}, phase ${play.phaseBefore}→${play.phase}`);
+if (play.debrief) console.log(`debrief           runs ${play.debrief.total ?? '?'}, cleared=${play.debrief.pageCleared ?? '?'}, star-apparatus=${play.debrief.starsPresent || play.debrief.rowsPresent || play.debrief.sharePresent ? 'PRESENT' : 'gone'}`);
 console.log(`written           ${out.replace(root + '/', '')}`);
 
 if (failures.length) {

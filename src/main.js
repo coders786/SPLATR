@@ -3,10 +3,7 @@ import {reactiveShellReadout} from './needle-phase.js';
 import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
 import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
-import { createAtlas } from './atlas-screen.js';
-import { parOf } from './atlas.js';
-import { continueTarget } from './atlas.js';
-import { createSequence, T as LC_T, starRows, nearMiss, focusTarget, shareText } from './level-complete.js';
+import { createSequence } from './level-complete.js';
 import {createCombatTrace} from './combat-trace.js';
 import {frameReport,createConsoleRing,captureConsole,CONSOLE_LINES} from './frame-report.js';
 import {createVisualTutorial,tutorialObjective,tutorialAnnouncement,tutorialWhy,TUTORIAL_LINES} from './visual-tutorial.js';
@@ -209,10 +206,12 @@ function applyDebrief(t) {
   page.dataset.cleared = String(st.cleared);
   // LC1 T+900-1700: stars stamp one at a time; unearned stay dim (LC2).
   page.dataset.starsStamped = String(st.starsStamped);
-  // LC1 T+1200: NEXT becomes enabled and focusable.
+  // LC1 T+1200: the card is finished arriving.
+  //
+  // This used to gate the NEXT COURSE button. There are no courses, so there is
+  // no button to gate; the beat is kept because `applyDebrief` still needs it to
+  // know when the card stops animating (`data-next-ready` is read by the CSS).
   page.dataset.nextReady = String(st.nextEnabled);
-  const next = $('next-course');
-  if (next) { next.disabled = !st.nextEnabled; next.tabIndex = st.nextEnabled ? 0 : -1; }
   // LC1 T+900-1500: the score counts up.
   page.dataset.count = String(st.count);
   if (st.done) page.dataset.sequence = 'done';
@@ -259,108 +258,38 @@ function record() {
   const attempts = (() => {
     try { return Math.max(1, Math.floor(Number(storage.get('attempts', 0)) || 0) + 1); } catch { return 1; }
   })();
-  // ── THE COURSE RECORD (§14 PR1-3) ────────────────────────────────────────
+  // ── THE RUN RECORD (§14 PR1-3) ──────────────────────────────────────────
   //
-  // A continuous run is a chain of courses, so the result of one is: which
-  // course it was, that it was CLEARED (reaching the sector the run started on
-  // at all means the previous course was left), how fast, and how cheaply.
-  // PAR and MARK need the H9 bots and the authored study cards, so they are
-  // passed as null here and recordCourse leaves those fields alone.
+  // A run is a number now. There are no courses to clear, no stars to earn and
+  // no par to beat, so the debrief shows what the run did and nothing else —
+  // SCORE and BEST. What survives from the old record is the part that was
+  // never about levels: the save beat. `createSequence` fires 'save' at T+0, so
+  // the progression flush still happens before a single pixel of animation, and
+  // `progress.v1` stays a live, written key rather than a key this release
+  // quietly stopped honouring.
   //
   // This must never be able to break the debrief: a save failure is a notice,
   // not an exception.
   try {
-    // ── WHICH COURSE DID THIS RUN ACTUALLY FINISH? ─────────────────────────
-    //
-    // `reached` is the sector the player DIED IN, not one they cleared. Band is
-    // a function of height climbed (`bandAt(-s.peak)`), so standing in band N
-    // is proof that band N-1 was traversed — and dying in band 1 is proof that
-    // nothing was cleared at all. Crediting `reached` awarded the first
-    // course's star to anyone who died on the spawn platform.
-    const completed = Math.floor(Number(s.band) || 1) - 1;
-    if (completed >= 1) {
-      const courseId = `s${String(Math.min(72, completed)).padStart(2, '0')}`;
-      progression.complete(courseId, {
-        // CLEAR is always the first star; PAR is the second, and only when the
-        // course has a measured par the run actually beat (PR2/M25).
-        stars: parMet ? 2 : 1,
-        clearTicks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
-        slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
-        charges: Math.max(0, Math.floor(Number(s.edge) || 0)),
-      });
-      progression.flush();            // PR10: immediate flush on course complete
-    }
-    // Read back what is on disk and show it. On a run that cleared nothing the
-    // row still reads, so the player learns the shape of the number before the
-    // first time they move it.
-    const rec = completed >= 1 ? progression.get().courses[`s${String(Math.min(72, completed)).padStart(2, '0')}`] : null;
-    const total = progression.get().totalStars;
-    setText('result-total', `${total} / 216`);
-    // ── THE SEQUENCE ────────────────────────────────────────────────────────
-    // Everything that used to snap into place at once is now applied per frame
-    // by `applyDebrief`. The rows are computed HERE, once, from real numbers;
-    // the timeline only decides when each becomes visible.
-    // ── §16 PR2: THE PAR STAR, WHEN IT IS ACTUALLY MEASURED ───────────────
-    //
-    // H9 now exists, so a course with a measured par can award its ★★ honestly.
-    // A course the bot could not settle still says "not yet live" — the star is
-    // not withheld to be mysterious, it is withheld because nothing measured it.
-    const parRowData = parForSector(completed);
-    const dashes = Math.max(0, Math.floor(Number(s.shots) || 0));
-    const parMet = parRowData != null && completed >= 1 && dashes <= parRowData.value;
-    const starCount = Math.max(
-      rec ? rec.stars : (completed >= 1 ? 1 : 0),
-      parMet ? 2 : 0,
-    );
-    const rows = starRows({
-      stars: starCount,
-      slashes: dashes,
-      par: parRowData ? parRowData.value : null,
-      botsLive: parRowData != null,
+    const cleared = Math.floor(Number(s.band) || 1) - 1;
+    progression.recordRun({
+      score: Math.max(0, Math.floor(Number(s.score) || 0)),
+      band: cleared,
+      ticks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
+      slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
     });
+    const total = progression.get().runs;
+    setText('result-total', String(total));
     debrief = createSequence({
       reduced: !opts.motion,
       onBeat: (name, info) => {
         if (name === 'save') { progression.flush(); return; }
-        // Stars stamp one at a time with the game's own tick, LC1's rising
-        // pitch, and nothing waits on audio (LC6).
         if (name === 'stars') audio?.ui?.();
-        if (name === 'next') $('next-course')?.focus?.();
-        if (info.skipped) applyDebrief(1);   // a returning tab lands complete
+        if (info.skipped) applyDebrief(1);
       },
     });
     debrief.start();
     applyDebrief(0);
-    // The star rows, as DOM: a row that is not earned yet stays DIM rather than
-    // absent, so the card never reshapes while it is being read (LC2).
-    const mount = $('result-star-rows');
-    if (mount) {
-      mount.replaceChildren();
-      for (const row of rows) {
-        const li = document.createElement('li');
-        li.className = 'result-star-row';
-        li.dataset.star = row.id;
-        li.dataset.earned = String(row.earned);
-        li.dataset.pending = String(!!row.pending);
-        li.append(Object.assign(document.createElement('b'), { textContent: row.label }),
-          Object.assign(document.createElement('span'), { textContent: row.detail }));
-        mount.append(li);
-      }
-    }
-    // LC3: focus lands on NEXT, or on RETRY for a player who keeps bouncing off.
-    const target = focusTarget({ stars: rec ? rec.stars : 0, attempts });
-    $('result-focus-target').dataset.target = target;
-    // LC5: the share line, built from the real numbers.
-    const shareNode = $('result-share-line');
-    if (shareNode) {
-      shareNode.textContent = shareText({
-        route: courseId.replace(/^s0?/, (m) => (m === 's' ? '' : '')),
-        name: '', stars: rec ? rec.stars : 0,
-        slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
-        ticks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
-      }).replace(/ ·  · /, ' · ');
-    }
-    setText('result-stars', completed >= 1 ? `${rec ? rec.stars : 0} / 3` : '— / 3');
   } catch {}
   if (!progression.isAvailable()) setText('result-best-wave', `${two(bestLevel)} · not saving`);
   // ── CHUNK 2: THE DEBRIEF BANKS THE FRACTURE ─────────────────────────────
@@ -1537,13 +1466,13 @@ function open(next) {
   }
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
-  // §16 LC3: on the debrief the focus target is NEXT — or RETRY for a player
-  // who has already bounced off this course more than twice. Focusing RETRY
-  // unconditionally put the player in front of the button that REPEATS their
-  // failure. `result-focus-target` is filled in by record().
-  const resultTarget = next === 'result'
-    ? ($('result-focus-target')?.dataset.target === 'retry' ? 'retry-btn' : 'next-course')
-    : null;
+  // §16 LC3: the debrief has ONE action — another run. When the courses and
+  // their NEXT button went, the focus rule that chose between them went too;
+  // there is nothing left to choose, so the target is a constant. This also
+  // fixes a real bug the old rule carried: focusing RETRY on a player who kept
+  // dying put them in front of the button that repeats the failure, and NEXT
+  // could be `disabled`, which produced a dialog with no focusable control.
+  const resultTarget = next === 'result' ? 'retry-btn' : null;
   const n = $(
     next === 'pause'
       ? 'resume-btn'
@@ -1596,21 +1525,6 @@ $('retry-btn').onclick = () => start({learningGround:false});
  * Reads the same generated table the Atlas reads, so the number on the card and
  * the number on the course page cannot disagree.
  */
-function parForSector(sector) {
-  if (!(sector >= 1)) return null;
-  try { return parOf(sector); } catch { return null; }
-}
-function continueTargetFromSave() {
-  const t = continueTarget(progression.get());
-  if (!t || !t.sector) return null;
-  return t.sector;
-}
-$('next-course').onclick = () => {
-  let sector = null;
-  try { sector = continueTargetFromSave(); } catch {}
-  if (sector) { start({learningGround:false, startSector:sector}); return; }
-  atlas.open($('next-course'));
-};
 $('home-btn').onclick = home;
 $('resume-btn').onclick = () => restoreField();
 $('pause-restart').onclick = () => start({learningGround:false});
@@ -2017,16 +1931,13 @@ sceneGallery = createSceneGallery({
    left calling `openLevelSelect`, a function that no longer exists — which is a
    ReferenceError on the FIRST line of menu setup, i.e. the game did not start.
    The gallery of the six scenes is the Art book entry below, which is what the
-   atlas actually was: art, not a level picker. */
+   atlas actually was: art, not a level picker. The screen itself, its route,
+   and the progression record it read are deleted: a run is started from the
+   menu, and there is nothing to select. */
 /* ── "SCENES" DID NOT SAY WHAT IT WAS ─────────────────────────────────────
    The menu entry was one word next to GARAGE, and the word describes the
    BACKDROPS, not a game mode. A player reasonably asked "what is scenes in
    this menu". The entry now names the thing it opens. */
-/* ── §15 THE ATLAS ───────────────────────────────────────────────────────
-   The level select the game deleted, rebuilt on top of the progression record.
-   It is a screen, not a modal: `data-open` swaps the layout, and the run hides
-   it. `onPlay` launches the sector the card names, which `start()` already
-   supports (`startSector`). */
 /* ── §16 THE LEVEL-COMPLETE SEQUENCE ─────────────────────────────────────
    LC1 is a timeline of eight beats; LC6 forbids implementing it as a timer
    chain. `createSequence` is a pure function of elapsed ms, so the debrief
@@ -2034,38 +1945,6 @@ sceneGallery = createSceneGallery({
    and — critically — SAVE is beat zero, so the progress flush happens before
    a single pixel of animation. */
 let debrief = null;
-const atlas = createAtlas({
-  progress: () => progression.get(),
-  onPlay: (sector) => { atlas.close(); start({ startSector: sector }); },
-  motion: () => opts.motion,
-  onRoute: (hash) => { try { if (location.hash !== hash) history.replaceState(null, '', hash); } catch {} },
-});
-document.body.append(atlas.root);
-const atlasButton=document.createElement('button');
-atlasButton.id='atlas-btn';atlasButton.className='choice primary';atlasButton.textContent='Atlas';
-atlasButton.title='All six acts, seventy-two courses, and every star you have earned.';
-atlasButton.onclick=()=>{atlas.open(atlasButton);};
-$('main-nav').insertBefore(atlasButton,$('main-nav').firstChild);
-/* U7: the hash is the address of a screen. A deep link lands on the atlas with
-   that course selected; anything unrecognised falls back to the atlas rather
-   than to a blank page. */
-function routeFromHash(){
-  const h=String(location.hash||'');
-  const m=/^#\/play\/(\d{1,2})-(\d{1,2})$/.exec(h);
-  if(m){
-    // A refresh on #/play/... must NOT start a run from a stale URL; U7 says it
-    // redirects to the atlas with the course selected.
-    atlas.open(atlasButton);
-    atlas.syncFromHash();
-    return;
-  }
-  if(/^#\/atlas/.test(h)){ atlas.open(atlasButton); return; }
-  atlas.close();
-}
-addEventListener('hashchange',routeFromHash);
-/* U1: page load goes to the Atlas, with one dominant CONTINUE, so load->playing
-   is two inputs (CONTINUE, then PLAY/tap). A deep-linked returner skips it. */
-if(!devMode&&!location.hash) { /* menu stays; the Atlas button is the first entry */ }
 const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes the run passes through, and the art that carries them.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
@@ -2079,7 +1958,7 @@ function disposeGame(){
   if(disposedGame)return;disposedGame=true;cancelAnimationFrame(raf);raf=0;clearTimeout(blurTimer);
   for(const timer of [hitTimer,kickTimer,flareTimer,fractureGainTimer,fractureSurgeTimer])clearTimeout(timer);
   input.dispose();if(tutorial)tutorial.dispose();else run?.dispose();
-  customize?.dispose();sceneGallery?.dispose();atlas?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
+  customize?.dispose();sceneGallery?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
 }
 window.addEventListener('pagehide',e=>{audio.setSuspended('page',true);if(!e.persisted)disposeGame();});
 window.addEventListener('pageshow',e=>{if(e.persisted){audio.setSuspended('page',false);clock.reset();lastFrameAt=0;dirty=true;}});
