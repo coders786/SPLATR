@@ -44,6 +44,7 @@
  */
 
 import { HOP, GRID, EDGE_MARGIN, makePiece, snap } from './level-kit.js';
+import { shapeAt } from './endless.js';
 
 /**
  * ── A COURSE HAS ITS OWN SIZE ───────────────────────────────────────────────
@@ -145,19 +146,23 @@ export const ELEMENTS = Object.freeze([
     lesson: 'Everything the act taught, in sequence.' }),
 ]);
 
-/** The element a local level unlocks. Levels 1-2 spine, 3-4 rail, and so on. */
-export function elementAt(local) {
-  const n = Math.max(1, Math.min(12, Number(local) | 0));
-  let found = ELEMENTS[0];
-  for (const el of ELEMENTS) if (n >= el.unlockAt) found = el;
-  return found;
-}
-
-/** Every element the level is allowed to use — the vocabulary so far, never less. */
-export function vocabularyAt(local) {
-  const n = Math.max(1, Math.min(12, Number(local) | 0));
-  return ELEMENTS.filter((el) => n >= el.unlockAt);
-}
+// ── `elementAt` AND `vocabularyAt` USED TO LIVE HERE ────────────────────────
+//
+// They were a second, quietly different copy of the endless rule. This one
+// clamped to 12 (`Math.min(12, ...)`) because a course was twelve levels long,
+// and its `elementAt` returned the LAST element at or below the level instead
+// of cycling — so at sector 13 it said `crucible` where `endless.js` said
+// `spine`, and nothing noticed because the only caller that mattered was the
+// course builder, which was clamped with it.
+//
+// The consequence was not theoretical: `courseShape` returned `local: 12` for
+// every sector past 12, so sectors 13, 24, 60 and 200 built the IDENTICAL course
+// — same climb, same hot tail, same element. An endless run went visually and
+// mechanically flat one minute in. Depth now feeds the shape unclamped and the
+// vocabulary comes from `endless.js`, which is the only copy.
+//
+// The two names are kept as delegations because callers import them from here.
+export { elementAt, vocabularyAt } from './endless.js';
 
 /**
  * ── THE SHAPE OF AN ACT ─────────────────────────────────────────────────────
@@ -171,22 +176,25 @@ export function vocabularyAt(local) {
  * levels, exactly as asked.
  */
 export function courseShape(local) {
-  const n = Math.max(1, Math.min(12, Number(local) | 0));
-  const element = elementAt(n);
-  // ── DIFFICULTY IS THE GRADE MIX, NOT THE NODE COUNT ──────────────────────
+  const n = Math.max(1, Number(local) | 0);
+  // The element and the vocabulary are `endless.js`'s to decide; this function
+  // only turns depth into a BUILD. `shapeAt` already saturates the climb and the
+  // run finitely (a 2752 px course box cannot carry a seventh legal hop), so
+  // past the saturation point the course stops growing — by design, and with
+  // the threat carrying the difficulty instead of an illegal jump.
+  const shape = shapeAt(n);
+  // A lane is a fixed width. Measured: a legal hop carries at most 896 px
+  // (HOP*2.8) and a two-hop climb only 480, so a course MUST have between 5 and
+  // 9 nodes to cross the lane — hop count is not a free difficulty dial, and the
+  // first version's "4 hops at level 1" demanded 1032 px jumps that nothing in
+  // the kit can make.
   //
-  // A lane is a fixed 4440 px wide. Measured: a legal hop carries at most
-  // 896 px (HOP*2.8) and a two-hop climb only 480. So a course MUST have
-  // between 5 and 9 nodes to cross the lane — hop count is not a free
-  // difficulty dial, and the first version's "4 hops at level 1" demanded
-  // 1032 px jumps that nothing in the kit can make.
-  //
-  // What escalates instead is the CLIMB: how much of the route is spent going
-  // up on the hard grade. That is legible in the silhouette (a staircase
-  // versus a sawtooth) and it is what the player actually feels.
-  const climb = 1 + Math.floor((n - 1) * 0.55);   // 1 .. 7 hard climbs
-  const hotTail = n <= 4 ? 0 : n <= 8 ? 1 : n <= 10 ? 2 : 3;
-  return Object.freeze({ local: n, element, climb, hotTail });
+  // What escalates instead is the GRADE: how much of the route is spent going up
+  // on the hard slope. That is legible in the silhouette (a staircase versus a
+  // sawtooth) and it is what the player feels.
+  const climb = 1 + Math.floor((shape.climb - 2) * 0.9);         // 1 .. 5 hard climbs
+  const hotTail = shape.run <= 4 ? 0 : shape.run <= 6 ? 1 : shape.run <= 7 ? 2 : 3;
+  return Object.freeze({ local: n, element: shape.element, climb, hotTail });
 }
 
 /**

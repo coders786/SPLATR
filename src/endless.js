@@ -45,12 +45,12 @@ import { ELEMENTS } from './course.js';
 
 /** The six palettes, in the order a run travels them. */
 export const SCENES = Object.freeze([
-  Object.freeze({ id: 'twilight', name: 'TWILIGHT' }),
-  Object.freeze({ id: 'tokyo', name: 'NEON' }),
-  Object.freeze({ id: 'foundry', name: 'FOUNDRY' }),
-  Object.freeze({ id: 'manga', name: 'MANGA' }),
-  Object.freeze({ id: 'synth', name: 'SYNTH' }),
-  Object.freeze({ id: 'void', name: 'VOID' }),
+  Object.freeze({ id: 'twilight', name: 'TWILIGHT', blurb: 'The masters. Floor, rail, ceiling, brake.' }),
+  Object.freeze({ id: 'tokyo', name: 'NEON', blurb: 'Moving rails. The bank vector goes relative.' }),
+  Object.freeze({ id: 'foundry', name: 'FOUNDRY', blurb: 'The floor travels. The kick still gives 640.' }),
+  Object.freeze({ id: 'manga', name: 'MANGA', blurb: 'Speed lines. The level pushes a legal line.' }),
+  Object.freeze({ id: 'synth', name: 'SYNTH', blurb: 'Rails that blink out on a period.' }),
+  Object.freeze({ id: 'void', name: 'VOID', blurb: 'No floor. Survive without the universal escape.' }),
 ]);
 
 /** Sectors per scene, and sectors per element. Design constants, not a ladder. */

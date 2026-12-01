@@ -28,7 +28,7 @@ import { overlapsHUD } from './radar.js';
 import { createShopWallet } from './shop-wallet.js';
 import { createRoundRewardUI } from './round-reward-ui.js';
 import { createRun, CHAIN_TIME, HYPER } from './run.js';
-import { sceneFor } from './level-plan.js';
+import { sceneIdAt, nameAt } from './endless.js';
 import { createSceneGallery } from './scene-gallery.js';
 import { drawWorldIdentity } from './art/splatr-art-engine.js';
 import { readForm, formLabel, GRADE_AT, GRADE_MARK, nextRank } from './form.js';
@@ -40,8 +40,6 @@ import { createAudio } from './audio.js';
 import { createPokiBridge } from './poki.js';
 import { freshSeed, openingFacing } from './levels.js';
 import { TYPES, SPECIES } from './shapes.js';
-import { createLevelSelect, progressFrom } from './level-select.js';
-import { TOTAL_LEVELS } from './level-plan.js';
 import { drawStrokePrint } from './print.js';
 import { SPEEDS, setSpeed, speedIndexOf, speed } from './pace.js';
 import { TIERS } from './motion.js';
@@ -1162,7 +1160,7 @@ function restoreField({resume = true} = {}) {
 // undefined. Derive the scene from the level number instead of defaulting to
 // twilight, which would paint the wrong backdrop for the first twelve levels.
 // Module scope: both start() and the music beat in safeStep() need it.
-function sceneOf(state) { return state.scene || sceneFor(state.wave?.number || 1).id; }
+function sceneOf(state) { return state.scene || sceneIdAt(state.wave?.number || 1); }
 function start({learningGround:learn=false,startLevel=1}={}) {
   if(customize?.isOpen||controlPractice?.isOpen||teaching?.isOpen) return;
   delete game.dataset.frameFault;
@@ -1437,35 +1435,19 @@ $('skip-room').onclick = () => {
 $('pause-btn').onclick = () => {
   if (active() || (resumeGrace.active && !dialog.open)) { pauseCause = 'paused'; open('pause'); }
 };
-// ── LEVEL SELECT ─────────────────────────────────────────────────────────
-// Progress is the furthest level a run has REACHED, stored as `bestLevel`.
-// It is read once per open, so clearing a level and coming back here shows the
-// new room without a reload.
-const levelSelectProgress = () => {
-  let best = 0;
-  try { best = Math.max(0, Math.floor(Number(storage.get('bestLevel', 0)) || 0)); } catch { best = 0; }
-  // `bestLevel` is the furthest level REACHED, which is exactly what the select
-  // needs. A fresh profile has reached level 1, not zero.
-  return best || 1;
-};
-function openLevelSelect() {
-  // Rebuild the data each open rather than mutating a cached copy: the whole
-  // point of coming back here is that the programme has moved on.
-  const fresh = createLevelSelect({
-    reached: levelSelectProgress(),
-    motion: () => opts.motion !== false,
-    onStart: (level) => {
-      fresh.destroy();
-      if (dialog.open) dialog.close();
-      start({ startLevel: level });
-    },
-  });
-  document.querySelector('#game')?.append(fresh.dialog) ?? document.body.append(fresh.dialog);
-  fresh.open();
-}
+// ── THE ATLAS IS GONE ────────────────────────────────────────────────────
+//
+// There was a seventy-two-card level select here: `createLevelSelect` built a
+// map of six acts, twelve sealed rooms each, and `start({ startLevel })` dropped
+// you into the one you picked. None of it survives the endless run. You cannot
+// pick a level that does not exist, and there is nothing to unlock.
+//
+// The pause entry stays because the button is in the DOM and a dead button is
+// worse than a repurposed one: it now says how deep you are and starts nothing.
 $('pause-level-select').onclick = () => {
   if (dialog.open) dialog.close();
-  openLevelSelect();
+  const depth = run?.state?.wave?.number || 1;
+  say(`SECTOR ${depth} — ${nameAt(depth)}. There are no levels to pick; the run goes until you fall.`);
 };
 $('manual-btn').onclick = $('pause-manual').onclick = () => open('manual');
 $('options-btn').onclick = $('pause-options').onclick = () => open('options');

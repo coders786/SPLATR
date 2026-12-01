@@ -4,7 +4,6 @@ import {safeSpawn,inViewport} from './spawn-space.js';
 import Matter from 'matter-js';
 import { TYPES, TAU } from './shapes.js';
 import { clamp, PLAYER_SIZE, ARENA as DEFAULT_ARENA } from './levels.js';
-import { levelLocal } from './level-plan.js';
 import {enemyAttackZone} from './art/splatr-art-engine.js';
 // CHUNK 4: the attack contract and the fairness constitution. The table itself
 // lives in enemy-kit.js so it is data, not code scattered through this file;
@@ -703,10 +702,11 @@ export function createCombat(world, tell = () => {}, onBoss = null) {
   function move(dt, difficulty) {
     if(!(dt>0)||!Number.isFinite(dt))return;
     const player=world.player,p=player.position,m=Math.min(1.38,1+(difficulty-1)*.055);
-    // CHUNK 4: the beat is the LEVEL's window (Part 5.6), so the difficulty
-    // curve is one the designer chose rather than one that happens. `difficulty`
-    // is the run's level number, so `local` is its 1..12 index inside the scene.
-    const local=levelLocal(difficulty);
+    // CHUNK 4: the beat is the run's own window, so the difficulty curve is one
+    // the designer chose rather than one that happens. (`difficulty` used to be
+    // turned into a 1..12 "local" index here; the value was never read, because
+    // the beat below is computed from speed and the sector's stored `cap`. The
+    // index and its import are gone with the level table.)
     // The WINDOW is how long one turn holds the beat. The plan's numbers (96/72/
     // 60) describe spacing BETWEEN turns for a director that opens several at
     // once; with `turnBudget` capping simultaneity, applying them as the beat

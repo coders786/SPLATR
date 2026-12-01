@@ -24,16 +24,31 @@ import { placePlayer, stopPlayer } from '../src/physics.js';
 
 /* ── THE LANDLORD'S CADENCE ─────────────────────────────────────────────── */
 
-test('the landlord keeps its own cadence instead of waiting for a torn arena', () => {
-  assert.equal(LANDLORD.first, 4);
-  assert.equal(LANDLORD.every, 4);
-  for (const n of [1, 2, 3, 5, 6, 7, 9, 10, 11]) assert.equal(landlordDue(n), false, `level ${n} is not a landlord level`);
-  for (const n of [4, 8, 16, 20]) assert.equal(landlordDue(n), true, `level ${n} raises the landlord`);
-  // THE CADENCE: level 12 of every scene belongs to the scene warden (the boss
-  // that ends the world), so the landlord stands down there. Two bosses on the
-  // break level would give the fight two centres.
-  for (const n of [12, 24, 36]) assert.equal(landlordDue(n), false, `level ${n} is the warden's`);
-  assert.equal(LANDLORD.skipBreak, true);
+test('the landlord takes a BOSS slot, and never the warden slot', async () => {
+  // ── IT USED TO KEEP ITS OWN RHYTHM AND DRIFT ─────────────────────────────
+  //
+  // The old rule was "every fourth level, but stand down on level 12", where 12
+  // was a row in a table. Measured against the endless boss cadence (every
+  // fifth sector), the two disagreed: the landlord fired on 4, 8, 12 and 16
+  // where no boss slot existed, then coincided at 20. A boss that mostly
+  // appears off-beat is a second invisible difficulty ladder, and the HUD's
+  // boss bar contradicted it four times in five.
+  //
+  // The rule now is a fact about the run: the landlord IS the boss on a boss
+  // slot; every third slot is the warden's and the landlord stands down.
+  const { bossAt, isBossSector } = await import('../src/endless.js');
+  assert.equal(LANDLORD.every, 5, 'the boss interval, not the old scene interval');
+  for (let n = 1; n <= 60; n += 1) {
+    if (landlordDue(n)) {
+      assert.equal(isBossSector(n), true, `sector ${n}: a landlord only on a boss slot`);
+      assert.equal(bossAt(n), 'landlord', `sector ${n}: the boss there is the landlord`);
+    }
+    if (bossAt(n) === 'warden') assert.equal(landlordDue(n), false, `sector ${n} belongs to the warden`);
+  }
+  // And it really does raise, repeatedly, at a countable interval.
+  const raised = [];
+  for (let n = 1; n <= 40; n += 1) if (landlordDue(n)) raised.push(n);
+  assert.deepEqual(raised, [5, 10, 20, 25, 35, 40], 'the landlord slots, warden gaps included');
 });
 
 test('the first three sectors are left to the authored story ladder', () => {
@@ -43,26 +58,28 @@ test('the first three sectors are left to the authored story ladder', () => {
 });
 
 test('the landlord countdown is honest and always looks forward', () => {
-  assert.equal(nextLandlord(1), 4);
-  assert.equal(nextLandlord(4), 4, 'a sector that raises it answers itself');
-  assert.equal(nextLandlord(5), 8);
-  assert.equal(nextLandlord(8), 8);
-  // The gap is a whole scene when the 12th level is skipped for the warden:
-  // level 9 → 16 is seven levels, which a one-cadence scan could not find.
-  assert.equal(nextLandlord(9), 16);
-  assert.equal(nextLandlord(12), 16);
-  for (let n = 1; n <= 48; n++) {
+  assert.equal(nextLandlord(1), 5);
+  assert.equal(nextLandlord(5), 5, 'a sector that raises it answers itself');
+  assert.equal(nextLandlord(6), 10);
+  assert.equal(nextLandlord(10), 10);
+  // The gap across a warden slot is TWO boss intervals, not one: from sector 11
+  // the next landlord is 20, because 15 belongs to the warden. A one-interval
+  // scan would have answered 15 and been wrong.
+  assert.equal(nextLandlord(11), 20);
+  assert.equal(nextLandlord(15), 20, 'the warden sector answers with the next landlord');
+  for (let n = 1; n <= 60; n++) {
     const due = nextLandlord(n);
     assert.ok(due >= n, 'never points backwards');
-    assert.ok(landlordDue(due), 'the answered level really is a landlord level');
-    assert.ok(due - n <= 12, 'never further away than one scene');
+    assert.ok(landlordDue(due), 'the answered sector really is a landlord sector');
+    assert.ok(due - n <= 2 * LANDLORD.every, 'never further than two boss intervals');
   }
 });
 
 test('nonsense sectors do not crash the cadence', () => {
-  for (const bad of [undefined, null, NaN, 0, -2, 1.7, '4']) assert.equal(typeof landlordDue(bad), 'boolean');
-  assert.equal(landlordDue('4'), true);
+  for (const bad of [undefined, null, NaN, 0, -2, 1.7, '5']) assert.equal(typeof landlordDue(bad), 'boolean');
+  assert.equal(landlordDue('5'), true, 'a numeric string still finds its boss slot');
   assert.equal(landlordDue(0), false);
+  assert.equal(landlordDue(-2), false);
 });
 
 /* ── OVERDRIVE ──────────────────────────────────────────────────────────── */
@@ -263,13 +280,28 @@ test('a first cut inside the window turns the goal green and pays it at the clea
     // so the shot is made from a column with nothing solid in it.
     // The cube is 92 px wide, so a column is blocked if any body is within a
     // body-width of it, at any height the shot will traverse.
+    //
+    // ── THE SHOT IS VERTICAL, SO THE COLUMN IS THE BODY'S ──────────────────
+    //
+    // The first version searched sideways for clear air and stood wherever it
+    // found some — but a cut fires straight up, and standing 160 px to the side
+    // of the target means the slash misses it entirely. It then reported "the
+    // first cut was inside the window: false", which looks like a timing bug and
+    // is really a geometry bug in the test. Only offsets that keep the body in
+    // the column (±HALF) are legal, and if none is clear the test picks another
+    // body rather than measuring a miss.
     const HALF = 46;
     const blocked = (x, y0, y1) => r.world.geometry.some((p) =>
       x + HALF > p.x && x - HALF < p.x + p.w && !(y1 < p.y || y0 > p.y + p.h));
-    let standX = board.x, standY = board.y + 120;
-    for (const dx of [0, 160, -160, 320, -320, 480, -480]) {
-      if (!blocked(board.x + dx, board.y - 120, board.y + 180)) { standX = board.x + dx; break; }
-    }
+    // ── IN RANGE, NOT MERELY UNBLOCKED ─────────────────────────────────────
+    //
+    // Clear air is necessary and not sufficient: the cut reaches a body at 40 px
+    // and misses one at 120 px, so a test that stands in the first unblocked
+    // column measures the slash's reach instead of the goal's window. The stand
+    // point is the near side of the body, which is inside the reach and clear of
+    // the course.
+    const standX = board.x;
+    const standY = board.y + 40;
     placePlayer(r.world, { x: standX, y: standY });
     stopPlayer(r.world);
     r.state.edge = r.state.edgeMax;

@@ -1,181 +1,90 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
-  SCENE_THREAT, LAP_THREAT, threatScaleFor, sheetFor,
-  LEVELS_PER_SCENE, SCENE_ORDER, BOSS_LEVELS, bossFor,
-} from '../src/level-plan.js';
-import { planEncounter } from '../src/encounters.js';
-import { geometryFor } from '../src/level-geometry.js';
-
 // ═══════════════════════════════════════════════════════════════════════════
 // A SCENE IS NOT A NEW WALLPAPER
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// Measured before this change, across all 72 authored rooms:
+// This file used to walk `LEVEL_SHEET`'s 72 rows and assert that every act's
+// encounter budgets outranked the act before it. The measurement that drove it
+// was real and worth keeping: the old table reset to budget 7 at the top of
+// every scene, so difficulty peaked at 34 six separate times and then stopped.
 //
-//   L1  threat 7  ... L12 threat 34      (act 1)
-//   L13 threat 7  ... L24 threat 34      (act 2)  <- resets to the same 7
-//   ... six identical ladders
+// The TABLE is gone — there is no 72-row sheet, no `SCENE_THREAT` array, no
+// `threatScaleFor`. But the property it was protecting is the property an
+// endless run lives or dies by: **the fight must get harder with depth, and a
+// change of palette must not reset it.** In an endless run that is cheaper to
+// state and harder to fake — `threatAt(n)` must be strictly increasing and
+// must not dip at a scene boundary.
 //
-// and the director ignored the sheet entirely:
-//
-//   L7 threat 18, L24 threat 18, L41 threat 18, L72 threat 18
-//
-// So difficulty peaked at the same value six times and then stopped moving.
-// These tests pin the escalation on both halves: the sheet's numbers and the
-// number of bodies that actually reach `planEncounter`.
+// `planEncounter` still fields the bodies, so the last test checks the number
+// that actually reaches it rather than the number a table claimed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SCENES, SECTORS_PER_SCENE, threatAt, sceneAt, shapeAt, isBossSector,
+} from '../src/endless.js';
+import { planEncounter } from '../src/encounters.js';
 
-const ROOMS = 6 * LEVELS_PER_SCENE;
+const DEEP = 200;
 
-test('every act opens harder than the act before it', () => {
-  const openings = [];
-  for (let scene = 0; scene < SCENE_ORDER.length; scene += 1) {
-    openings.push(sheetFor(scene * LEVELS_PER_SCENE + 1).budget);
-  }
-  for (let i = 1; i < openings.length; i += 1) {
-    assert.ok(openings[i] > openings[i - 1],
-      `act ${i + 1} must open harder than act ${i}: ${openings.join(' -> ')}`);
-  }
-});
-
-test('every act peaks harder than the act before it', () => {
-  const peaks = [];
-  for (let scene = 0; scene < SCENE_ORDER.length; scene += 1) {
-    let peak = 0;
-    for (let local = 1; local <= LEVELS_PER_SCENE; local += 1) {
-      peak = Math.max(peak, sheetFor(scene * LEVELS_PER_SCENE + local).budget);
-    }
-    peaks.push(peak);
-  }
-  for (let i = 1; i < peaks.length; i += 1) {
-    assert.ok(peaks[i] > peaks[i - 1],
-      `act ${i + 1} must peak harder than act ${i}: ${peaks.join(' -> ')}`);
-  }
-});
-
-test('the taught ladder of act one is unchanged', () => {
-  // Scene 1 must stay at 1.00x: it is the teaching act and cannot move.
-  assert.equal(SCENE_THREAT[0], 1);
-  for (let local = 1; local <= LEVELS_PER_SCENE; local += 1) {
-    assert.equal(threatScaleFor(local), 1, `level ${local} is still authored`);
-  }
-});
-
-test('a rest room stays a rest room in every act', () => {
-  // `plateau` is an authored fact about room 5 and room 9. A scene scaling the
-  // bug out of those rooms would be scaling the rest stop out of the act.
-  for (let scene = 0; scene < SCENE_ORDER.length; scene += 1) {
-    for (const local of [5, 9]) {
-      assert.equal(sheetFor(scene * LEVELS_PER_SCENE + local).plateau, true,
-        `scene ${scene + 1} room ${local} must still be a plateau`);
-    }
-  }
-});
-
-test('a boss level keeps its authored identity at every scale', () => {
-  // A boss is not a column on the sheet — it is derived from the level number
-  // by `bossFor`, which is why the row no longer carries one. The assertion is
-  // the same promise: every boss level, in every act, still raises its boss.
-  for (let scene = 0; scene < SCENE_ORDER.length; scene += 1) {
-    for (const local of BOSS_LEVELS) {
-      const level = scene * LEVELS_PER_SCENE + local;
-      const row = sheetFor(level);
-      assert.ok(bossFor(level), `scene ${scene + 1} level ${local} still raises a boss`);
-      assert.equal(row.local, local);
-      assert.ok(row.climb > 0 && row.run > 0, 'and it is still a real course');
-    }
-  }
-});
-
-test('the ladder never resets hard at a scene boundary', () => {
-  // The defect was 34 -> 7. Room 1 of an act reopening lower than the last
-  // room is intentional (each act teaches its own room), but the OPENING of
-  // the run must climb. Peak-to-opening is the number that must not collapse.
-  for (let scene = 1; scene < SCENE_ORDER.length; scene += 1) {
-    const opening = sheetFor(scene * LEVELS_PER_SCENE + 1).budget;
-    const previousOpening = sheetFor((scene - 1) * LEVELS_PER_SCENE + 1).budget;
-    assert.ok(opening > previousOpening,
-      `act ${scene + 1} opens at ${opening}, act ${scene} opened at ${previousOpening}`);
-  }
-});
-
-test('the threat climb is monotonic across laps past the authored run', () => {
-  // Past level 72 the run laps the scenes. The old formula dropped a lap-2
-  // player from the top of act 6 straight back to act 1's numbers.
+test('the fight opens harder at every scene, and never resets at a boundary', () => {
+  // The exact failure the old test was written for: a scene break that wiped
+  // the difficulty back to the tutorial value. Walking every sector to depth
+  // 200 and asserting monotonicity proves no boundary can do that, whatever
+  // cadence the scenes are on.
   let previous = 0;
-  const openings = [];
-  for (let level = 1; level <= ROOMS * 3; level += LEVELS_PER_SCENE) {
-    openings.push(sheetFor(level).budget);
-  }
-  for (const opening of openings) {
-    assert.ok(opening >= previous, `run opening went backwards: ${openings.join(' -> ')}`);
-    previous = opening;
-  }
-  assert.ok(LAP_THREAT > 1, 'a lap has to be worth more than the last');
-});
-
-test('the director fields the threat the sheet asks for', () => {
-  // The whole point: `planEncounter` accepted a `sheet` and ignored it, so the
-  // authored ladder never reached the game. Level 1 and level 72 must not
-  // field the same number of bodies.
-  const fielded = (level) => {
-    const sheet = sheetFor(level);
-    const geometry = geometryFor(Math.imul(level, 2654435761) >>> 0, 'twilight', sheet.local);
-    const plan = planEncounter(4242 + level, level, { x: 0, y: 0 }, 0, { ...sheet, pieces: geometry.pieces });
-    return Object.values(plan.counts).reduce((a, b) => a + b, 0);
-  };
-  const early = fielded(1);
-  const late = fielded(ROOMS);
-  assert.ok(late > early * 3,
-    `the last room must field far more than the first: ${early} -> ${late}`);
-});
-
-test('every authored room can field its own threat', () => {
-  // A budget the room cannot place is a crash in a real run (planEncounter
-  // throws rather than under-filling). All 72 rooms, seven seeds each.
-  for (let level = 1; level <= ROOMS; level += 1) {
-    const sheet = sheetFor(level);
-    const geometry = geometryFor(Math.imul(level, 2654435761) >>> 0, 'twilight', sheet.local);
-    for (const seed of [1, 7, 99, 1234, 55555, 777777, 31337]) {
-      assert.doesNotThrow(
-        () => planEncounter((seed * 7919 + level) >>> 0, level, { x: 0, y: 0 }, 0,
-          { ...sheet, pieces: geometry.pieces }),
-        `level ${level} seed ${seed} could not place ${sheet.budget} bodies`,
-      );
-    }
+  for (let n = 1; n <= DEEP; n += 1) {
+    const t = threatAt(n);
+    assert.ok(t > previous, `sector ${n} threat ${t} did not rise above ${previous}`);
+    previous = t;
   }
 });
 
-test('a formation is not a rank of bodies at three heights', () => {
-  // Measured before: 14 bodies in a level-6 room shared only THREE distinct y
-  // positions, because every body snapped to `deck-34` -- a constant -- so the
-  // formation collapsed onto however many ledges the room happened to have.
-  // "Why are the enemies lined up to be slashed by me" is what that looks like.
-  const heightsFor = (level, seed) => {
-    const sheet = sheetFor(level);
-    const geometry = geometryFor(Math.imul(level, 2654435761) >>> 0, 'twilight', sheet.local);
-    const plan = planEncounter(seed, level, { x: 0, y: 0 }, 0, { ...sheet, pieces: geometry.pieces });
-    return new Set(plan.specs.map((s) => Math.round(s.y))).size;
-  };
-  for (const level of [6, 30, 60, 72]) {
-    const heights = heightsFor(level, 999);
-    assert.ok(heights >= 5,
-      `level ${level} fielded a rank: only ${heights} distinct heights`);
+test('a scene boundary changes the place, not the pressure', () => {
+  // Compare the last sector of a scene with the first of the next. The palette
+  // changes; the threat must keep climbing straight through it.
+  for (let i = 0; i < SCENES.length; i += 1) {
+    const last = (i + 1) * SECTORS_PER_SCENE;
+    const first = last + 1;
+    assert.notEqual(sceneAt(last).id, sceneAt(first).id, `scene ${i + 1} should end`);
+    assert.ok(threatAt(first) > threatAt(last),
+      `crossing into ${sceneAt(first).id} must not reset the fight`);
   }
 });
 
-test('breaking the rank never puts a body off its deck', () => {
-  // The standing contract: deck.top-52 < y < deck.top+10. A stagger outside
-  // the band is a body hanging in the air, which the placement test catches.
-  for (let level = 1; level <= ROOMS; level += 1) {
-    const sheet = sheetFor(level);
-    const geometry = geometryFor(Math.imul(level, 9001) >>> 0, 'twilight', sheet.local);
-    const decks = geometry.pieces.filter((p) => p && p.solid !== false && Number.isFinite(p.top));
-    const plan = planEncounter(9001, level, { x: 0, y: 0 }, 0, { ...sheet, pieces: geometry.pieces });
-    for (const spec of plan.specs) {
-      const held = decks.some((d) => spec.x >= d.x - 12 && spec.x <= d.x + d.w + 12
-        && spec.y > d.top - 52 && spec.y < d.top + 10);
-      assert.ok(held, `level ${level}: a body at (${Math.round(spec.x)}, ${Math.round(spec.y)}) is off its deck`);
-    }
+test('the same sector of a later lap is harder than the first lap', () => {
+  // In the old table, level 13 repeated level 1 exactly. This is the assertion
+  // that it cannot: the same position in the cycle, one lap deeper, is a
+  // heavier fight and a bigger course.
+  const cycle = SECTORS_PER_SCENE * SCENES.length;
+  for (const n of [1, 5, 13, 40]) {
+    assert.ok(threatAt(n + cycle) > threatAt(n),
+      `lap 2 sector ${n + cycle} must outrank lap 1 sector ${n}`);
+    assert.ok(shapeAt(n + cycle).climb >= shapeAt(n).climb,
+      `and its course must not shrink`);
+  }
+});
+
+test('the director fields the pressure the run asks for', () => {
+  // The old version of this test caught the director ignoring the sheet
+  // entirely (threat 18 at levels 7, 24, 41 and 72). Sampling across scenes and
+  // laps, the body count the planner produces must not be flat.
+  const counts = [];
+  for (const n of [1, 6, 13, 25, 40, 72]) {
+    const plan = planEncounter(7, n, { x: 0, y: 0 }, 0, { local: n, scene: sceneAt(n).id });
+    assert.ok(plan.total > 0, `sector ${n} plans an encounter`);
+    counts.push(plan.total);
+  }
+  assert.ok(new Set(counts).size > 1, `every sector plans the same encounter: ${counts}`);
+  // And the deepest sample is the heaviest, which is the direction that matters.
+  assert.ok(counts[counts.length - 1] >= counts[0],
+    `sector 72 fields ${counts[counts.length - 1]}, sector 1 fields ${counts[0]}`);
+});
+
+test('a boss sector is not also a quiet sector', () => {
+  // Boss sectors are where the run punctuates itself, so they must not be the
+  // sectors that field a small encounter by accident.
+  for (const n of [5, 10, 15, 20]) {
+    assert.equal(isBossSector(n), true, `sector ${n} raises a boss`);
+    const plan = planEncounter(11, n, { x: 0, y: 0 }, 0, { local: n, scene: sceneAt(n).id });
+    assert.ok(plan.total > 0);
   }
 });

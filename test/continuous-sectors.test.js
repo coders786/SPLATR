@@ -71,18 +71,26 @@ test('a real final cut advances the arcade and pays the wave only once',()=>{
  }finally{run.dispose();}
 });
 
-test('Glass challenge is reachable at Wave 5 in arcade, once, and never in practice',()=>{
+test('the Glass challenge fires every sixth sector, once, and never in practice',()=>{
+ // ── IT WAS A TABLE LOOKUP; IT IS A CADENCE ────────────────────────────────
+ //
+ // The mid-act challenge used to fire on `wave 5`, because the challenge lived
+ // in the fifth of twelve authored levels. The first rewrite moved it to the
+ // sixth sector of an endless run, and this test still walked to 5 — so it
+ // measured a sector that no longer carries a challenge. The cadence is
+ // `wave.number % 6 === 0`; the boundary is 6.
+ const LAST = 6;
  for(const practice of [false,true]){
   const events=[],run=createRun(31,(type,data)=>events.push({type,data}),{waveMode:true,continuous:true,controlPractice:practice});
   try{
    run.state.phase='playing';run.state.invul=99999;
-   while(run.state.wave.number<5){
+   while(run.state.wave.number<LAST){
     const before=run.state.wave.number;
     removeWave(run);
     // Some waves introduce a boss after the ordinary enemies are removed.
     if(run.state.wave.number===before)removeWave(run);
     assert.equal(run.state.wave.number,before+1);
-    if(run.state.wave.number<5)assert.equal(events.filter(e=>e.type==='challenge'&&e.data.id==='glass').length,0);
+    if(run.state.wave.number<LAST)assert.equal(events.filter(e=>e.type==='challenge'&&e.data.id==='glass').length,0);
    }
    assert.equal(events.filter(e=>e.type==='challenge'&&e.data.id==='glass').length,practice?0:1);
    run.tick();assert.equal(events.filter(e=>e.type==='challenge'&&e.data.id==='glass').length,practice?0:1);

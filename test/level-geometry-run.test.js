@@ -4,6 +4,7 @@ import { createRun } from '../src/run.js';
 import { SCENE_ARCHETYPES, SCENE_KIT, validateSheet, rectIsGround } from '../src/level-geometry.js';
 import { courseProblems, COURSE_W } from '../src/course.js';
 import { HOP } from '../src/level-kit.js';
+import { sceneIdAt, elementAt, SECTORS_PER_SCENE } from '../src/endless.js';
 
 /** Remove every live body and tick once, which is how a level is cleared here. */
 const clearLevel = (run) => {
@@ -37,7 +38,7 @@ function walk(seed, levels, visit) {
   return events;
 }
 
-test('a continuous run furnishes all twelve twilight levels as legal COURSES', () => {
+test('a continuous run furnishes every sector of a scene as a legal COURSE', () => {
   // ── THIS TEST USED TO ASSERT THE CHAMBER THEORY ──────────────────────────
   //
   // It pinned `geometry.archetype` to `SCENE_ARCHETYPES.twilight` and required
@@ -46,34 +47,41 @@ test('a continuous run furnishes all twelve twilight levels as legal COURSES', (
   // `courseProblems`, and what must hold across a run is that every level has
   // one, it is legal, it climbs further than the level before, and the physics
   // world holds exactly its pieces.
+  // FOURTEEN SECTORS, not twelve levels. That spans the whole first scene AND
+  // the boundary into the second, so the walk still proves the course pipeline
+  // holds across a palette change — it just does not stop at an act line.
   const seen = [];
-  walk(7, 12, ({ level, state, run }) => {
+  walk(7, 14, ({ level, state, run }) => {
     const geometry = state.geometry;
-    assert.ok(geometry, `level ${level} has geometry`);
-    assert.equal(geometry.scene, 'twilight');
-    assert.equal(geometry.local, level);
+    assert.ok(geometry, `sector ${level} has geometry`);
+    // The scene is whatever the endless field says it is at this depth.
+    assert.equal(geometry.scene, sceneIdAt(level), `sector ${level} scene`);
+    // `local` is DEPTH — the absolute sector number — because that is what the
+    // course builder and the level set read to escalate. It is not a slot in a
+    // scene any more.
+    assert.equal(geometry.local, level, `sector ${level} depth`);
     // A course, validated by its own instrument.
     assert.deepEqual(courseProblems(geometry), [], `level ${level} is a legal course`);
     // The physics world holds exactly those pieces, and nothing else.
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level} body count`);
     // Every piece is a real kit tag, never a label the kit cannot make.
     for (const piece of geometry.pieces) {
-      assert.ok(SCENE_KIT.twilight.includes(piece.tag),
-        `level ${level} uses ${piece.tag}, which is not in twilight's kit`);
+      assert.ok(SCENE_KIT[geometry.scene].includes(piece.tag),
+        `sector ${level} uses ${piece.tag}, which is not in ${geometry.scene}'s kit`);
     }
     // The route must be a line with a direction.
-    assert.ok(geometry.goal.x > geometry.start.x, `level ${level} does not run left to right`);
+    assert.ok(geometry.goal.x > geometry.start.x, `sector ${level} does not run left to right`);
     seen.push({ level, climb: geometry.nodes[0].top - Math.min(...geometry.nodes.map((n) => n.top)) });
   });
-  // THE ACT IS A RAMP. The last level must summit higher than the first, or
-  // twelve levels are one difficulty with twelve names.
-  assert.equal(seen.length, 12);
+  // THE RUN IS A RAMP. The deep sector must summit higher than the first, or
+  // fourteen sectors are one difficulty with fourteen names.
+  assert.equal(seen.length, 14);
   const first = seen[0].climb, last = seen[seen.length - 1].climb;
-  assert.ok(last > first, `L12 climbs ${last}px, no more than L1's ${first}px`);
-  // The climb never goes backwards by more than a hop between adjacent levels.
+  assert.ok(last > first, `S14 climbs ${last}px, no more than S1's ${first}px`);
+  // The climb never goes backwards by more than a hop between adjacent sectors.
   for (let i = 1; i < seen.length; i += 1) {
     assert.ok(seen[i].climb >= seen[i - 1].climb - HOP,
-      `L${seen[i].level} climbs ${seen[i].climb}px, less than L${seen[i - 1].level}'s ${seen[i - 1].climb}px`);
+      `S${seen[i].level} climbs ${seen[i].climb}px, less than S${seen[i - 1].level}'s ${seen[i - 1].climb}px`);
   }
 });
 
@@ -86,35 +94,46 @@ test('crossing a scene boundary swaps the room and its kit', () => {
     // previous room cannot survive into the next fight.
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level}`);
   });
-  // Levels 1–12 are twilight; level 13 is the first tokyo level.
-  for (let level = 1; level <= 12; level++) assert.equal(byScene.get(level).scene, 'twilight', `L${level}`);
-  assert.equal(byScene.get(13).scene, 'tokyo');
-  assert.equal(byScene.get(13).local, 1);
+  // Sectors 1–4 are twilight; sector 5 is the first NEON sector. (The boundary
+  // used to be twelve levels deep, because a scene was twelve authored rooms.)
+  for (let level = 1; level <= SECTORS_PER_SCENE; level++) {
+    assert.equal(byScene.get(level).scene, 'twilight', `S${level}`);
+  }
+  assert.equal(byScene.get(5).scene, 'tokyo');
+  assert.equal(byScene.get(5).local, 5);
   // A COURSE names the element it is about; it has no architectural archetype.
-  // The level-1 element is SPINE in every scene, and the course's own kit must
-  // be buildable from that scene's pieces.
-  assert.equal(byScene.get(13).element.id, 'spine');
-  const tokyoBits = new Set(byScene.get(13).pieces.map((p) => p.tag));
+  // The element does NOT restart with the scene — it advances on its own
+  // cadence (every two sectors), so the fifth sector is LAUNCH while the fifth
+  // sector's SCENE is brand new. That decoupling is the point of an endless run:
+  // a new place does not re-teach the verbs.
+  assert.equal(byScene.get(5).element.id, elementAt(5).id);
+  assert.notEqual(byScene.get(5).scene, byScene.get(4).scene, 'the place did change');
+  const tokyoBits = new Set(byScene.get(5).pieces.map((p) => p.tag));
   for (const tag of tokyoBits) {
-    assert.ok(SCENE_KIT.tokyo.includes(tag), `tokyo L1 built ${tag}, not in tokyo's kit`);
+    assert.ok(SCENE_KIT.tokyo.includes(tag), `tokyo sector 5 built ${tag}, not in tokyo's kit`);
   }
 });
 
-test('the same seed always rebuilds the same room, and a different seed moves it', () => {
+test('the same seed always rebuilds the same course, and a different seed moves it', () => {
+  // ONE SCENE'S WORTH. The room used to be a fixed archetype chosen per level, so
+  // two seeds could be compared across twelve levels and the KIT would match
+  // exactly while only the placements moved. A course is not that: its pieces
+  // come from `SCENE_KIT[scene]`, and the scene changes every four sectors, so
+  // past the scene boundary a comparison is measuring the kit, not the seed.
   const roomsOf = (seed) => {
     const out = [];
-    walk(seed, 12, ({ state }) => out.push(JSON.stringify(state.geometry.pieces.map((p) => [p.tag, p.x, p.y]))));
+    walk(seed, SECTORS_PER_SCENE, ({ state }) => out.push(JSON.stringify(state.geometry.pieces.map((p) => [p.tag, p.x, p.y]))));
     return out;
   };
   const a = roomsOf(3);
   const b = roomsOf(3);
-  assert.deepEqual(a, b, 'a resumed run rebuilds exactly the room it left');
+  assert.deepEqual(a, b, 'a resumed run rebuilds exactly the course it left');
   const c = roomsOf(99);
-  // Same archetypes (the design never moves), different placements (the seed).
+  // Same kit tags (the design never moves), different placements (the seed).
   assert.deepEqual(
     c.map((r) => JSON.parse(r).map((p) => p[0])),
     a.map((r) => JSON.parse(r).map((p) => p[0])),
-    'the archetype is the design, not the seed',
+    'the course shape is the design, not the seed',
   );
   assert.notDeepEqual(c, a, 'the seed still moves the furniture');
 });

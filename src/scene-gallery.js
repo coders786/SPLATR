@@ -11,17 +11,31 @@
  * Deliberately dumb: no run state, no currency, no save. The one thing it reads
  * is the player's furthest level, and only to decide whether a card is lit.
  */
-import { SCENE_ORDER, BOSS_LEVELS, BREAK_LEVEL, LEVELS_PER_SCENE } from './level-plan.js';
+import { SCENES as SCENE_ORDER, SECTORS_PER_SCENE, isBossSector } from './endless.js';
 import { WORLD_GUIDES } from './world-guide.js';
 
-/** The level a scene debuts at: 1, 13, 25, … */
-export const debutLevel = (index) => index * LEVELS_PER_SCENE + 1;
+// ── SCENES ARE PLACES IN A RUN, NOT CHAPTERS IN A PROGRAMME ──────────────
+//
+// These three helpers named levels: `debutLevel` was "scene 2 begins at level
+// 13", `lockLine` said "unlocked by play, level 12", and `sceneBossLine` said
+// "3 bosses, ends level 12". Every one of those numbers came from a 72-row
+// table, and none of them means anything on a run that has no end.
+//
+// What is still true is the ORDER: the sixth palette arrives after the fifth.
+// So the card says which sector the palette first appears at, and that it is a
+// place you travel through rather than a chapter you finish.
+
+/** The sector a scene first appears at: 1, 5, 9, 13, 17, 21. */
+export const debutLevel = (index) => index * SECTORS_PER_SCENE + 1;
 
 /** What the card says while the scene is still out of reach. */
-export const lockLine = (index) => `UNLOCKED BY PLAY · SCENE ${index + 1}, LEVEL ${BREAK_LEVEL}`;
+export const lockLine = (index) => `FURTHER IN · SCENE ${index + 1} ARRIVES AT SECTOR ${debutLevel(index)}`;
 
-/** What a scene's boss is called on the card. */
-export const sceneBossLine = (index) => `${BOSS_LEVELS.length} BOSSES · ENDS LEVEL ${BREAK_LEVEL}`;
+/** How a scene's boss cadence reads on the card. */
+export const sceneBossLine = (index) => {
+  const first = Array.from({ length: 40 }, (_, i) => debutLevel(index) + i).find(isBossSector);
+  return `BOSS EVERY 5 SECTORS · FIRST AT ${first}`;
+};
 
 /**
  * The six cards, in earned order. Pure data — no DOM, no canvas — so the copy
@@ -114,7 +128,7 @@ export function createSceneGallery({ furthestLevel = () => 1, paint, tint, motio
 
       const copy = el('div', 'scene-copy');
       copy.append(
-        el('small', 'scene-district', `${card.district} · LEVEL ${card.debut}`),
+        el('small', 'scene-district', `${card.district} · SECTOR ${card.debut}`),
         el('h3', '', card.name),
         el('p', 'scene-feature', card.feature),
         el('p', 'scene-blurb', card.blurb),

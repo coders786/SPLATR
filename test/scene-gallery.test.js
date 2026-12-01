@@ -8,7 +8,7 @@ import {
   sceneUnlocked,
   createSceneGallery,
 } from '../src/scene-gallery.js';
-import { SCENE_ORDER, LEVELS_PER_SCENE, BOSS_LEVELS, BREAK_LEVEL } from '../src/level-plan.js';
+import { SCENES as SCENE_ORDER, SECTORS_PER_SCENE, isBossSector } from '../src/endless.js';
 
 const SCENE_IDS = ['twilight', 'tokyo', 'foundry', 'manga', 'synth', 'void'];
 
@@ -27,23 +27,33 @@ test('the gallery shows the six earned scenes, in the order they are earned', ()
     assert.match(card.sky, /^#[0-9a-f]{6}$/i);
     assert.equal(card.debut, debutLevel(SCENE_CARDS.indexOf(card)));
   }
-  // The debuts are the six scene openings, twelve levels apart.
-  assert.deepEqual(SCENE_CARDS.map(card => card.debut), [1, 13, 25, 37, 49, 61]);
-  assert.equal(SCENE_CARDS.length * LEVELS_PER_SCENE, 72);
+  // The debuts are the six scene openings, four sectors apart. (They used to be
+  // twelve levels apart, because a scene was twelve authored rooms.)
+  assert.deepEqual(SCENE_CARDS.map(card => card.debut), [1, 5, 9, 13, 17, 21]);
+  assert.equal(SECTORS_PER_SCENE, 4);
 });
 
 test('a locked card tells the truth about how it is earned', () => {
-  // The exact string the plan asks for, per scene.
-  assert.equal(SCENE_CARDS[0].unlock, 'UNLOCKED BY PLAY · SCENE 1, LEVEL 12');
-  assert.equal(SCENE_CARDS[2].unlock, 'UNLOCKED BY PLAY · SCENE 3, LEVEL 12');
+  // ── THE COPY NO LONGER PROMISES A LEVEL NUMBER ─────────────────────────
+  //
+  // It used to read "UNLOCKED BY PLAY · SCENE 1, LEVEL 12" — three facts that
+  // were all table lookups. There is no level 12 and nothing to unlock; a scene
+  // is a place the run travels through, so the card says which sector it
+  // arrives at and that you reach it by going deeper.
+  assert.equal(SCENE_CARDS[0].unlock, `FURTHER IN · SCENE 1 ARRIVES AT SECTOR ${1}`);
   for (const [i, card] of SCENE_CARDS.entries()) {
     assert.equal(lockLine(i), card.unlock);
-    assert.match(card.unlock, /UNLOCKED BY PLAY/);
-    assert.match(card.unlock, /LEVEL 12/, 'the break level, not the debut level');
+    assert.match(card.unlock, /FURTHER IN/, 'it names the way in, not a lock');
+    assert.match(card.unlock, /SECTOR \d+/, 'and says where it arrives');
+    assert.doesNotMatch(card.unlock, /LEVEL \d+/, 'a level number would be a lie');
   }
-  assert.equal(BREAK_LEVEL, 12);
-  assert.deepEqual(BOSS_LEVELS, [4, 8, 12]);
-  for (const card of SCENE_CARDS) assert.match(card.bosses, /3 BOSSES · ENDS LEVEL 12/);
+  // The boss cadence is stated as a cadence, not as a list of three slots.
+  for (const card of SCENE_CARDS) {
+    assert.match(card.bosses, /BOSS EVERY 5 SECTORS/);
+    assert.doesNotMatch(card.bosses, /LEVEL \d+/);
+  }
+  // And the cadence is real: five is a boss sector at any depth.
+  assert.equal(isBossSector(5), true);
   // Nothing on a card mentions money. The store removal is the whole point.
   for (const card of SCENE_CARDS) {
     for (const value of Object.values(card)) {
@@ -53,18 +63,20 @@ test('a locked card tells the truth about how it is earned', () => {
   }
 });
 
-test('a scene is lit by reaching its debut level, and scene one is always open', () => {
+test('a scene is lit by reaching its debut sector, and scene one is always open', () => {
   const [twilight, tokyo, foundry] = SCENE_CARDS;
   assert.equal(twilight.startsOpen, true);
   for (const card of SCENE_CARDS.slice(1)) assert.equal(card.startsOpen, false, card.id);
   // Scene one is open before the player has done anything at all.
   assert.equal(sceneUnlocked(twilight, 1), true);
   assert.equal(sceneUnlocked(twilight, 0), true);
-  // The rest are earned, exactly at the boundary and not one level early.
-  assert.equal(sceneUnlocked(tokyo, 12), false);
-  assert.equal(sceneUnlocked(tokyo, 13), true);
-  assert.equal(sceneUnlocked(foundry, 24), false);
-  assert.equal(sceneUnlocked(foundry, 25), true);
+  // The rest are earned, exactly at the boundary and not one sector early.
+  // Scenes now change every four sectors, so NEON arrives at 5 and FOUNDRY at 9
+  // (it used to take twelve authored levels to get there).
+  assert.equal(sceneUnlocked(tokyo, 4), false);
+  assert.equal(sceneUnlocked(tokyo, 5), true);
+  assert.equal(sceneUnlocked(foundry, 8), false);
+  assert.equal(sceneUnlocked(foundry, 9), true);
   // No progress at all still shows a usable page rather than `undefined` lit.
   assert.equal(sceneUnlocked(tokyo, undefined), false);
   assert.equal(sceneUnlocked(tokyo, null), false);
@@ -112,11 +124,13 @@ test('a browser gallery renders six stills, locks truthfully and never prices an
       assert.equal(p.h, 168);
     }
 
-    // With the player at level 13, scenes one and two are lit and the rest are not.
-    assert.deepEqual(tiles.map(tile => tile.dataset.unlocked), ['true', 'true', 'false', 'false', 'false', 'false']);
+    // With the player at sector 13, four scenes are behind them and two ahead.
+    // (At the old four-sector cadence this was two-and-four; a scene is now a
+    // shorter place, so depth reaches further into the catalogue.)
+    assert.deepEqual(tiles.map(tile => tile.dataset.unlocked), ['true', 'true', 'true', 'true', 'false', 'false']);
     const locks = [...gallery.root.querySelectorAll('.scene-lock')];
-    assert.equal(locks.length, 4, 'only the unearned cards carry a lock line');
-    assert.equal(locks[0].textContent, 'UNLOCKED BY PLAY · SCENE 3, LEVEL 12');
+    assert.equal(locks.length, 2, 'only the unearned cards carry a lock line');
+    assert.equal(locks[0].textContent, 'FURTHER IN · SCENE 5 ARRIVES AT SECTOR 17');
 
     // Every card has a STUDY action and no price, buy or equip affordance.
     const text = gallery.root.textContent;

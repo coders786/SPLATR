@@ -165,17 +165,29 @@ test('the new roles join the encounter pools in teaching order', async () => {
   assert.ok(!kindsAt(1).includes('mirror'));
 });
 
-test('the warden owns the level-12 slot for every scene', async () => {
-  const { bossFor } = await import('../src/level-plan.js');
-  for (const base of [0, 12, 24, 36, 48, 60]) {
-    assert.equal(bossFor(base + 12), 'warden', `level ${base + 12} must raise the warden`);
-    assert.equal(bossFor(base + 4), 'landlord');
-    assert.equal(bossFor(base + 8), 'landlord');
-  }
-  // The landlord must not also spawn on a warden level, or the fight has two
-  // centres.
+test('the warden owns every third boss slot, at any depth', async () => {
+  // ── THE CADENCE, NOT THE SLOT ────────────────────────────────────────────
+  //
+  // This used to walk [0,12,24,36,48,60] and assert the warden owned `base+12`
+  // in each — the twelfth level of every scene. There is no twelfth level and
+  // no scene of twelve; a boss falls on every fifth sector and every third of
+  // those is the warden. So the assertion is the same SHAPE (the landlord never
+  // shares a sector with the warden) over a cadence that never runs out.
+  const { bossAt } = await import('../src/endless.js');
   const { landlordDue } = await import('../src/flow.js');
-  for (const base of [0, 12, 24]) assert.equal(landlordDue(base + 12), false);
+  let wardens = 0, landlords = 0;
+  for (let n = 1; n <= 120; n += 1) {
+    const boss = bossAt(n);
+    if (!boss) { assert.equal(landlordDue(n), false, `sector ${n} is not a boss`); continue; }
+    if (boss === 'warden') wardens += 1;
+    else { landlords += 1; assert.equal(boss, 'landlord', `sector ${n}`); }
+    // The landlord must never also fire on a warden sector, or the fight has
+    // two centres.
+    assert.equal(landlordDue(n) && boss === 'warden', false, `sector ${n} shares a boss`);
+  }
+  // Both bosses actually appear, and the warden is the rarer of the two.
+  assert.ok(wardens >= 6, `only ${wardens} wardens in 120 sectors`);
+  assert.ok(landlords > wardens, `landlord ${landlords} vs warden ${wardens} — warden should be rare`);
 });
 
 test('nextAttack cycles the warden through its four phases and wraps', () => {

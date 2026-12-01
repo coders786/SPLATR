@@ -1,3 +1,5 @@
+import { isBossSector, bossAt } from './endless.js';
+
 /**
  * CHUNK 3 — FLOW: the landlord's rhythm, the length of OVERDRIVE, and a goal
  * that is live while you are fighting for it.
@@ -46,16 +48,30 @@ import { clamp } from './levels.js';
 /* ── THE LANDLORD'S CADENCE ─────────────────────────────────────────────── */
 
 /**
- * Sector cadence for the Monolith: sectors 4, 8, 12 …
+ * ── THE LANDLORD'S CADENCE ────────────────────────────────────────────────
  *
- * Give players several sectors to learn enemy patterns before the first boss,
- * then keep encounters spaced apart at four-sector intervals.
+ * The landlord is a BOSS. It used to be impossible to state that cleanly: it
+ * kept its own every-fourth rhythm and then skipped the level-12 slot so the
+ * warden could have it, which meant the two cadences drifted against each
+ * other. Measured on the endless run before this fix:
+ *
+ *   landlordDue: 4, 8, 12, 16, 20 …      bossAt: 5, 10, 15, 20 …
+ *
+ * — so the landlord fired on sectors 4, 8, 12 and 16 where NO BOSS SLOT
+ * EXISTED, and then happened to coincide at 20. A "boss" that mostly appears
+ * off-beat is not a boss; it is a second, invisible difficulty ladder, and the
+ * HUD's boss bar disagreed with it roughly four times out of five.
+ *
+ * Stated as a fact about the run instead: the landlord takes the boss slot
+ * whenever the slot would have raised the ordinary boss, and the warden takes
+ * every third slot. Nothing else raises it.
  */
-export const LANDLORD = Object.freeze({ first: 4, every: 4, skipBreak: true });
+export const LANDLORD = Object.freeze({ every: 5, shareWithWarden: false });
 
-/** Smallest sector that is allowed to raise the landlord. */
+/** The landlord's first possible sector: the first boss slot the run reaches. */
 export function landlordFirst() {
-  return LANDLORD.first;
+  for (let n = 1; n < 64; n += 1) if (landlordDue(n)) return n;
+  return LANDLORD.every;
 }
 
 /**
@@ -66,22 +82,23 @@ export function landlordFirst() {
  */
 export function landlordDue(number) {
   const n = Math.floor(Number(number) || 0);
-  if (n < LANDLORD.first) return false;
-  // THE CADENCE: the landlord keeps its 4/8 rhythm inside a scene, but level 12
-  // is the scene warden's — the boss that ends the world rather than the one
-  // that guards it. Without this the warden and the landlord would both spawn on
-  // the break level and the fight would have two centres.
-  if (LANDLORD.skipBreak && n % 12 === 0) return false;
-  return (n - LANDLORD.first) % LANDLORD.every === 0;
+  if (n < 1) return false;
+  const boss = bossAt(n);
+  if (boss === 'landlord') return true;
+  // A warden slot belongs to the warden alone: the boss that ends the world
+  // rather than the one that guards it. Both on one sector would give the fight
+  // two centres.
+  if (boss === 'warden' && !LANDLORD.shareWithWarden) return false;
+  return false;
 }
 
 /** The next sector that will raise it, for a countdown the HUD can show. */
 export function nextLandlord(number) {
   const n = Math.max(1, Math.floor(Number(number) || 1));
-  // Search a full scene, not one cadence interval: level 12 is skipped for the
-  // warden, so the gap from 9 to the next landlord is seven levels, not four.
-  // A bounded `n + every` scan would have returned level 13 — a normal level.
-  for (let i = n; i < n + 12; i++) if (landlordDue(i)) return i;
+  // Scan past the warden's slots: every third boss is the warden's, so the gap
+  // from one landlord to the next is two boss intervals (ten sectors), not five.
+  // A bounded `n + every` scan would land on a warden and be wrong.
+  for (let i = n; i < n + 3 * LANDLORD.every + 1; i++) if (landlordDue(i)) return i;
   return n + LANDLORD.every;
 }
 

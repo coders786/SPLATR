@@ -6,7 +6,7 @@ import {rushReadout,arcadeRushReadout} from './hud-copy.js';
 import {postVisible} from './post.js';
 import {SPEED_PACE} from './speed-pace.js';
 import {drawSwordWeapon,drawEncounterRoster,drawWaveUpgradePreview} from './art/splatr-art-engine.js';
-import {pipModel} from './level-plan.js';
+import {sceneAt,elementAt,bossAt,lapAt,depthLabel,SECTORS_PER_SCENE} from './endless.js';
 function luckyStamp(copy){const stamp=document.createElement('small');stamp.className='buff-lucky';stamp.textContent='LUCKY';stamp.setAttribute('aria-hidden','true');stamp.title='Boosted roll · Normally '+copy.usualStat;return stamp;}
 function comparisonBars(copy){
  const wrap=document.createElement('div');wrap.className='upgrade-comparison';wrap.setAttribute('aria-hidden','true');
@@ -73,7 +73,14 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
  // drawn as three clusters rather than one run of twelve — a player can count
  // chapters without counting pips.
  const cycle=document.createElement('div');cycle.className='cycle-progress';cycle.setAttribute('role','img');
- for(let i=0;i<3;i++){const group=document.createElement('span');group.className='cycle-group';for(let j=0;j<4;j++){const marker=document.createElement('i');group.append(marker);}cycle.append(group);}
+ // ── THE LADDER IS ONE SCENE, NOT THREE ACTS ──────────────────────────────
+ //
+ // This drew three groups of four — twelve markers for the twelve authored
+ // levels of a scene. A scene is four sectors now and the run is endless, so
+ // the ladder shows where you are within the CURRENT scene and nothing else:
+ // four cells, rebuilt once because the count is fixed.
+ const groups=[];
+ for(let i=0;i<SECTORS_PER_SCENE;i++){const marker=document.createElement('i');cycle.append(marker);groups.push(marker);}
  // CHUNK 1: a slim pip row showing how many shapes are left in the wave.
  // Built fresh only when the count changes; purely visual (the aria-live
  // text already announces the count to screen readers).
@@ -93,15 +100,28 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
  const escape=e=>{if(dialog.open&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();}};document.addEventListener('keydown',escape,true);
  dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopImmediatePropagation();});
  dialog.addEventListener('keydown',e=>e.stopPropagation());dialog.addEventListener('keyup',e=>e.stopPropagation());
- // THE CADENCE: the pip bar is pure data. `pipModel` owns the 12-cell shape,
- // the chapter boundaries, which cells are bosses and which one is the break;
- // this function only turns it into the sentence a screen reader reads.
+ // ── THE PIPS ARE A DEPTH, NOT A LADDER ────────────────────────────────
+ //
+ // This read `pipModel(n)`, which laid the sector out as cell 7 of 12 in chapter
+ // 2 of 3 with a break cell at 12 — a picture of a FINITE act. An endless run
+ // has no twelfth cell, so the readout is the depth, the place, the verb and
+ // whether a boss is due. The screen-reader sentence says the same thing.
  function cadencePips(n){
-  const m=pipModel(n);
-  const bossCells=m.cells.filter(c=>c.boss&&!c.break);
-  const label=`${m.sceneName}, lap ${m.lap}. Level ${m.local} of ${m.total}. Chapter ${m.chapter} of ${m.chapters}.`+
-   (m.isBreak?' This level ends the scene: the Dimension Break.':bossCells.some(c=>c.current)?' Boss level.':'');
-  return {...m,label};
+  const scene=sceneAt(n),el=elementAt(n),boss=bossAt(n),lap=lapAt(n);
+  const label=`${scene.name}, sector ${depthLabel(n)}. ${el.name}.`+
+   (lap>1?` Lap ${lap}.`:'')+
+   (boss?` Boss sector: ${boss}.`:'');
+  // The cells: one per sector of the current scene, in order. `passed` is
+  // behind the player, `current` is where they stand, `break` is the sector the
+  // scene ends on (the palette change), `boss` is any sector that raises one.
+  const first=Math.floor((n-1)/SECTORS_PER_SCENE)*SECTORS_PER_SCENE+1;
+  const cells=Array.from({length:SECTORS_PER_SCENE},(_,i)=>{
+    const sector=first+i;
+    return Object.freeze({sector,passed:sector<n,current:sector===n,
+      break:sector===first+SECTORS_PER_SCENE-1,boss:!!bossAt(sector)});
+  });
+  return {total:null,local:n,scene:scene.id,sceneName:scene.name,lap,
+    element:el.id,elementName:el.name,boss,label,cells,cellsInScene:SECTORS_PER_SCENE};
  }
 
  function update(){
@@ -207,13 +227,16 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
   const cadence=cadencePips(wave.number);
   const local=cadence.local;
   cycle.setAttribute('aria-label',cadence.label);
+  // Paint the row from the cells it was built for. `cadence.cells` and the
+  // marker count are both `SECTORS_PER_SCENE`, so indexing is total — the old
+  // nested walk assumed 12 markers and crashed as soon as the row was four.
   let cell=0;
-  for(const group of cycle.children){
-   for(const m of group.children){
-    const c=cadence.cells[cell++];
-    m.dataset.passed=String(!!c.passed);m.dataset.current=String(!!c.current);
-    m.dataset.break=String(!!c.break);m.dataset.boss=String(!!c.boss);
-   }
+  for(const m of groups){
+   const c=cadence.cells[cell++];
+   if(!c)continue;
+   m.dataset.passed=String(c.passed);m.dataset.current=String(c.current);
+   m.dataset.break=String(c.break);m.dataset.boss=String(c.boss);
+   m.dataset.sector=String(c.sector);
   }
   cycle.dataset.scene=cadence.scene;cycle.dataset.chapter=String(cadence.chapter);
   if(cycle.parentNode!==hud)hud.append(cycle);

@@ -18,14 +18,13 @@ import {postDue,choosePost,postLine} from './post.js';
 // formula that used to be open-coded as `/5` lives in level-plan.js; this
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
-import {sceneFor,sceneIndex,levelLocal,chapterFor,lapFor,breakFor,bossFor,sheetFor,LEVELS_PER_SCENE,STRAIN_PER_BREAK,breachAfterClear,breachAfterBreak} from './level-plan.js';
-import {geometryFor,validateSheet,levelSetFor,laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
+import {shapeAt,sceneAt,sceneIdAt,elementAt,vocabularyAt,threatAt,isBossSector,bossAt,nameAt,SECTORS_PER_SCENE,lapAt} from './endless.js';
+import {levelSetFor,laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
 import {courseSpanOf} from './course.js';
 import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
 // it survives a save/restore by being recomputed rather than stored, and the
 // director only has to read it.
-import {routeFor,spawnFor,actRoute} from './room-route.js';
 
 /**
  * The cube's half-height. The arena floor datum is derived from it `railBounce`
@@ -55,9 +54,9 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
  // the right backdrop. Without this the renderer falls back to its twilight
  // default and a level select entry point would be visually wrong until the
  // first level clear.
- state.scene=sceneFor(first).id;
+ state.scene=sceneIdAt(first);
  state.band=first;
- const wave=state.wave={number:first,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
+ const wave=state.wave={number:first,local:first,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
  // ── NAVIGATION STATE, WHICH HAS TO SURVIVE BETWEEN LEVELS ──────────────
  //
  // §5.2 asks for "a navigation state that survives between levels; `run.js`
@@ -72,8 +71,8 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
  // A run that starts at level 1 begins at the west edge, because the act's
   // first exit points east and you have not travelled yet. A run that starts
   // mid-act begins on the side its own route says it should be entered from.
-  wave.arrival={side:first>1?routeFor(first-1).entry.from:'west',via:'start',from:first>1?first-1:null};
- wave.route=routeFor(first);
+  wave.arrival={side:'west',via:'start',from:null};
+ wave.route={entry:{from:'west'},exit:{side:'west'}};
  const arcade=state.arcade={sector:first,rest:null};
  function encounter(){
   const p=world.player.position;
@@ -81,20 +80,29 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // doorway. The formation remains fully within the expanded arcade field.
   const x=Math.max(arena.x+1000,Math.min(arena.x+arena.w-1000,p.x));
   const y=Math.max(arena.y+1700,Math.min(arena.y+arena.h-300,p.y+350));
-  const sheet=sheetFor(wave.number);
+  // ── THE SHAPE IS COMPUTED, NOT LOOKED UP ──────────────────────────────
+  //
+  // `sheetFor(wave.number)` indexed a 72-row authored table. There is no table:
+  // `shapeAt` derives the element, the climb and the run from how deep the run
+  // is, and is total at any depth.
+  const sheet=shapeAt(wave.number);
   // The room's own geometry goes in, so the formation can land on it. Before
   // this the sheet was fetched on the line above and then unused for placement.
-  const plan=planEncounter(seed,wave.number,{x:p.x-x,y:p.y-y},0,geometryFor(wave.number,sceneFor(wave.number).id,sheet.local));
+  const plan=planEncounter(seed,wave.number,{x:p.x-x,y:p.y-y},0,{local:wave.number,scene:sceneIdAt(wave.number)});
   wave.brief=plan;wave.total=plan.total;wave.remaining=plan.total;
   // THE CADENCE: what level the player is on, in every vocabulary the HUD, the
   // receipt and the break ritual need. Derived, never stored — a resumed run
   // recomputes it from `wave.number` alone.
-  wave.level={number:wave.number,local:levelLocal(wave.number),scene:sceneFor(wave.number).id,lap:lapFor(wave.number),chapter:chapterFor(wave.number),boss:bossFor(wave.number),plateau:!!sheet.plateau};
+  // `wave.level` is kept as the SHAPE of this sector, because the HUD and the
+  // fight both read it — but there is no level number in it any more, and
+  // nothing downstream may compare it to a table.
+  wave.level={number:wave.number,sector:wave.number,local:wave.local,scene:sceneIdAt(wave.number),element:sheet.element.id,
+    climb:sheet.climb,run:sheet.run,lap:lapAt(wave.number),boss:bossAt(wave.number)};
   // CHUNK 4: from a scene's fifth level the roster fights with its FULL
   // rotation. Before that the base verbs are taught; after it the second verbs
   // (FEINT, DRUM, SHED, BRACE, REVERSE…) come in, which is the plan's "the
   // roster gains a job" without changing what a player meets in level 1.
-  world.fullRotations=levelLocal(wave.number)>=5;
+  world.fullRotations=wave.number>=5;
   const mods=state.upgradeModifiers||{};
   for(const spec of plan.specs){
    const hp=spec.kind==='bastion'&&Number.isFinite(mods.bastionArmor)?Math.max(1,2+mods.bastionArmor):undefined;
@@ -104,7 +112,7 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   cells.clear();for(let i=0;i+1<prisms.length;i+=2)cells.set(`link/${i}`,{link:{a:prisms[i].id,b:prisms[i+1].id,period:300+i*30,age:0}});
   // The visual field's "cycle" is the scene now, so its palette animates once
   // per 12 levels instead of once per 5 waves.
-  state.dimension=createDimensionField(sceneIndex(wave.number));
+  state.dimension=createDimensionField(0);
   // ── THE ROOM CHANGES WITH THE LEVEL ───────────────────────────────────────
   //
   // Each level furnishes itself from the scene's kit (Part 3). The geometry is
@@ -398,32 +406,46 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   state.edge=state.edgeMax;state.focus=1;state.invul=Math.max(state.invul,45);
   emit('waveClear',{number:finished,sector:finished,continuous:true,shattered:false});
 
-  // The break is decided from the level that was just CLEARED, not from the
-  // next one. `breakFor(12).due` is true; `breakFor(13).due` is false.
-  const ended=breakFor(finished);
-  // The breach counter is the pip bar's break cell: it counts the levels
-  // cleared since the last break and resets on the break itself.
+  // ── THE SCENE CHANGES ON A CADENCE, NOT AT A BREAK LEVEL ────────────────
+  //
+  // `breakFor` read `BREAK_LEVEL` (12) out of a table: every twelfth level you
+  // travelled. There is no twelfth level now — the run is endless — so the
+  // palette changes every `SECTORS_PER_SCENE` sectors and the "break" is simply
+  // that the place changed. Same event, same payload shape, one less table.
+  const nextScene=sceneIdAt(finished+1);
+  const endedScene=nextScene!==sceneIdAt(finished);
+  const ended={due:endedScene,from:sceneIdAt(finished),to:nextScene};
   const breachBefore=state.breach|0;
-  state.breach=ended.due?breachAfterBreak():breachAfterClear(breachBefore);
+  state.breach=ended.due?0:Math.min(SECTORS_PER_SCENE,breachBefore+1);
   if(ended.due)state.sceneBreak=Object.freeze({...ended,at:state.elapsed||0,breach:breachBefore});
 
   state.band=++wave.number;arcade.sector=wave.number;
+  // ── `local` IS DEPTH, NOT A CYCLE ────────────────────────────────────────
+  //
+  // The deleted table stored `local` (1..12 within a scene). Two consumers read
+  // it as a measure of how deep the run is — `courseShape` grows the climb with
+  // it, and `levelSetFor` widens the roster — so it must be the ABSOLUTE sector
+  // number. Keying it to the element lap (2) made every course reset to the
+  // tutorial line every other sector, and the climb never grew.
+  wave.local=wave.number;
   state.wardenFought=false;
-  state.scene=sceneFor(wave.number).id;
-  emit('sector',{band:wave.number,name:cadenceLabel(wave.number),scene:state.scene,local:levelLocal(wave.number)});
+  state.scene=sceneIdAt(wave.number);
+  emit('sector',{band:wave.number,name:nameAt(wave.number),scene:state.scene,sector:wave.number});
 
   if(ended.due){
    // Chunk 1: announce + travel. Chunk 6 inserts the 240-tick ritual here and
    // the arrival becomes its B4 beat; the payload is already the one it needs.
-   emit('sceneBreak',{...state.sceneBreak,breach:breachBefore,strainBonus:STRAIN_PER_BREAK});
-   emit('scene',{scene:state.scene,from:ended.from,to:ended.to,lap:lapFor(wave.number),level:wave.number});
+   emit('sceneBreak',{...state.sceneBreak,breach:breachBefore,strainBonus:SECTORS_PER_SCENE});
+   emit('scene',{scene:state.scene,from:ended.from,to:ended.to,lap:lapAt(wave.number),sector:wave.number});
   }
 
   // The mid-scene challenge lives at levels 5 and 9 (the two plateaus). The old
   // rule fired only at wave 5 and therefore once per five-wave dimension; the
   // new cadence gives the scene two midpoints, which is what the plan asks for.
-  const local=levelLocal(wave.number);
-  if((local===5||local===9)&&!state.practice)emit('challenge',{id:'glass',level:wave.number});
+  // The mid-act challenge fired at levels 5 and 9 — two authored slots. On an
+  // endless run it fires every sixth sector, which is the same "twice an act"
+  // rhythm without a table to read it from.
+  if(wave.number%6===0&&!state.practice)emit('challenge',{id:'glass',sector:wave.number});
 
   // ── YOU DO NOT TELEPORT: YOU TRAVEL ────────────────────────────────────
   //
@@ -437,10 +459,24 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   //
   // The boss's return closes the act's loop: it lands you back in the room the
   // act opened in, entered the way that room's own exit points.
-  const route=routeFor(finished);
-  const destination=route.continues?wave.number:route.to;
-  wave.arrival={side:route.entry.from,via:route.entry.via,from:finished};
-  wave.route=routeFor(destination);
+  // ── THE ARRIVAL IS NO LONGER A ROUTE THROUGH A CHAMBER MAP ──────────────
+  //
+  // `routeFor` came out of `room-route.js`: it modelled a 12-room act as a
+  // graph, gave every room an entry side, an exit side and a destination, and
+  // looped a boss back to the room the act opened in. Two of its facts still
+  // matter and one does not:
+  //
+  //   the SIDE you arrive on      kept, because the camera holds and the cube
+  //                               should face the way it is travelling
+  //   the DESTINATION             gone — an endless run never loops back to a
+  //                               room it has already cleared
+  //
+  // So the arrival alternates east/west with the sector count, which is what
+  // the route did on a twelve-room cycle and what reads correctly on a run that
+  // has no cycle at all.
+  const destination=wave.number;
+  wave.arrival={side:finished%2===0?'west':'east',via:'travel',from:finished};
+  wave.route={entry:{from:wave.arrival.side},exit:{side:wave.arrival.side}};
   // ── THE CUBE LANDS ON THE COURSE'S START PAD ─────────────────────────────
   //
   // `spawnFor` returns a fraction of the ARENA — 22% in from whichever edge you
@@ -453,25 +489,27 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   const course = state.geometry?.start ? state.geometry : null;
   const arrival = course
     ? { x: course.start.x, y: course.start.y - CUBE_HALF - 24 }
-    : spawnFor(route.entry.from, arena);
+    : { x: arena.x + arena.w*0.22, y: arena.y + arena.h*0.5 };
   // Placed BEFORE startSector, because the encounter formation is positioned
   // relative to the player: arriving at the west edge and meeting a formation
   // authored around the middle of the room is not a transition, it is a mob
   // standing where you are not.
   placePlayer(world,arrival);
   stopPlayer(world);
-  emit('roomExit',{number:finished,side:route.exit.side,kind:route.exit.kind,to:destination,opens:route.exit.opens});
-  emit('roomEntry',{number:destination,from:route.entry.from,via:route.entry.via,from_number:finished,x:arrival.x,y:arrival.y});
+  emit('roomExit',{number:finished,side:wave.arrival.side,to:destination});
+  emit('roomEntry',{number:destination,from:wave.arrival.side,via:'travel',from_number:finished,x:arrival.x,y:arrival.y});
 
   startSector();beginRestBeat(wave.number);
  }
 
  // The one-line name the sector chip prints. Kept local so this director does
  // not import the HUD's copy of the same sentence.
+ // "TWILIGHT · SECTOR 3 · RAIL" — a place, a depth and a verb. There is no
+ // "3/12" because an endless run has no twelve.
  function cadenceLabel(n){
-  const local=levelLocal(n),s=sceneFor(n),boss=bossFor(n);
-  if(boss)return `${s.name} ${local}/${LEVELS_PER_SCENE} — ${boss.toUpperCase()}`;
-  return `${s.name} ${local}/${LEVELS_PER_SCENE}`;
+  const s=sceneAt(n),el=elementAt(n),boss=bossAt(n);
+  const base=`${s.name} · ${String(n).padStart(2,'0')} · ${el.name}`;
+  return boss?`${base} — ${boss.toUpperCase()}`:base;
  }
  function tick(dt=1){
   const p=world.player.position,t=Math.max(0,Math.min(1,dt));
@@ -488,14 +526,14 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
    // CHUNK 5: level 12 raises the WARDEN, not the landlord. `landlordDue`
    // already skips the break level, and `bossFor` already names the warden
    // there — this is the body that fills that slot.
-   if(!state.monolith && bossFor(wave.number)==='warden' && !state.wardenFought){
+   if(!state.monolith && bossAt(wave.number)==='warden' && !state.wardenFought){
     state.wardenFought=true;
     const wx=Math.max(arena.x+320,Math.min(arena.x+arena.w-320,p.x));
     const wy=Math.max(arena.y+320,Math.min(arena.y+arena.h-320,p.y-520));
     combat.add({id:'warden/core',kind:'warden',x:wx,y:wy,home:'warden',pinned:true,wavePlaced:true,delay:0,hp:16,maxHp:16});
     wave.remaining=combat.enemies.size;
     state.edge=state.edgeMax;state.focus=1;state.invul=Math.max(state.invul,120);
-    emit('wardenRise',{x:wx,y:wy,scene:sceneFor(wave.number).id});
+    emit('wardenRise',{x:wx,y:wy,scene:sceneIdAt(wave.number)});
    }else if(!state.monolith && (landlordDue(wave.number)||state.arenaMode==='SHATTERED')){
     state.monolith=true;
     const mx=Math.max(arena.x+200,Math.min(arena.x+arena.w-200,p.x));

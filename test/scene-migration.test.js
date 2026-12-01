@@ -244,10 +244,12 @@ test('the scene used for backdrop and music is derived, and defined at module sc
   assert.equal(uses.length, 2, 'start() paints the backdrop and safeStep() voices the beat');
   const declAt = main.indexOf('function sceneOf(');
   for (const m of uses) assert.ok(m.index > declAt, 'declared before use');
-  // It must derive from the level, never fall back to a fixed scene.
-  const body = main.slice(declAt, declAt + 120);
+  // It must derive from the run, never fall back to a fixed scene. `sceneFor`
+  // was a lookup in the deleted level table; the scene is now `sceneIdAt(sector)`
+  // off the endless field, which is still derived and still total.
+  const body = main.slice(declAt, declAt + 160);
   assert.match(body, /state\.scene/);
-  assert.match(body, /sceneFor\(/);
+  assert.match(body, /sceneIdAt\(/, 'derived from the endless field');
 });
 
 test('no live surface still sells, equips, saves or lists the retired slot', async () => {
