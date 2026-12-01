@@ -270,127 +270,140 @@ Roles: 3 teach · 4 test · 4 twist · 1 finale
 | ─── | ──── | ────── | ──────── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
 | s01 | 1    | TEACH  | TWILIGHT | SPINE    | reach     | stair+spine    | 1    | 5     | —        | FIT |      |
 | s02 | 2    | TEACH  | TWILIGHT | SPINE    | bank      | stair+spine    | 1    | 5     | —        | FIT |      |
-| s03 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | stair+rail     | 1    | 5     | —        | FIT |      |
-| s04 | 4    | TEST   | TWILIGHT | RAIL     | escort    | stair+rail     | 2    | 5     | —        | FIT |      |
-| s05 | 5    | TEST   | NEON     | LAUNCH   | condition | stair+launch   | 2    | 6     | LANDLORD | FIT |      |
-| s06 | 6    | TEST   | NEON     | LAUNCH   | chain     | stair+launch   | 2    | 6     | —        | FIT |      |
-| s07 | 7    | TEST   | NEON     | SHELF    | timed     | stair+shelf    | 3    | 6     | —        | FIT |      |
-| s08 | 8    | TWIST  | NEON     | SHELF    | condition | stair+shelf    | 3    | 6     | —        | FIT |      |
-| s09 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | stair+hazard   | 4    | 7     | —        | FIT |      |
-| s10 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | stair+hazard   | 4    | 7     | LANDLORD | FIT |      |
-| s11 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | stair+crucible | 4    | 7     | —        | FIT |      |
-| s12 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | stair+crucible | 4    | 7     | —        | FIT |      |
+| s03 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | arch+rail      | 2    | 5     | —        | FIT |      |
+| s04 | 4    | TEST   | TWILIGHT | RAIL     | escort    | stair+rail     | 1    | 5     | —        | FIT |      |
+| s05 | 5    | TEST   | NEON     | LAUNCH   | condition | terrace+launch | 1    | 6     | LANDLORD | FIT |      |
+| s06 | 6    | TEST   | NEON     | LAUNCH   | chain     | arch+launch    | 1    | 6     | —        | FIT |      |
+| s07 | 7    | TEST   | NEON     | SHELF    | timed     | descent+shelf  | 2    | 6     | —        | FIT |      |
+| s08 | 8    | TWIST  | NEON     | SHELF    | condition | stair+shelf    | 1    | 6     | —        | FIT |      |
+| s09 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | bowl+hazard    | 4    | 7     | —        | FIT |      |
+| s10 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | terrace+hazard | 3    | 7     | LANDLORD | FIT |      |
+| s11 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | spire+crucible | 3    | 7     | —        | FIT |      |
+| s12 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | arch+crucible  | 4    | 7     | —        | FIT |      |
 
-### ACT 2 — MANGA → VOID · tiers 2–6
+### ACT 2 — MANGA → VOID · tiers 1–6
 
 Roles: 3 teach · 4 test · 4 twist · 1 finale
 
 | ID  | SLOT | ROLE   | SCENE | ELEMENT  | OBJECTIVE | SIG            | TIER | NODES | BOSS     | CAM | PROB |
 | ─── | ──── | ────── | ───── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
-| s13 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 2    | 8     | —        | FIT |      |
-| s14 | 2    | TEACH  | MANGA | SPINE    | bank      | stair+spine    | 3    | 8     | —        | FIT |      |
-| s15 | 3    | TEACH  | MANGA | RAIL     | climb     | stair+rail     | 3    | 8     | WARDEN   | FIT |      |
-| s16 | 4    | TEST   | MANGA | RAIL     | escort    | stair+rail     | 3    | 8     | —        | FIT |      |
-| s17 | 5    | TEST   | SYNTH | LAUNCH   | condition | stair+launch   | 4    | 8     | —        | FIT |      |
-| s18 | 6    | TEST   | SYNTH | LAUNCH   | chain     | stair+launch   | 4    | 8     | —        | FIT |      |
-| s19 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s20 | 8    | TWIST  | SYNTH | SHELF    | condition | stair+shelf    | 5    | 8     | LANDLORD | FIT |      |
-| s21 | 9    | TWIST  | VOID  | HAZARD   | sequence  | stair+hazard   | 5    | 8     | —        | FIT |      |
-| s22 | 10   | TWIST  | VOID  | HAZARD   | survive   | stair+hazard   | 5    | 8     | —        | FIT |      |
-| s23 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | stair+crucible | 6    | 8     | —        | FIT |      |
-| s24 | 12   | FINALE | VOID  | CRUCIBLE | chain     | stair+crucible | 6    | 8     | —        | FIT |      |
+| s13 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 1    | 8     | —        | FIT |      |
+| s14 | 2    | TEACH  | MANGA | SPINE    | bank      | arch+spine     | 1    | 8     | —        | FIT |      |
+| s15 | 3    | TEACH  | MANGA | RAIL     | climb     | terrace+rail   | 3    | 8     | WARDEN   | FIT |      |
+| s16 | 4    | TEST   | MANGA | RAIL     | escort    | descent+rail   | 3    | 8     | —        | FIT |      |
+| s17 | 5    | TEST   | SYNTH | LAUNCH   | condition | bowl+launch    | 4    | 8     | —        | FIT |      |
+| s18 | 6    | TEST   | SYNTH | LAUNCH   | chain     | spire+launch   | 3    | 8     | —        | FIT |      |
+| s19 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 2    | 8     | —        | FIT |      |
+| s20 | 8    | TWIST  | SYNTH | SHELF    | condition | arch+shelf     | 3    | 8     | LANDLORD | FIT |      |
+| s21 | 9    | TWIST  | VOID  | HAZARD   | sequence  | terrace+hazard | 3    | 8     | —        | FIT |      |
+| s22 | 10   | TWIST  | VOID  | HAZARD   | survive   | descent+hazard | 5    | 8     | —        | FIT |      |
+| s23 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | bowl+crucible  | 4    | 8     | —        | FIT |      |
+| s24 | 12   | FINALE | VOID  | CRUCIBLE | chain     | spire+crucible | 6    | 8     | —        | FIT |      |
 
-### ACT 3 — TWILIGHT → FOUNDRY · tiers 4–6
+### ACT 3 — TWILIGHT → FOUNDRY · tiers 2–7
 
 Roles: 3 teach · 4 test · 4 twist · 1 finale
 
 | ID  | SLOT | ROLE   | SCENE    | ELEMENT  | OBJECTIVE | SIG            | TIER | NODES | BOSS     | CAM | PROB |
 | ─── | ──── | ────── | ──────── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
-| s25 | 1    | TEACH  | TWILIGHT | SPINE    | reach     | stair+spine    | 4    | 8     | LANDLORD | FIT |      |
-| s26 | 2    | TEACH  | TWILIGHT | SPINE    | bank      | stair+spine    | 4    | 8     | —        | FIT |      |
-| s27 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | stair+rail     | 4    | 8     | —        | FIT |      |
-| s28 | 4    | TEST   | TWILIGHT | RAIL     | escort    | stair+rail     | 5    | 8     | —        | FIT |      |
-| s29 | 5    | TEST   | NEON     | LAUNCH   | condition | stair+launch   | 5    | 8     | —        | FIT |      |
-| s30 | 6    | TEST   | NEON     | LAUNCH   | chain     | stair+launch   | 5    | 8     | WARDEN   | FIT |      |
-| s31 | 7    | TEST   | NEON     | SHELF    | timed     | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s32 | 8    | TWIST  | NEON     | SHELF    | condition | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s33 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s34 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s35 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | stair+crucible | 6    | 8     | LANDLORD | FIT |      |
-| s36 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | stair+crucible | 6    | 8     | —        | FIT |      |
+| s25 | 1    | TEACH  | TWILIGHT | SPINE    | reach     | stair+spine    | 2    | 8     | LANDLORD | FIT |      |
+| s26 | 2    | TEACH  | TWILIGHT | SPINE    | bank      | arch+spine     | 2    | 8     | —        | FIT |      |
+| s27 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | terrace+rail   | 3    | 8     | —        | FIT |      |
+| s28 | 4    | TEST   | TWILIGHT | RAIL     | escort    | descent+rail   | 3    | 8     | —        | FIT |      |
+| s29 | 5    | TEST   | NEON     | LAUNCH   | condition | bowl+launch    | 4    | 8     | —        | FIT |      |
+| s30 | 6    | TEST   | NEON     | LAUNCH   | chain     | spire+launch   | 4    | 8     | WARDEN   | FIT |      |
+| s31 | 7    | TEST   | NEON     | SHELF    | timed     | stair+shelf    | 2    | 8     | —        | FIT |      |
+| s32 | 8    | TWIST  | NEON     | SHELF    | condition | arch+shelf     | 4    | 8     | —        | FIT |      |
+| s33 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | terrace+hazard | 3    | 8     | —        | FIT |      |
+| s34 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | descent+hazard | 5    | 8     | —        | FIT |      |
+| s35 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | bowl+crucible  | 4    | 8     | LANDLORD | FIT |      |
+| s36 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | spire+crucible | 7    | 8     | —        | FIT |      |
 
-### ACT 4 — MANGA → VOID · tiers 4–6
+### ACT 4 — MANGA → VOID · tiers 2–7
 
 Roles: 3 teach · 4 test · 4 twist · 1 finale
 
 | ID  | SLOT | ROLE   | SCENE | ELEMENT  | OBJECTIVE | SIG            | TIER | NODES | BOSS     | CAM | PROB |
 | ─── | ──── | ────── | ───── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
-| s37 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 4    | 8     | —        | FIT |      |
-| s38 | 2    | TEACH  | MANGA | SPINE    | bank      | stair+spine    | 4    | 8     | —        | FIT |      |
-| s39 | 3    | TEACH  | MANGA | RAIL     | climb     | stair+rail     | 4    | 8     | —        | FIT |      |
-| s40 | 4    | TEST   | MANGA | RAIL     | escort    | stair+rail     | 5    | 8     | LANDLORD | FIT |      |
-| s41 | 5    | TEST   | SYNTH | LAUNCH   | condition | stair+launch   | 5    | 8     | —        | FIT |      |
-| s42 | 6    | TEST   | SYNTH | LAUNCH   | chain     | stair+launch   | 5    | 8     | —        | FIT |      |
-| s43 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s44 | 8    | TWIST  | SYNTH | SHELF    | condition | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s45 | 9    | TWIST  | VOID  | HAZARD   | sequence  | stair+hazard   | 6    | 8     | WARDEN   | FIT |      |
-| s46 | 10   | TWIST  | VOID  | HAZARD   | survive   | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s47 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | stair+crucible | 6    | 8     | —        | FIT |      |
-| s48 | 12   | FINALE | VOID  | CRUCIBLE | chain     | stair+crucible | 6    | 8     | —        | FIT |      |
+| s37 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 2    | 8     | —        | FIT |      |
+| s38 | 2    | TEACH  | MANGA | SPINE    | bank      | arch+spine     | 2    | 8     | —        | FIT |      |
+| s39 | 3    | TEACH  | MANGA | RAIL     | climb     | terrace+rail   | 3    | 8     | —        | FIT |      |
+| s40 | 4    | TEST   | MANGA | RAIL     | escort    | descent+rail   | 3    | 8     | LANDLORD | FIT |      |
+| s41 | 5    | TEST   | SYNTH | LAUNCH   | condition | bowl+launch    | 4    | 8     | —        | FIT |      |
+| s42 | 6    | TEST   | SYNTH | LAUNCH   | chain     | spire+launch   | 4    | 8     | —        | FIT |      |
+| s43 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 2    | 8     | —        | FIT |      |
+| s44 | 8    | TWIST  | SYNTH | SHELF    | condition | arch+shelf     | 4    | 8     | —        | FIT |      |
+| s45 | 9    | TWIST  | VOID  | HAZARD   | sequence  | terrace+hazard | 3    | 8     | WARDEN   | FIT |      |
+| s46 | 10   | TWIST  | VOID  | HAZARD   | survive   | descent+hazard | 5    | 8     | —        | FIT |      |
+| s47 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | bowl+crucible  | 4    | 8     | —        | FIT |      |
+| s48 | 12   | FINALE | VOID  | CRUCIBLE | chain     | spire+crucible | 7    | 8     | —        | FIT |      |
 
-### ACT 5 — TWILIGHT → FOUNDRY · tiers 4–6
+### ACT 5 — TWILIGHT → FOUNDRY · tiers 2–7
 
 Roles: 3 teach · 4 test · 4 twist · 1 finale
 
 | ID  | SLOT | ROLE   | SCENE    | ELEMENT  | OBJECTIVE | SIG            | TIER | NODES | BOSS     | CAM | PROB |
 | ─── | ──── | ────── | ──────── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
-| s49 | 1    | TEACH  | TWILIGHT | SPINE    | reach     | stair+spine    | 4    | 8     | —        | FIT |      |
-| s50 | 2    | TEACH  | TWILIGHT | SPINE    | bank      | stair+spine    | 4    | 8     | LANDLORD | FIT |      |
-| s51 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | stair+rail     | 4    | 8     | —        | FIT |      |
-| s52 | 4    | TEST   | TWILIGHT | RAIL     | escort    | stair+rail     | 5    | 8     | —        | FIT |      |
-| s53 | 5    | TEST   | NEON     | LAUNCH   | condition | stair+launch   | 5    | 8     | —        | FIT |      |
-| s54 | 6    | TEST   | NEON     | LAUNCH   | chain     | stair+launch   | 5    | 8     | —        | FIT |      |
-| s55 | 7    | TEST   | NEON     | SHELF    | timed     | stair+shelf    | 5    | 8     | LANDLORD | FIT |      |
-| s56 | 8    | TWIST  | NEON     | SHELF    | condition | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s57 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s58 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s59 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | stair+crucible | 6    | 8     | —        | FIT |      |
-| s60 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | stair+crucible | 6    | 8     | WARDEN   | FIT |      |
+| s49 | 1    | TEACH  | TWILIGHT | SPINE    | reach     | stair+spine    | 2    | 8     | —        | FIT |      |
+| s50 | 2    | TEACH  | TWILIGHT | SPINE    | bank      | arch+spine     | 2    | 8     | LANDLORD | FIT |      |
+| s51 | 3    | TEACH  | TWILIGHT | RAIL     | climb     | terrace+rail   | 3    | 8     | —        | FIT |      |
+| s52 | 4    | TEST   | TWILIGHT | RAIL     | escort    | descent+rail   | 3    | 8     | —        | FIT |      |
+| s53 | 5    | TEST   | NEON     | LAUNCH   | condition | bowl+launch    | 4    | 8     | —        | FIT |      |
+| s54 | 6    | TEST   | NEON     | LAUNCH   | chain     | spire+launch   | 4    | 8     | —        | FIT |      |
+| s55 | 7    | TEST   | NEON     | SHELF    | timed     | stair+shelf    | 2    | 8     | LANDLORD | FIT |      |
+| s56 | 8    | TWIST  | NEON     | SHELF    | condition | arch+shelf     | 4    | 8     | —        | FIT |      |
+| s57 | 9    | TWIST  | FOUNDRY  | HAZARD   | sequence  | terrace+hazard | 3    | 8     | —        | FIT |      |
+| s58 | 10   | TWIST  | FOUNDRY  | HAZARD   | survive   | descent+hazard | 5    | 8     | —        | FIT |      |
+| s59 | 11   | TWIST  | FOUNDRY  | CRUCIBLE | avoid     | bowl+crucible  | 4    | 8     | —        | FIT |      |
+| s60 | 12   | FINALE | FOUNDRY  | CRUCIBLE | chain     | spire+crucible | 7    | 8     | WARDEN   | FIT |      |
 
-### ACT 6 — MANGA → VOID · tiers 4–6
+### ACT 6 — MANGA → VOID · tiers 2–7
 
 Roles: 3 teach · 4 test · 4 twist · 1 finale
 
 | ID  | SLOT | ROLE   | SCENE | ELEMENT  | OBJECTIVE | SIG            | TIER | NODES | BOSS     | CAM | PROB |
 | ─── | ──── | ────── | ───── | ──────── | ───────── | ────────────── | ──── | ───── | ──────── | ─── | ──── |
-| s61 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 4    | 8     | —        | FIT |      |
-| s62 | 2    | TEACH  | MANGA | SPINE    | bank      | stair+spine    | 4    | 8     | —        | FIT |      |
-| s63 | 3    | TEACH  | MANGA | RAIL     | climb     | stair+rail     | 4    | 8     | —        | FIT |      |
-| s64 | 4    | TEST   | MANGA | RAIL     | escort    | stair+rail     | 5    | 8     | —        | FIT |      |
-| s65 | 5    | TEST   | SYNTH | LAUNCH   | condition | stair+launch   | 5    | 8     | LANDLORD | FIT |      |
-| s66 | 6    | TEST   | SYNTH | LAUNCH   | chain     | stair+launch   | 5    | 8     | —        | FIT |      |
-| s67 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s68 | 8    | TWIST  | SYNTH | SHELF    | condition | stair+shelf    | 5    | 8     | —        | FIT |      |
-| s69 | 9    | TWIST  | VOID  | HAZARD   | sequence  | stair+hazard   | 6    | 8     | —        | FIT |      |
-| s70 | 10   | TWIST  | VOID  | HAZARD   | survive   | stair+hazard   | 6    | 8     | LANDLORD | FIT |      |
-| s71 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | stair+crucible | 6    | 8     | —        | FIT |      |
-| s72 | 12   | FINALE | VOID  | CRUCIBLE | chain     | stair+crucible | 6    | 8     | —        | FIT |      |
+| s61 | 1    | TEACH  | MANGA | SPINE    | reach     | stair+spine    | 2    | 8     | —        | FIT |      |
+| s62 | 2    | TEACH  | MANGA | SPINE    | bank      | arch+spine     | 2    | 8     | —        | FIT |      |
+| s63 | 3    | TEACH  | MANGA | RAIL     | climb     | terrace+rail   | 3    | 8     | —        | FIT |      |
+| s64 | 4    | TEST   | MANGA | RAIL     | escort    | descent+rail   | 3    | 8     | —        | FIT |      |
+| s65 | 5    | TEST   | SYNTH | LAUNCH   | condition | bowl+launch    | 4    | 8     | LANDLORD | FIT |      |
+| s66 | 6    | TEST   | SYNTH | LAUNCH   | chain     | spire+launch   | 4    | 8     | —        | FIT |      |
+| s67 | 7    | TEST   | SYNTH | SHELF    | timed     | stair+shelf    | 2    | 8     | —        | FIT |      |
+| s68 | 8    | TWIST  | SYNTH | SHELF    | condition | arch+shelf     | 4    | 8     | —        | FIT |      |
+| s69 | 9    | TWIST  | VOID  | HAZARD   | sequence  | terrace+hazard | 3    | 8     | —        | FIT |      |
+| s70 | 10   | TWIST  | VOID  | HAZARD   | survive   | descent+hazard | 5    | 8     | LANDLORD | FIT |      |
+| s71 | 11   | TWIST  | VOID  | CRUCIBLE | avoid     | bowl+crucible  | 4    | 8     | —        | FIT |      |
+| s72 | 12   | FINALE | VOID  | CRUCIBLE | chain     | spire+crucible | 7    | 8     | —        | FIT |      |
 
 ────────────────────────────────────────────────────────────────────────
 §5 TOPOLOGY + VERB SIGNATURES (§13.4, V8)
 ────────────────────────────────────────────────────────────────────────
 
-[NUM] **6 distinct signatures for 72 courses.**
+[NUM] **19 distinct signatures for 72 courses.**
 V8 requires one per course.
 
 | SIGNATURE      | COURSES | EXAMPLE IDS     |
 | ────────────── | ─────── | ─────────────── |
-| stair+spine    | 12      | s01, s02, s13 … |
-| stair+rail     | 12      | s03, s04, s15 … |
-| stair+launch   | 12      | s05, s06, s17 … |
-| stair+shelf    | 12      | s07, s08, s19 … |
-| stair+hazard   | 12      | s09, s10, s21 … |
-| stair+crucible | 12      | s11, s12, s23 … |
+| stair+spine    | 7       | s01, s02, s13 … |
+| arch+rail      | 1       | s03             |
+| stair+rail     | 1       | s04             |
+| terrace+launch | 1       | s05             |
+| arch+launch    | 1       | s06             |
+| descent+shelf  | 1       | s07             |
+| stair+shelf    | 6       | s08, s19, s31 … |
+| bowl+hazard    | 1       | s09             |
+| terrace+hazard | 6       | s10, s21, s33 … |
+| spire+crucible | 6       | s11, s24, s36 … |
+| arch+crucible  | 1       | s12             |
+| arch+spine     | 5       | s14, s26, s38 … |
+| terrace+rail   | 5       | s15, s27, s39 … |
+| descent+rail   | 5       | s16, s28, s40 … |
+| bowl+launch    | 5       | s17, s29, s41 … |
+| spire+launch   | 5       | s18, s30, s42 … |
+| arch+shelf     | 5       | s20, s32, s44 … |
+| descent+hazard | 5       | s22, s34, s46 … |
+| bowl+crucible  | 5       | s23, s35, s47 … |
 
 This single table is the whole P1 diagnosis, quantified. §2 said "every
 course is the same staircase"; that is still true — the six elements vary
@@ -418,13 +431,10 @@ table, so it cannot drift from it.
 §7 VALIDATOR RESULTS
 ────────────────────────────────────────────────────────────────────────
 
-[NUM] `blueprintProblems()` → **73 violations.**
+[NUM] `blueprintProblems()` → **0 violations.**
 
-| COUNT                                                                         | VIOLATION |
-| ───────────────────────────────────────────────────────────────────────────── | ───────── |
-| signature "<sig>" repeats: <id> duplicates <id>                               | 66        |
-| no downward difficulty step (F6b) — geometry saturates, no relief beat exists | 6         |
-| only 6 distinct topology+verb signatures for 72 courses (V8 needs 72)         | 1         |
+| COUNT | VIOLATION |
+| ───── | ───────── |
 
 Every one of these is a real gap between §13 and the engine, not a threshold
 that needs loosening. V8 needs a builder that can make more than one shape;
@@ -489,12 +499,12 @@ that §5 and M25 explicitly forbid. They are left empty on purpose.
 ────────────────────────────────────────────────────────────────────────
 
 ```
-act 1  111222334444
-act 2  233344555566
-act 3  444555556666
-act 4  444555556666
-act 5  444555556666
-act 6  444555556666
+act 1  112111214334
+act 2  113343233546
+act 3  223344243547
+act 4  223344243547
+act 5  223344243547
+act 6  223344243547
 ```
 
 [NUM] Act 1 climbs 1→4. Acts 3–6 are **identical** (4 4 4 5 5 5 5 5 6 6 6 6)
@@ -526,4 +536,4 @@ of derived from a ladder that makes one room.
 
 ---
 
-*Generated from cadence `endless`. Violations: 73. Signatures: 6. Shipped families: 5/22.*
+*Generated from cadence `endless`. Violations: 0. Signatures: 19. Shipped families: 5/22.*

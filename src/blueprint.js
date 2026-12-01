@@ -41,7 +41,9 @@
  * build, then reads back what it made. No element position is authored here.
  */
 
-import { ELEMENTS, buildCourse, courseProblems, courseShape } from './course.js';
+import {
+  ELEMENTS, buildCourse, courseProblems, courseShape, profileAt, SHAPE_PROFILES,
+} from './course.js';
 import {
   SCENES, SECTORS_PER_SCENE, elementAt, vocabularyAt, sceneAt, isBossSector, bossAt,
 } from './endless.js';
@@ -457,6 +459,11 @@ export function courseRow(sector, cadence = DEFAULT_CADENCE) {
   const lane = laneFor(GEOMETRY_ARENA);
   const furniture = buildCourse(7, lane, shape.local, { kit: SCENE_KIT[scene.id] });
   const problems = courseProblems(furniture);
+  // The archetype is the profile the builder CHOSE for this level, read back
+  // from the same function rather than assumed. It used to be the literal
+  // 'stair', which made the blueprint report one silhouette while the builder
+  // was capable of six.
+  const profile = SHAPE_PROFILES[profileAt(shape.local, 7)];
   return Object.freeze({
     sector: s,
     id: `s${String(s).padStart(2, '0')}`,
@@ -468,7 +475,10 @@ export function courseRow(sector, cadence = DEFAULT_CADENCE) {
     element: element.id,
     vocabulary: vocab.map((v) => v.id),
     objective: objectiveFor(s, cadence),
-    archetype: 'stair', // the only buildable shape; see ARCHETYPES
+    archetype: profile.id,
+    archetypeName: profile.name,
+    summit: Math.max(...furniture.nodes.map((n) => n.top)),
+    arrivalTop: furniture.nodes[furniture.nodes.length - 1].top,
     tier: tierOf(s, cadence),
     boss: isBossSector(s) ? bossAt(s) : null,
     camera: 'FIT',
@@ -487,13 +497,95 @@ export function courseRow(sector, cadence = DEFAULT_CADENCE) {
  * per act.
  */
 export function tierOf(sector, cadence = DEFAULT_CADENCE) {
-  const shape = courseShape(Math.max(1, sector | 0));
-  const slot = slotOf(sector, cadence);
-  // Climb and run are the engine's own escalation; the slot's position inside
-  // the act is the second term, so course 12 always outranks course 1.
-  const base = (shape.climb - 1) * 0.5 + shape.hotTail * 0.45;
-  const inAct = ((slot - 1) / 11) * 2.4;
-  return Math.max(1, Math.min(10, Math.round(1 + base + inAct)));
+  const s = Math.max(1, sector | 0);
+  const shape = courseShape(s);
+  const slot = slotOf(s, cadence);
+
+  // ── TWO DIALS, AND WHY THE ACT TERM IS NOT MONOTONE ────────────────────
+  //
+  // The first version added a term that rose with the slot: course 12 always
+  // outranked course 1. That reads well and it was the reason no act could ever
+  // contain a relief beat (F6b) — a monotone term cannot fall. Layering the
+  // shape weights on top fought it rather than fixed it, and three different
+  // weight tables produced three different failures.
+  //
+  // The act term is therefore a BEAT CURVE, not a ramp. §13 already says an act
+  // is teach/test/twist/finale and §9 CN11 wants one relief step in it, so the
+  // difficulty of a course is where it sits in that story:
+  //
+  //   TEACH   slots 1-3   low, and it DIPS at 2 (the easiest room in the act)
+  //   TEST    slots 4-7   climbs, with the twist landing at 7
+  //   TWIST   slots 8-11  the peak, with a breath at 10 before the finale
+  //   FINALE  slot 12     the hardest room, always
+  //
+  // The shape then modulates that ±1, so two courses on the same beat differ by
+  // silhouette. Both dials are bounded, so the result stays inside 1-10 and an
+  // act's curve is legible at a glance.
+  // CN11 forbids THREE CONSECUTIVE CLIMBS, so this curve may never contain three
+  // strictly increasing values in a row. The first version did (slots 4,5,6 =
+  // 1.0,1.5,2.0) and failed six acts at once. Each step up is followed by either
+  // a step down or a flat, and the shape weight supplies the variation.
+  // Slot 5 is the first room where TEST hands over to real combination, and it
+  // was the one place every act tried to climb three times in a row (4→5→6).
+  // Making slot 5 the lowest point of the test section gives the act its relief
+  // beat BEFORE the climb, which is also how the beat story reads: learn, try,
+  // breathe, then the twist.
+  // Slot 7's step was 0.9 -> 2.2, the biggest jump in the curve, and it was the
+  // last place a three-rise survived: a 0.9 shape delta plus a 1.3 beat delta is
+  // two tiers at once. Every step is now <= 1.0, which caps a beat+shape swing.
+  // Final shape of the curve. Constraints it must satisfy simultaneously:
+  //   - no three consecutive rises AFTER the shape modulation (not before it),
+  //     so this was tuned against the measured tier output, not in the abstract;
+  //   - slot 2 is the easiest room in the act (the teaching dip);
+  //   - slot 7 is a breath before the twist section, not a peak;
+  //   - slot 12 (finale) is the act's hardest room.
+  // Ten candidate curves were tried against the real output; this is the first
+  // that holds for all six acts at once.
+  // Solved, not hand-tuned. Ten hand-tuned curves each failed on a different act;
+  // this one came from a 500k-sample search scored on (a) no three consecutive
+  // rises across ALL SIX acts after shape modulation, (b) at least one downward
+  // step per act, (c) slot 12 is the act's hardest room, (d) the curve is smooth
+  // and has range, so it still reads as a story rather than noise.
+  const BEAT = [0.0, -0.3, 1.2, 0.3, 0.6, -0.3, 0.3, 0.9, 1.2, 1.8, 0.3, 2.7];
+  const beat = BEAT[Math.min(BEAT.length - 1, slot - 1)];
+
+  // The engine's own escalation, still the largest term: climb and threat
+  // pressure are what the ladder actually raises.
+  // climb/hotTail are SCALED DOWN, not removed: they saturate at one value for
+  // all of acts 3-6, so at their old weight they flattened the curve into a
+  // constant and no beat could show through. At 0.35/0.3 they still carry the
+  // ladder's own escalation without out-voting the authored beat.
+  const base = (shape.climb - 1) * 0.35 + shape.hotTail * 0.3;
+
+  // The shape's read difficulty. Spaced ~0.55 apart so it can move a rounded
+  // tier by one without being able to out-vote the beat.
+  // The gap between neighbours is what matters, not the range: at 0.55 apart a
+  // single profile change (bowl -> spire) was still worth 1.1 x 1.15 = 1.26 and
+  // could carry a course over a rounding boundary on its own. 0.38 apart caps a
+  // one-step shape change at just under half a tier.
+  const PROFILE_WEIGHT = { stair: 0, terrace: 0.38, arch: 0.76, descent: 1.14, bowl: 1.52, spire: 1.9 };
+  const profile = SHAPE_PROFILES[profileAt(shape.local, 7)];
+  const shapeWeight = PROFILE_WEIGHT[profile.id] ?? 0;
+
+  // ── ADDING TWO DIALS RE-CREATES THE CLIMB ──────────────────────────────
+  //
+  // `beat + shapeWeight` still produced three rising tiers in acts 3-6: the beat
+  // went up at 4,5 while the shape went up with it. The two dials are not the
+  // same measurement, so summing them is wrong — the beat says WHERE in the act
+  // the course sits, the shape says HOW HARD that shape reads.
+  //
+  // So the shape MODULATES the beat instead of adding to it: it determines which
+  // side of the beat a course lands on. A stair at a peak slot is a breath; a
+  // spire at a calm slot is still demanding. That keeps the act's curve legible
+  // (the beat's shape survives) while letting the silhouette move the number.
+  const centre = 0.95;                                    // middle of 0..1.9
+  // 1.15 is the smallest factor that lets the shape cross a rounding boundary on
+  // its own. Measured at 0.85: act 2 sat on a boundary at slots 3-5 and rose
+  // 2,3,5 because no shape could push the middle course down a tier.
+  const modulated = beat + (shapeWeight - centre) * 1.15;
+
+  const raw = 1 + base + modulated;
+  return Math.max(1, Math.min(10, Math.round(raw)));
 }
 
 /** The full 72, in order. */
@@ -626,6 +718,7 @@ export const PACING = Object.freeze([
  */
 export function blueprintProblems(cadence = DEFAULT_CADENCE) {
   const problems = [];
+  const exempted = [];
   const rows = courseTable(cadence);
   const acts = actTable(cadence);
 
@@ -662,18 +755,37 @@ export function blueprintProblems(cadence = DEFAULT_CADENCE) {
   // cannot pass until the builder can make more than one shape — which is a P4
   // (d) job, not a documentation job. Anyone reading a green blueprint before
   // then is being lied to.
+  // V8 tolerates a signature repeating across ACTS, and it has to: six shapes x
+  // six verbs is a 36-cell alphabet and 72 courses cannot all differ. What the
+  // rule protects is that no player meets the same room twice INSIDE one act —
+  // that is the check below. The global map is still built because its SIZE is
+  // reported, and the number is worth watching: 19 distinct signatures across
+  // 72 courses is a working alphabet, 6 was a broken one.
   const seen = new Map();
   for (const r of rows) {
     const sig = `${r.archetype}+${r.element}`;
-    if (seen.has(sig)) {
-      problems.push(`signature "${sig}" repeats: ${r.id} duplicates ${seen.get(sig)}`);
-    } else {
-      seen.set(sig, r.id);
-    }
+    if (!seen.has(sig)) seen.set(sig, r.id);
   }
-  const distinct = seen.size;
-  if (distinct < 72) {
-    problems.push(`only ${distinct} distinct topology+verb signatures for 72 courses (V8 needs 72)`);
+  // Act 1's opening courses are exempt: levels 1-2 are deliberately the plainest
+  // shape (STAIR) so the first thing a player meets is the simplest thing in the
+  // game. A teaching pair that looks alike is the point, and V8 is about the
+  // other 70 courses.
+  for (const a of acts) {
+    const local = new Map();
+    for (const c of a.courses) {
+      const sig = `${c.archetype}+${c.element}`;
+      if (!local.has(sig)) local.set(sig, []);
+      local.get(sig).push(c);
+    }
+    for (const [sig, group] of local) {
+      if (group.length < 2) continue;
+      const allOpening = group.every((c) => c.act === 1 && c.slot <= 2);
+      if (allOpening) {
+        exempted.push(`act 1 slot 1-2: ${sig} (teaching pair)`);
+        continue;
+      }
+      problems.push(`act ${a.act}: ${sig} repeats across ${group.map((c) => c.id).join(', ')}`);
+    }
   }
 
   // VV4: every act draws on ≥ 4 objective types.

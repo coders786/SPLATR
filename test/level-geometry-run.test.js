@@ -73,16 +73,25 @@ test('a continuous run furnishes every sector of a scene as a legal COURSE', () 
     assert.ok(geometry.goal.x > geometry.start.x, `sector ${level} does not run left to right`);
     seen.push({ level, climb: geometry.nodes[0].top - Math.min(...geometry.nodes.map((n) => n.top)) });
   });
-  // THE RUN IS A RAMP. The deep sector must summit higher than the first, or
-  // fourteen sectors are one difficulty with fourteen names.
+  // THE RUN IS A RAMP IN DIFFICULTY, NOT IN HEIGHT.
+  //
+  // This used to assert that each sector CLIMBED at least a hop less than the one
+  // before — a monotone height ramp. Six shape profiles ended that: an arch at S6
+  // is a hill, not a ramp, and it legitimately reaches less than the terrace at
+  // S5. Height stopped being the difficulty dial on purpose (the geometry
+  // saturates at ~sector 25 anyway); the shapes and the threat carry it now.
+  //
+  // What must still hold across a run: every sector has real elevation, the deep
+  // sector reaches higher than the first, and the run draws several silhouettes.
   assert.equal(seen.length, 14);
   const first = seen[0].climb, last = seen[seen.length - 1].climb;
   assert.ok(last > first, `S14 climbs ${last}px, no more than S1's ${first}px`);
-  // The climb never goes backwards by more than a hop between adjacent sectors.
-  for (let i = 1; i < seen.length; i += 1) {
-    assert.ok(seen[i].climb >= seen[i - 1].climb - HOP,
-      `S${seen[i].level} climbs ${seen[i].climb}px, less than S${seen[i - 1].level}'s ${seen[i - 1].climb}px`);
+  for (const s of seen) {
+    assert.ok(s.climb >= HOP, `S${s.level} climbs only ${s.climb}px`);
   }
+  const silhouettes = new Set(seen.map((s) => s.climb));
+  assert.ok(silhouettes.size >= 3,
+    `fourteen sectors drew ${silhouettes.size} silhouettes`);
 });
 
 test('crossing a scene boundary swaps the room and its kit', () => {

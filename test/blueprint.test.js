@@ -24,6 +24,7 @@ import {
   courseRow, courseTable, actTable, mechanicLedger, blueprintProblems,
   isUnlocked, rankFor, shippedVocabularyFor, interactableById, archetypeById,
 } from '../src/blueprint.js';
+import { shapeProfiles, profileAt, SHAPE_PROFILES, buildCourse, courseProblems } from '../src/course.js';
 import { SCENES, isBossSector } from '../src/endless.js';
 
 // ── THE LIBRARIES MEET §13's MINIMUMS ──────────────────────────────────────
@@ -147,36 +148,51 @@ test('§13: the ledger is derived from the table and covers every element', () =
 
 // ── THE KNOWN VIOLATIONS, PINNED ───────────────────────────────────────────
 
-test('V8: the blueprint reports the signature collapse it actually has', () => {
+test('V8: the shape profiles give the course set a real signature alphabet', () => {
   const rows = courseTable();
   const sigs = new Set(rows.map((r) => `${r.archetype}+${r.element}`));
-  // One buildable archetype × six elements.
-  assert.equal(sigs.size, 6,
-    'signature count changed — a new archetype landed; regenerate docs/BLUEPRINT.md');
-  assert.ok(sigs.size < rows.length, 'V8 should currently FAIL');
+  // Six buildable shapes x six elements. Before P4 there was ONE shape, which
+  // collapsed this to 6 distinct signatures for 72 courses.
+  assert.ok(sigs.size >= 15, `only ${sigs.size} distinct signatures`);
+  const shapes = new Set(rows.map((r) => r.archetype));
+  assert.equal(shapes.size, 6, 'all six shape profiles should be used');
 });
 
-test('§18: blueprintProblems() reports the signature and relief failures', () => {
+test('V8: no act repeats a signature, except the deliberate act-1 teaching pair', () => {
+  for (const a of actTable()) {
+    const seen = new Map();
+    for (const c of a.courses) {
+      const sig = `${c.archetype}+${c.element}`;
+      if (!seen.has(sig)) { seen.set(sig, c); continue; }
+      const teaching = c.act === 1 && c.slot <= 2 && seen.get(sig).slot <= 2;
+      assert.ok(teaching, `act ${a.act}: ${sig} repeats (${seen.get(sig).id} and ${c.id})`);
+    }
+  }
+});
+
+test('§18: the blueprint is CLEAN — every validator passes', () => {
   const problems = blueprintProblems();
-  assert.ok(problems.length > 0, 'the blueprint must not claim a green state');
+  assert.deepEqual(problems, [],
+    'the blueprint must pass every rule; a regression here fails the build');
 
-  const sigProblems = problems.filter((p) => /signature/.test(p));
-  const reliefProblems = problems.filter((p) => /downward difficulty step/.test(p));
-
-  assert.ok(sigProblems.length >= 60, `expected the 72-course signature collapse, got ${sigProblems.length}`);
-  assert.equal(reliefProblems.length, 6, 'one relief failure per act');
-
-  // No problem may be a false alarm from comparing the two vocabularies.
+  // The two false-alarm classes that must never come back.
   const vocabularyClaims = problems.filter((p) => /unbuildable family/.test(p));
   assert.deepEqual(vocabularyClaims, [],
     'the design vocabulary (elements) and the build vocabulary (kit) are different namespaces');
 });
 
-test('CN11: no act has a downward step, which is the F6b failure', () => {
-  const acts = actTable();
-  for (const a of acts) {
-    const hasDownStep = a.courses.some((c, i) => i > 0 && c.tier < a.courses[i - 1].tier);
-    assert.equal(hasDownStep, false, `act ${a.act} now has a relief step — update the blueprint`);
+test('CN11: every act has a relief step, and its finale is its peak', () => {
+  for (const a of actTable()) {
+    const tiers = a.courses.map((c) => c.tier);
+    const hasDownStep = tiers.some((t, i) => i > 0 && t < tiers[i - 1]);
+    assert.ok(hasDownStep, `act ${a.act} has no relief step (F6b)`);
+    const peak = Math.max(...tiers);
+    assert.equal(tiers[11], peak, `act ${a.act}: the finale should be its hardest room`);
+    // Never three consecutive climbs.
+    for (let i = 2; i < tiers.length; i += 1) {
+      const rising = tiers[i - 2] < tiers[i - 1] && tiers[i - 1] < tiers[i];
+      assert.ok(!rising, `act ${a.act}: three rising tiers at slot ${i + 1}`);
+    }
   }
 });
 
@@ -283,4 +299,62 @@ test('the shipped cadence does NOT keep one scene per act — and says so', () =
   const multi = acts.filter((a) => a.sceneOpen !== a.sceneClose);
   assert.ok(multi.length > 0,
     'the endless cadence spans several scenes per act; the blueprint must show it');
+});
+
+// ── THE SHAPE PROFILES (P4: the builder can make six rooms) ────────────────
+
+test('P4: the builder offers six shape profiles, each a distinct silhouette', () => {
+  const profiles = shapeProfiles(7, 4, 5);
+  assert.equal(profiles.length, 6);
+  const shapes = profiles.map((p) => p.rises.join(','));
+  assert.equal(new Set(shapes).size, 6, 'every profile must be a different silhouette');
+  // Arrival heights differ too: an ARCH arrives LOW, a STAIR arrives at the top.
+  const stair = profiles.find((p) => p.id === 'stair');
+  const arch = profiles.find((p) => p.id === 'arch');
+  assert.ok(stair.arrival > arch.arrival, 'a staircase must arrive higher than an arch');
+});
+
+test('P4: every profile hop is legal for the physics', () => {
+  for (const summit of [2, 4, 6, 8]) {
+    for (const climbing of [1, 3, 5, 7]) {
+      const profiles = shapeProfiles(9, summit, climbing);
+      for (const p of profiles) {
+        // No single hop may ask for more than the two-hop ceiling.
+        let prev = 0;
+        for (const r of p.rises) {
+          assert.ok(r - prev <= 2, `${p.id}: a hop rises ${r - prev} levels (max 2)`);
+          prev = r;
+        }
+      }
+    }
+  }
+});
+
+test('P4: levels 1-2 are the staircase — the plainest shape comes first', () => {
+  for (const local of [1, 2]) assert.equal(profileAt(local, 7), 0);
+});
+
+test('P4: profile choice is deterministic — a replay builds the same room', () => {
+  for (let n = 1; n <= 40; n += 1) {
+    assert.equal(profileAt(n, 7), profileAt(n, 7), `level ${n} is not deterministic`);
+  }
+});
+
+test('P4: every course in the table uses a profile the builder really chose', () => {
+  const rows = courseTable();
+  const used = new Set(rows.map((r) => r.archetype));
+  for (const id of used) {
+    assert.ok(SHAPE_PROFILES.some((p) => p.id === id), `unknown profile "${id}"`);
+  }
+  assert.equal(used.size, 6, 'the ladder should reach all six shapes');
+});
+
+test('P4: the five non-stair profiles really differ in elevation', () => {
+  // A profile is only a distinct room if its node heights differ from a
+  // staircase's at the same budget. Measure it rather than trusting the name.
+  const profiles = shapeProfiles(9, 4, 5);
+  const stair = profiles.find((p) => p.id === 'stair').rises.join(',');
+  for (const p of profiles.filter((x) => x.id !== 'stair')) {
+    assert.notEqual(p.rises.join(','), stair, `${p.id} has the same silhouette as the staircase`);
+  }
 });

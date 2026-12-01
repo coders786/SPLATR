@@ -363,7 +363,11 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
   const minGapPx0 = HOP * 0.55;
   const gapBudget = minGapPx0 * k;
   const footholdSpace = Math.max(0, interiorWidth - goalPadW() - gapBudget);
-  const baseW = Math.min(232, Math.max(160, Math.floor(footholdSpace / Math.max(1, k - 1))));
+  // The ceiling came down from 232 to 208 because the shape profiles changed what
+  // the goal pad absorbs: an ARCH arrives LOW and leaves more slack in the final
+  // gap, the pad eats it, and L6 measured 54.5% air against a 55% floor. Trimming
+  // the widest footholds restores the air budget without touching the gaps.
+  const baseW = Math.min(208, Math.max(160, Math.floor(footholdSpace / Math.max(1, k - 1))));
   const widths = Array.from({ length: Math.max(0, k - 1) }, (_, i) =>
     snap(Math.max(112, baseW - 32) + rng() * 64));
   const widthSum = widths.reduce((a, b) => a + b, 0) + goalPadW();
@@ -400,13 +404,49 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
   //     round(i / (k-2) * targetRise)
   // which makes the climb proportional to distance travelled and puts the
   // summit at the final interior node, immediately before the flat arrival.
+  // ── THE SHAPE PROFILE: HOW THE ROUTE SPENDS ITS HEIGHT ─────────────────
+  //
+  // Every course used to climb the same monotone ramp, which is why the atlas
+  // showed one silhouette 72 times. The ramp is still the DEFAULT, but it is now
+  // one of six named profiles, chosen per sector from the ladder's own data.
+  //
+  // A profile is a list of RISE LEVELS (in hops) for the interior nodes, given
+  // the summit height the level earns and how many climbing nodes it has. The
+  // result is still a chain of legal hops — the profile only decides where the
+  // height sits, and `hopLegal` still has the final word on every hop.
+  //
+  // The profiles differ in SILHOUETTE, which is what a thumbnail reads:
+  //
+  //   STAIR    monotone ramp, summit at the last interior node   /\/  (the old one)
+  //   ARCH     up over the apex and back down to a LOW goal       /\.
+  //   DESCENT  start high, step down the whole way                \\
+  //   BOWL     down into a basin and back up to high ground       \_/
+  //   TERRACE  two flats with one step between them               _|-_
+  //   SPIRE    a long flat run, then a short sharp climb          --/
+  //
+  // ASCII of the RISES (not to scale), so the difference is legible:
+  //
+  //   STAIR    0 1 2 3 3        ARCH     0 2 4 2 0
+  //   DESCENT  4 3 2 1 0        BOWL     3 1 0 1 3
+  //   TERRACE  0 0 0 2 2        SPIRE    0 0 0 0 4
+  const profiles = shapeProfiles(shape.local, targetRise, Math.max(1, k - 2));
+  const chosen = profiles[profileAt(shape.local, seed)];
+  // `chosen` is the PROFILE object (with .at()/.arrival); `chosen.rises` is its
+  // raw array. Taking the array here made `interiorRises.arrival` undefined and
+  // `snap(floorY - undefined)` NaN, so the goal node's top was null on every
+  // course — caught by the climb test, which reported it as `climb NaNpx`.
+  const interiorRises = chosen;
+
   const rises = [];
-  const climbing = Math.max(1, k - 2);           // nodes that are allowed to climb
   for (let i = 0; i < k; i += 1) {
-    if (i === k - 1) { rises.push({ step: 0, rise: Math.max(0, Math.round(targetRise)) }); continue; }
-    const riseAt = Math.round((i / climbing) * targetRise);
+    if (i === k - 1) {
+      // The goal pad's height is the profile's own choice, not "always at the
+      // summit": an ARCH summits in the middle and ARRIVES low.
+      rises.push({ step: 0, rise: Math.max(0, Math.min(maxClimb, interiorRises.arrival)) });
+      continue;
+    }
+    const clamped = Math.max(0, Math.min(maxClimb, i === 0 ? 0 : interiorRises.at(i - 1)));
     const prev = i === 0 ? 0 : rises[i - 1].rise;
-    const clamped = Math.max(0, Math.min(maxClimb, i === 0 ? 0 : riseAt));
     rises.push({ step: clamped - prev, rise: clamped });
   }
 
@@ -606,6 +646,163 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
     pieces: Object.freeze(pieces),
     lane: Object.freeze({ x: lane.x, y: lane.y, w: lane.w, h: lane.h }),
   });
+}
+
+/**
+ * ── THE SHAPE PROFILES (§13 archetypes, §11 K4/K6) ──────────────────────────
+ *
+ * Six silhouettes, each a legal chain of hops. `ate` is a percent-height of the
+ * summit; the profile turns it into absolute rise levels and clamps every hop
+ * so no node ever asks for more than `maxClimb` in one hop.
+ *
+ * A profile returns:
+ *   at(i)      the rise (in hops) of interior node i, 0-based
+ *   arrival    the rise of the goal pad
+ *   id/name    for the blueprint and the atlas
+ *
+ * The profiles are ORDERED by how much they differ from a staircase, so that the
+ * ladder can introduce them one at a time — a player meets STAIR, then ARCH, then
+ * the rest, rather than all six in act 1.
+ */
+export const SHAPE_PROFILES = Object.freeze([
+  Object.freeze({ id: 'stair', name: 'STAIRCASE', note: 'monotone ramp, arrives at the summit' }),
+  Object.freeze({ id: 'arch', name: 'ARCH', note: 'up over an apex, drops to a low goal' }),
+  Object.freeze({ id: 'terrace', name: 'TERRACE', note: 'two flats joined by one step' }),
+  Object.freeze({ id: 'descent', name: 'DESCENT', note: 'starts high, steps down the whole way' }),
+  Object.freeze({ id: 'bowl', name: 'BOWL', note: 'down into a basin, back up to high ground' }),
+  Object.freeze({ id: 'spire', name: 'SPIRE', note: 'a flat run, then one sharp climb' }),
+]);
+
+/**
+ * Which profile a level uses.
+ *
+ * Three rules fight here and all of them matter:
+ *
+ *   PROGRESSION — a player must meet STAIR first and the stranger shapes later,
+ *                 so the unlocked set grows one profile every 3 levels.
+ *   DISTINCTNESS — two levels in the same act must not share a silhouette+verb
+ *                 signature (V8). A plain hash collided on 6 of 72 courses and
+ *                 left acts at 10-11 of 12; a fixed stride was WORSE (9 of 12),
+ *                 because the unlocked set grows and the stride aliases against
+ *                 it.
+ *   DETERMINISM  — a replay of a seed must build the identical course.
+ *
+ * The honest solution is not arithmetic, it is a choice: within an act, take the
+ * unlocked profiles and pick the one that was used LONGEST AGO, ties broken by the
+ * seed. That is a least-recently-used schedule, it is fully deterministic, and it
+ * spreads the six shapes across the twelve courses of an act by construction
+ * rather than by luck.
+ */
+export function profileAt(local, seed = 7) {
+  const n = Math.max(1, local | 0);
+  // Levels 1-2 are always the staircase: the first thing a player meets must be
+  // the plainest shape, so the new ones read as new.
+  if (n <= 2) return 0;
+  // One new profile every 2 levels, so an ACT (12 levels) meets all six. Every 3
+  // was too slow: act 1 ends at level 12 with only four unlocked shapes, and 12
+  // courses over 4 shapes cannot be distinct.
+  const unlocked = Math.min(SHAPE_PROFILES.length, 1 + Math.floor((n - 1) / 2));
+
+  // Walk back over this act's earlier levels and find the least recently used
+  // unlocked profile. An act is 12 levels, so this looks back at most 11.
+  const actStart = Math.floor((n - 1) / 12) * 12 + 1;
+  const lastSeen = new Map();             // profile index -> most recent level
+  for (let prev = actStart; prev < n; prev += 1) {
+    if (prev <= 2) { lastSeen.set(0, prev); continue; }
+    // Recurse through the same rule so the schedule is self-consistent.
+    lastSeen.set(profileAt(prev, seed), prev);
+  }
+  let best = 0;
+  let bestSeen = Infinity;
+  for (let p = 0; p < unlocked; p += 1) {
+    const seen = lastSeen.has(p) ? lastSeen.get(p) : -Infinity;
+    if (seen < bestSeen) { bestSeen = seen; best = p; }
+  }
+  // Never repeat the immediately previous profile if another is available.
+  const prevIdx = n > actStart ? profileAt(n - 1, seed) : -1;
+  if (best === prevIdx && unlocked > 1) {
+    for (let p = 0; p < unlocked; p += 1) {
+      if (p !== prevIdx && !lastSeen.has(p)) { return p; }
+    }
+    for (let p = 0; p < unlocked; p += 1) {
+      if (p !== prevIdx) return p;
+    }
+  }
+  return best;
+}
+
+/**
+ * Build the rise tables for a level.
+ *
+ * `summit` is the height the level EARNS (in hops) and `climbing` is how many
+ * interior nodes exist. Every profile must spend the same summit: they differ in
+ * where it sits, not how high it is, so difficulty stays on the ladder while the
+ * silhouette changes.
+ */
+export function shapeProfiles(local, summit, climbing) {
+  const S = Math.max(2, Math.min(8, summit | 0));
+  const C = Math.max(1, climbing | 0);
+  const clampStep = (arr, cap) => {
+    const out = [];
+    for (let i = 0; i < arr.length; i += 1) {
+      const prev = i === 0 ? 0 : out[i - 1];
+      // Never ask one hop for more than `cap`; hold the height instead.
+      out.push(Math.max(0, Math.min(prev + cap, arr[i])));
+    }
+    return out;
+  };
+  const mk = (id, name, arr, arrival) => Object.freeze({
+    id, name,
+    at: (i) => arr[Math.max(0, Math.min(arr.length - 1, i | 0))] ?? 0,
+    arrival: Math.max(0, Math.min(S, arrival | 0)),
+    rises: Object.freeze([...arr]),
+    length: arr.length,
+  });
+
+  // STAIR — the shipped ramp: linear from 0 to the summit over the interior.
+  const stairArr = Array.from({ length: C }, (_, i) => Math.round(((i + 1) / C) * S));
+  // ARCH — climb to an apex at the middle, then come back down; the goal is LOW.
+  //
+  // `sin` alone cannot express this at low resolution: at C=2 it samples 0 and 0
+  // and the "arch" is a flat line, which is what shipped for a while. The apex is
+  // therefore placed explicitly at the middle index and the sides taper from it,
+  // so an arch is an arch at ANY node count — two nodes give [0, S], three give
+  // [0, S, 0], five give [0, S, S, S, 0].
+  const archArr = Array.from({ length: C }, (_, i) => {
+    if (C === 1) return S;         // one interior node IS the apex; the goal is the drop
+    if (C === 2) return i === 0 ? S : Math.round(S * 0.5);
+    const mid = (C - 1) / 2;
+    const dist = Math.abs(i - mid) / mid;          // 1 at the ends, 0 at the apex
+    return Math.round((1 - dist) * S);
+  });
+  // TERRACE — one flat at 0 and one at the summit, with a single step between.
+  const terraceArr = Array.from({ length: C }, (_, i) => (i < Math.ceil(C / 2) ? 0 : S));
+  // DESCENT — the goal is at the BOTTOM; the interior starts high and steps down.
+  // The first node is already high, which is a big first hop, so the step cap
+  // spreads the climb over the opening hops instead of one leap.
+  const descentArr = Array.from({ length: C }, (_, i) => Math.round(S * (1 - (i + 1) / C)) + (i === 0 ? S : 0));
+  const descentArrCapped = clampStep(Array.from({ length: C }, (_, i) => Math.round(S * (1 - (i) / C))), 2);
+  // BOWL — down into a basin at the middle, then back up to high ground.
+  // The mirror of the arch, and it had the mirror bug: at C=2 both samples were
+  // the rim, so the basin vanished. The depth is placed at the middle explicitly.
+  const bowlArr = Array.from({ length: C }, (_, i) => {
+    if (C === 1) return 0;         // one interior node IS the basin floor
+    if (C === 2) return i === 0 ? 0 : Math.round(S * 0.5);
+    const mid = (C - 1) / 2;
+    const dist = Math.abs(i - mid) / mid;
+    return Math.round(dist * S);
+  });
+  // SPIRE — flat until the last interior node, then the whole climb in one go.
+  const spireArr = Array.from({ length: C }, (_, i) => (i >= C - 1 ? S : 0));
+
+  return Object.freeze([
+    mk('stair', 'STAIRCASE', clampStep(stairArr, 2), S),
+    mk('arch', 'ARCH', clampStep(archArr, 2), 0),
+    mk('terrace', 'TERRACE', clampStep(terraceArr, 2), S),
+    mk('descent', 'DESCENT', descentArrCapped, 0),
+    mk('bowl', 'BOWL', clampStep(bowlArr, 2), S),
+    mk('spire', 'SPIRE', clampStep(spireArr, 2), S),
+  ]);
 }
 
 /** The gate piece(s) that lock the goal behind the act's element. */

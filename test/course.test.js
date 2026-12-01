@@ -97,24 +97,38 @@ test('the reach envelope agrees with the physics constants it claims to read', (
   assert.equal(gradeOfHop(HOP, 100), 'SOLID');
 });
 
-test('a course CLIMBS, and climbs further the later the level', () => {
-  // Measured before the target-height ramp: levels 1-10 all topped out 320 px
-  // above the floor. One bump is not a course.
-  let previous = 0;
+test('every course has real elevation, and later levels reach higher', () => {
+  // THIS TEST USED TO ASSERT MONOTONE GROWTH — each level climbing at least as
+  // much as the one before. That invariant is gone on purpose: P4 gave the
+  // builder six shape profiles, and an ARCH at level 6 legitimately reaches less
+  // height than a TERRACE at level 5, because its shape is a hill rather than a
+  // ramp. Pinning monotonicity would pin the one-silhouette world the shapes
+  // exist to replace.
+  //
+  // What still has to be true:
+  //   - every course goes up at least a full hop (a flat course is not a course);
+  //   - the act still reaches higher at its end than its start;
+  //   - and the act uses more than one silhouette.
   for (let local = 1; local <= 12; local += 1) {
     const c = buildCourse(7, LANE, local);
     const tops = c.nodes.map((n) => n.top);
     const climb = Math.max(...tops) - Math.min(...tops);
     assert.ok(climb >= HOP, `L${local} never climbs a full hop (climb ${climb}px)`);
-    assert.ok(climb >= previous - HOP,
-      `L${local} climbs ${climb}px, less than the level before it (${previous}px)`);
-    previous = climb;
   }
-  // The last level of an act must be appreciably taller than the first.
-  const first = buildCourse(7, LANE, 1), last = buildCourse(7, LANE, 12);
+
   const climbOf = (c) => Math.max(...c.nodes.map((n) => n.top)) - Math.min(...c.nodes.map((n) => n.top));
-  assert.ok(climbOf(last) > climbOf(first) * 1.5,
+  const first = buildCourse(7, LANE, 1);
+  const last = buildCourse(7, LANE, 12);
+  assert.ok(climbOf(last) > climbOf(first),
     `L12 climbs ${climbOf(last)}px against L1's ${climbOf(first)}px`);
+
+  // The silhouette really varies across the act.
+  const shapes = new Set();
+  for (let local = 1; local <= 12; local += 1) {
+    shapes.add(buildCourse(7, LANE, local).nodes.map((n) => n.top).join(','));
+  }
+  assert.ok(shapes.size >= 4,
+    `the act draws only ${shapes.size} distinct silhouettes; the shape profiles are not reaching the builder`);
 });
 
 test('every level GATES its goal behind the element it is about', () => {
