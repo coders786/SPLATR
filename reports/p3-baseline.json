@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-01T15:39:45.980Z",
+  "courses": 72,
+  "acts": 6,
+  "signatures": 6,
+  "shippedFamilies": 5,
+  "totalFamilies": 22,
+  "buildableArchetypes": 1,
+  "totalArchetypes": 17,
+  "violations": 73,
+  "kinds": {
+    "signature-repeat": 66,
+    "signature-collapse": 1,
+    "relief": 6
+  }
+}
