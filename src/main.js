@@ -4,6 +4,7 @@ import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
 import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
 import { createAtlas } from './atlas-screen.js';
+import { parOf } from './atlas.js';
 import { continueTarget } from './atlas.js';
 import { createSequence, T as LC_T, starRows, nearMiss, focusTarget, shareText } from './level-complete.js';
 import {createCombatTrace} from './combat-trace.js';
@@ -280,7 +281,9 @@ function record() {
     if (completed >= 1) {
       const courseId = `s${String(Math.min(72, completed)).padStart(2, '0')}`;
       progression.complete(courseId, {
-        stars: 1,                       // CLEAR is always the first star (PR2)
+        // CLEAR is always the first star; PAR is the second, and only when the
+        // course has a measured par the run actually beat (PR2/M25).
+        stars: parMet ? 2 : 1,
         clearTicks: Math.max(0, Math.floor(Number(s.elapsed) || 0)),
         slashes: Math.max(0, Math.floor(Number(s.shots) || 0)),
         charges: Math.max(0, Math.floor(Number(s.edge) || 0)),
@@ -297,7 +300,24 @@ function record() {
     // Everything that used to snap into place at once is now applied per frame
     // by `applyDebrief`. The rows are computed HERE, once, from real numbers;
     // the timeline only decides when each becomes visible.
-    const rows = starRows({ stars: rec ? rec.stars : (completed >= 1 ? 1 : 0), botsLive: false });
+    // ── §16 PR2: THE PAR STAR, WHEN IT IS ACTUALLY MEASURED ───────────────
+    //
+    // H9 now exists, so a course with a measured par can award its ★★ honestly.
+    // A course the bot could not settle still says "not yet live" — the star is
+    // not withheld to be mysterious, it is withheld because nothing measured it.
+    const parRowData = parForSector(completed);
+    const dashes = Math.max(0, Math.floor(Number(s.shots) || 0));
+    const parMet = parRowData != null && completed >= 1 && dashes <= parRowData.value;
+    const starCount = Math.max(
+      rec ? rec.stars : (completed >= 1 ? 1 : 0),
+      parMet ? 2 : 0,
+    );
+    const rows = starRows({
+      stars: starCount,
+      slashes: dashes,
+      par: parRowData ? parRowData.value : null,
+      botsLive: parRowData != null,
+    });
     debrief = createSequence({
       reduced: !opts.motion,
       onBeat: (name, info) => {
@@ -1570,6 +1590,16 @@ $('retry-btn').onclick = () => start({learningGround:false});
  * can never point at different courses. Returns null when the next course is
  * sealed, which sends NEXT to the Atlas to explain rather than to a wall.
  */
+/**
+ * The measured par for a sector, or null.
+ *
+ * Reads the same generated table the Atlas reads, so the number on the card and
+ * the number on the course page cannot disagree.
+ */
+function parForSector(sector) {
+  if (!(sector >= 1)) return null;
+  try { return parOf(sector); } catch { return null; }
+}
 function continueTargetFromSave() {
   const t = continueTarget(progression.get());
   if (!t || !t.sector) return null;

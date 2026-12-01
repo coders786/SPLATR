@@ -256,9 +256,20 @@ export function createAtlas({
       starsBlock.append(wrap);
     };
     addRow('CLEAR', card.stars >= 1 ? 'CLEARED' : '—');
-    addRow('PAR', card.stars >= 1 && snap.p.courses[row.id]?.par != null
-      ? String(snap.p.courses[row.id].par) : '???');
+    // ── PAR: MEASURED, OR HONESTLY ABSENT ────────────────────────────────
+    //
+    // `row.par` comes from `tools/par.mjs`, which runs the expert bot 20 times
+    // and refuses to publish a number it cannot stand behind. A course with no
+    // par is not "???" forever — it says WHY, because "???" reads as a mystery
+    // the player can solve and a refused measurement is a fact about the design.
+    addRow('PAR', row.par ? `${row.par.value} ${row.par.metric}` : 'unmeasured');
     addRow('MARK', card.state === STATES.MASTERED ? 'TAKEN' : '???');
+    if (!row.par) {
+      const note = el('p', 'atlas-par-note',
+        `No measured par yet — the expert bot could not settle this course. `
+        + `Clear it and the star still counts; PAR is what is missing.`);
+      head.append(note);
+    }
 
     // ⑤ bests: time / slashes / charges / routes found.
     const rec = snap.p.courses[row.id];
