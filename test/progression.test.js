@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   PROGRESS_KEY, PROGRESS_SCHEMA, STARS_PER_COURSE, MAX_STARS,
   emptyProgress, emptyCourseRecord, parseProgress, totalStarsOf, courseRecord,
-  recordCourse, unlocked, createProgressStore,
+  recordCourse, createProgressStore,
 } from '../src/progression.js';
 
 const fakeBackend = (initial = {}) => {
@@ -195,34 +195,10 @@ test('§14: totalStars is recomputed, never trusted from the file', () => {
 });
 
 // ── UNLOCK ────────────────────────────────────────────────────────────────
-
-test('§14 PR3: the unlock rule reads the record', () => {
-  const { backend } = fakeBackend();
-  const s = createProgressStore(backend);
-  s.load();
-
-  // Nothing cleared: 1-3 are open, 4 is not.
-  assert.equal(unlocked(s.get(), 1, 0), true);
-  assert.equal(unlocked(s.get(), 3, 0), true);
-  assert.equal(unlocked(s.get(), 4, 0), false);
-
-  // Two of the first three cleared opens 4.
-  s.complete('s01', { stars: 1 });
-  s.complete('s02', { stars: 1 });
-  assert.equal(unlocked(s.get(), 4, 0), true);
-  assert.equal(unlocked(s.get(), 5, 0), false, '5 needs two of 2-4');
-});
-
-test('§14 PR3: the finale needs the 4 and 8 beats AND the star gate', () => {
-  const { backend } = fakeBackend();
-  const s = createProgressStore(backend);
-  s.load();
-  for (const id of ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08']) {
-    s.complete(id, { stars: 1 });
-  }
-  assert.equal(unlocked(s.get(), 12, 8), false, 'the star gate must bind');
-  assert.equal(unlocked(s.get(), 12, 14), true, 'beats + gate opens the finale');
-});
+//
+// The unlock RULE moved to `atlas.js` (it needs the course layout, and this
+// module deliberately does not know one). Its tests are in `test/atlas.test.js`,
+// including the exhaustive check that it agrees with `blueprint.isUnlocked`.
 
 // ── SAVE CODES (COPY/PASTE) ───────────────────────────────────────────────
 

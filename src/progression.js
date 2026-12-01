@@ -47,6 +47,16 @@ export const STARS_PER_COURSE = 3;
 export const COURSE_COUNT = 72;
 export const MAX_STARS = STARS_PER_COURSE * COURSE_COUNT;
 
+/**
+ * The unlock rule lives in ONE place (`atlas.js`), not two.
+ *
+ * It used to be duplicated here as `unlocked(progress, slot, actStars)`, which
+ * re-derived an act's cleared slots from course ids with a `% 12` that only
+ * happened to be right. `atlas.js` owns the course layout, so it owns the rule;
+ * this module only stores stars. Callers that want "is this open" should ask
+ * `atlas.js`.
+ */
+
 const n = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 const num = (v) => (Number.isFinite(v) ? v : null);
 
@@ -204,29 +214,6 @@ export function recordCourse(progress, id, result = {}) {
 
   progress.totalStars = totalStarsOf(progress);
   return changed;
-}
-
-/**
- * PR3's unlock rule, applied to a progress document.
- *
- * `isUnlocked` in `blueprint.js` takes slots and a star count; this is the same
- * rule reading the record. It is duplicated deliberately rather than imported,
- * because the blueprint is tooling and must not enter the bundle.
- */
-export function unlocked(progress, slot, actStars) {
-  const clearedSlots = [];
-  for (const [id, rec] of Object.entries(progress.courses || {})) {
-    // Course ids are `sNN`; the slot is the position inside the act.
-    const sector = Number(String(id).replace(/^s/, ''));
-    if (!Number.isFinite(sector)) continue;
-    if (rec.stars > 0) clearedSlots.push(((sector - 1) % 12) + 1);
-  }
-  if (slot <= 3) return true;
-  if (slot <= 11) {
-    const prev = [slot - 3, slot - 2, slot - 1].filter((x) => x >= 1);
-    return prev.filter((x) => clearedSlots.includes(x)).length >= 2;
-  }
-  return clearedSlots.includes(4) && clearedSlots.includes(8) && actStars >= 14;
 }
 
 /**

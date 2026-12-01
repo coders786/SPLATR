@@ -3202,3 +3202,116 @@ body:has(#panel[open]) #hud {
 @media(max-width:520px){
   .level-select-strip{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   §15 ATLAS — 6 acts × 4×3 grid × detail panel
+   ══════════════════════════════════════════════════════════════════════════
+   Mobile-first, CSS-only breakpoints (U2). No fixed pixel heights: every
+   scroller carries min-height:0 so it can actually scroll inside a flex
+   parent, and the sheet uses dvh so a collapsing mobile toolbar does not cut
+   the PLAY button in half.
+*/
+.atlas{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;background:var(--k);color:var(--w);font-family:var(--type)}
+.atlas[data-open=true]{display:flex}
+
+/* ── HEADER: stepper, star total, CONTINUE (U2's "header" band) ────────── */
+.atlas-header{display:grid;grid-template-columns:1fr auto;grid-template-areas:"stepper total" "continue continue";gap:6px 10px;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));border-bottom:1px solid #ffffff1f;background:#191322;min-height:0}
+.atlas-stepper{grid-area:stepper;display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.atlas-stepper::-webkit-scrollbar{display:none}
+.atlas-act{scroll-snap-align:start;flex:0 0 auto;display:grid;grid-template-rows:auto auto;justify-items:center;gap:1px;min-width:52px;padding:4px 7px;border:1px solid #ffffff26;border-radius:6px;background:#221a2e;color:inherit;font:inherit;cursor:pointer}
+.atlas-act[aria-selected=true]{border-color:var(--l);background:#2d2440}
+.atlas-act[data-open=false]{opacity:.55;border-style:dashed}
+.atlas-act b{font-size:15px;line-height:1}
+.atlas-act small{font-size:8px;letter-spacing:.04em;color:var(--dim)}
+.atlas-act-name{font-size:8px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase}
+.atlas-seal{position:absolute;opacity:0;pointer-events:none}
+.atlas-total{grid-area:total;margin:0;align-self:center;font-size:13px;color:var(--l);white-space:nowrap}
+.atlas-continue{grid-area:continue;display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:1px solid var(--l);border-radius:8px;background:#2b2a12;color:var(--w);font:inherit;cursor:pointer;text-align:left}
+.atlas-continue small{font-size:9px;letter-spacing:.14em;color:var(--l)}
+.atlas-continue b{font-size:14px}
+
+/* ── THE SCROLLER (U2: min-height:0 or it cannot scroll) ───────────────── */
+.atlas-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px calc(10px + env(safe-area-inset-right)) 14px calc(10px + env(safe-area-inset-left))}
+
+/* ── THE GRID: 2 columns on phones, 4 from 700 up (U2) ─────────────────── */
+.atlas-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.atlas-card{position:relative;display:grid;grid-template-rows:auto auto 1fr auto;gap:2px;min-height:78px;padding:7px 8px;border:1px solid #ffffff2b;border-radius:8px;background:#1e1828;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.atlas-card:focus-visible{outline:2px solid var(--l);outline-offset:2px}
+.atlas-card[aria-selected=true]{border-color:#ffffff8a;box-shadow:inset 0 0 0 1px #ffffff3d}
+.atlas-card-id{font-size:11px;letter-spacing:.08em;color:var(--dim)}
+.atlas-card-name{font-size:13px;letter-spacing:.04em}
+.atlas-card-stars{font-size:13px;letter-spacing:.1em;color:var(--l)}
+.atlas-card-state{font-size:9px;letter-spacing:.08em;color:var(--dim)}
+/* State is a WORD first, colour second — U4 forbids colour alone. */
+.atlas-card[data-state=MASTERED]{border-color:#d9b25e;background:#2a2113}
+.atlas-card[data-state=MASTERED] .atlas-card-state{color:#f0cf82}
+.atlas-card[data-state=CLEARED] .atlas-card-state{color:#a8d97a}
+.atlas-card[data-state=OPEN] .atlas-card-state{color:#9fb4d0}
+.atlas-card[data-state=NEW]{border-color:#7fd1c8}
+.atlas-card[data-state=NEW] .atlas-card-state{color:#9fe9e0}
+.atlas-card[data-state=LOCKED]{background:#171320;border-style:dashed;border-color:#ffffff1f}
+.atlas-card[data-state=LOCKED] .atlas-card-name,.atlas-card[data-state=LOCKED] .atlas-card-stars{opacity:.4}
+.atlas-card[data-state=LOCKED] .atlas-card-state{color:#8a7f96}
+/* The beat tag keeps the ring the game already draws (U4). */
+.atlas-card[data-beat]:not([data-beat=""]){border-left:3px solid #c2453f}
+.atlas-card-beat{position:absolute;top:6px;right:7px;font-size:8px;letter-spacing:.06em;color:#ef8f89}
+.atlas-card-current{position:absolute;bottom:6px;right:7px;font-size:11px;color:var(--l)}
+.atlas-card-routes{display:flex;gap:3px;grid-row:4}
+.atlas-card-routes i{width:5px;height:5px;border:1px solid #ffffff4d;border-radius:50%}
+.atlas-card-routes i[data-found=true]{background:var(--l);border-color:var(--l)}
+.atlas-card.is-continue{box-shadow:0 0 0 1px var(--l)}
+
+/* ── DETAIL SHEET (U2: bottom sheet under 1100, side panel above) ──────── */
+.atlas-sheet{flex:0 0 auto;max-height:52dvh;min-height:0;overflow-y:auto;padding:10px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border-top:1px solid #ffffff26;background:#1b1526}
+.atlas-sheet-head{display:grid;gap:3px}
+.atlas-sheet-route{font-size:9px;letter-spacing:.1em;color:var(--dim)}
+.atlas-sheet-name{margin:0;font-size:19px;letter-spacing:.04em}
+.atlas-sheet-summary{margin:0;font-size:11px;color:var(--dim)}
+.atlas-sheet-objective{margin:2px 0 0;font-size:10px;letter-spacing:.06em;color:#9fb4d0}
+.atlas-chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}
+.atlas-chip{padding:2px 7px;border:1px solid #ffffff33;border-radius:99px;font-size:9px;letter-spacing:.06em;color:#cfc6d8}
+.atlas-sheet-stars,.atlas-sheet-bests{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0}
+.atlas-datum dt{font-size:8px;letter-spacing:.1em;color:var(--dim)}
+.atlas-datum dd{margin:0;font-size:12px;color:var(--w)}
+.atlas-play{width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px}
+.atlas-lock{margin-top:10px;padding:8px;border:1px dashed #ffffff33;border-radius:8px}
+.atlas-lock-req{margin:0;font-size:11px;color:#efd9a9}
+.atlas-lock-why{margin:3px 0 6px;font-size:9px;color:var(--dim)}
+.atlas-bar{display:block;height:4px;border-radius:99px;background:#ffffff1f;overflow:hidden}
+.atlas-bar i{display:block;height:100%;background:var(--l)}
+.atlas-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+
+/* ── 700px and up: grid on top, sheet becomes a bottom panel (U2) ──────── */
+@media(min-width:700px){
+  .atlas-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .atlas-sheet{max-height:44dvh}
+}
+
+/* ── 1100px and up: [grid | detail panel] side by side (U2) ────────────── */
+@media(min-width:1100px){
+  .atlas{display:none;grid-template-columns:1fr minmax(300px,26vw);grid-template-rows:auto 1fr;grid-template-areas:"header header" "grid sheet"}
+  .atlas[data-open=true]{display:grid}
+  .atlas-header{grid-area:header;grid-template-columns:1fr auto auto;grid-template-areas:"stepper total continue"}
+  .atlas-continue{width:auto;padding:8px 16px}
+  .atlas-scroll{grid-area:grid}
+  .atlas-sheet{grid-area:sheet;max-height:none;border-top:0;border-left:1px solid #ffffff26}
+  .atlas-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .atlas-card{min-height:96px}
+}
+
+/* ── Landscape phones: flat grid, one-line bar, PLAY stays reachable ───── */
+@media(max-height:520px) and (orientation:landscape){
+  .atlas-sheet{position:fixed;inset:auto 0 0 0;max-height:60dvh;border-radius:12px 12px 0 0;box-shadow:0 -8px 30px #000a;z-index:2}
+  .atlas-card{min-height:64px}
+}
+
+/* ── <320px: one column, nothing clipped (U2) ──────────────────────────── */
+@media(max-width:319px){
+  .atlas-grid{grid-template-columns:1fr}
+  .atlas-card{min-height:60px}
+}
+
+/* ── Reduced motion (U6: 180 ms slide becomes nothing) ─────────────────── */
+@media(prefers-reduced-motion:reduce){
+  .atlas *{transition:none!important;animation:none!important}
+}

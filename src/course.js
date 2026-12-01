@@ -818,7 +818,29 @@ export const SHAPE_PROFILES = Object.freeze([
  * spreads the six shapes across the twelve courses of an act by construction
  * rather than by luck.
  */
+// ── MEMO ───────────────────────────────────────────────────────────────────
+//
+// `profileAt` asks for every earlier level of the act and then RECURSES into
+// itself for each of them, so deriving the schedule for 72 levels in order was
+// quadratic: 30 ms for the atlas catalogue. The function is pure (its result
+// depends only on `local` and `seed`), so the first answer is the answer
+// forever. A memo makes the whole ladder linear and the atlas free.
+//
+// Seeded entries are separated because `seed` only breaks ties; today it does
+// not change the result, but caching across seeds would be wrong the moment it
+// does.
+const PROFILE_MEMO = new Map();
+
 export function profileAt(local, seed = 7) {
+  const key = `${seed}:${Math.max(1, local | 0)}`;
+  const hit = PROFILE_MEMO.get(key);
+  if (hit !== undefined) return hit;
+  const out = profileAtUncached(local, seed);
+  PROFILE_MEMO.set(key, out);
+  return out;
+}
+
+function profileAtUncached(local, seed = 7) {
   const n = Math.max(1, local | 0);
   // Levels 1-2 are always the staircase: the first thing a player meets must be
   // the plainest shape, so the new ones read as new.

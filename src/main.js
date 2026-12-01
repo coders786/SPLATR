@@ -3,6 +3,7 @@ import {reactiveShellReadout} from './needle-phase.js';
 import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
 import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
+import { createAtlas } from './atlas-screen.js';
 import {createCombatTrace} from './combat-trace.js';
 import {frameReport,createConsoleRing,captureConsole,CONSOLE_LINES} from './frame-report.js';
 import {createVisualTutorial,tutorialObjective,tutorialAnnouncement,tutorialWhy,TUTORIAL_LINES} from './visual-tutorial.js';
@@ -1843,6 +1844,43 @@ sceneGallery = createSceneGallery({
    The menu entry was one word next to GARAGE, and the word describes the
    BACKDROPS, not a game mode. A player reasonably asked "what is scenes in
    this menu". The entry now names the thing it opens. */
+/* ── §15 THE ATLAS ───────────────────────────────────────────────────────
+   The level select the game deleted, rebuilt on top of the progression record.
+   It is a screen, not a modal: `data-open` swaps the layout, and the run hides
+   it. `onPlay` launches the sector the card names, which `start()` already
+   supports (`startSector`). */
+const atlas = createAtlas({
+  progress: () => progression.get(),
+  onPlay: (sector) => { atlas.close(); start({ startSector: sector }); },
+  motion: () => opts.motion,
+  onRoute: (hash) => { try { if (location.hash !== hash) history.replaceState(null, '', hash); } catch {} },
+});
+document.body.append(atlas.root);
+const atlasButton=document.createElement('button');
+atlasButton.id='atlas-btn';atlasButton.className='choice primary';atlasButton.textContent='Atlas';
+atlasButton.title='All six acts, seventy-two courses, and every star you have earned.';
+atlasButton.onclick=()=>{atlas.open(atlasButton);};
+$('main-nav').insertBefore(atlasButton,$('main-nav').firstChild);
+/* U7: the hash is the address of a screen. A deep link lands on the atlas with
+   that course selected; anything unrecognised falls back to the atlas rather
+   than to a blank page. */
+function routeFromHash(){
+  const h=String(location.hash||'');
+  const m=/^#\/play\/(\d{1,2})-(\d{1,2})$/.exec(h);
+  if(m){
+    // A refresh on #/play/... must NOT start a run from a stale URL; U7 says it
+    // redirects to the atlas with the course selected.
+    atlas.open(atlasButton);
+    atlas.syncFromHash();
+    return;
+  }
+  if(/^#\/atlas/.test(h)){ atlas.open(atlasButton); return; }
+  atlas.close();
+}
+addEventListener('hashchange',routeFromHash);
+/* U1: page load goes to the Atlas, with one dominant CONTINUE, so load->playing
+   is two inputs (CONTINUE, then PLAY/tap). A deep-linked returner skips it. */
+if(!devMode&&!location.hash) { /* menu stays; the Atlas button is the first entry */ }
 const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes the run passes through, and the art that carries them.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
@@ -1856,7 +1894,7 @@ function disposeGame(){
   if(disposedGame)return;disposedGame=true;cancelAnimationFrame(raf);raf=0;clearTimeout(blurTimer);
   for(const timer of [hitTimer,kickTimer,flareTimer,fractureGainTimer,fractureSurgeTimer])clearTimeout(timer);
   input.dispose();if(tutorial)tutorial.dispose();else run?.dispose();
-  customize?.dispose();sceneGallery?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
+  customize?.dispose();sceneGallery?.dispose();atlas?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
 }
 window.addEventListener('pagehide',e=>{audio.setSuspended('page',true);if(!e.persisted)disposeGame();});
 window.addEventListener('pageshow',e=>{if(e.persisted){audio.setSuspended('page',false);clock.reset();lastFrameAt=0;dirty=true;}});
