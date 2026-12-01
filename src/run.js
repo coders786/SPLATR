@@ -50,6 +50,7 @@ import {
   dampPlayer,
   setPlayerVelocity,
 } from './physics.js';
+import { cutInteractable, INTERACTABLE_SPECS } from './interactables.js';
 import { MOMENTUM, createMomentum, stepMomentum, gainMomentum, pipCeilingScale, hyperChainFor, diminishingRebound } from './momentum.js';
 import { upgradeById, upgradeFields } from './upgrades.js';
 
@@ -980,6 +981,63 @@ export function createRun(
     s.shatters = (s.shatters | 0) + 1;
     emit('shatterEvent', { x: world.player.position.x, y: world.player.position.y, spent, hp: s.hp });
   }
+  /**
+   * CUT THE COURSE PIECES A SWING REACHES.
+   *
+   * `cutter` was declared `destructible: true` in the kit and NOTHING anywhere
+   * ever destroyed it, so every "brittle" plate in the game was a permanent wall
+   * wearing a label. This is the function that makes the tag true.
+   *
+   * The test is the same one the blade uses on a body: sample along the swing's
+   * line at the slash angle and box-test each CUTTABLE piece. `switch` is cut as
+   * well, because a switch is toggled by a blade rather than destroyed — the
+   * distinction between a verb and a wall is exactly this branch.
+   *
+   * Cost is one pass over the course pieces (5-10 of them) per swing, and it
+   * allocates nothing on the common path.
+   */
+  function cutCoursePieces(origin, angle) {
+    const geo = world.geometry;
+    if (!geo || !geo.length) return null;
+    // A blade is short. 132 px is the same contact radius combat uses, so
+    // "reachable by a cut" means the same thing for a plate as for a body.
+    const REACH_PX = 132;
+    const tx = origin.x + Math.cos(angle) * REACH_PX;
+    const ty = origin.y + Math.sin(angle) * REACH_PX;
+    let result = null;
+    for (let i = 0; i < geo.length; i += 1) {
+      const piece = geo[i];
+      const spec = INTERACTABLE_SPECS[piece.tag];
+      if (!spec) continue;
+      if (!spec.destructible && piece.tag !== 'switch') continue;
+      // Sample the segment: a 48 px plate can slip between origin and tip.
+      let hit = false;
+      for (let k = 0; k <= 4 && !hit; k += 1) {
+        const t = k / 4;
+        const sx = origin.x + (tx - origin.x) * t;
+        const sy = origin.y + (ty - origin.y) * t;
+        if (sx >= piece.x && sx <= piece.x + piece.w && sy >= piece.y && sy <= piece.y + piece.h) hit = true;
+      }
+      if (!hit) continue;
+      const r = cutInteractable(world, piece, world.clock || 0);
+      if (!r.consumed) continue;
+      result = r;
+      if (r.destroyed) {
+        // A destroyed piece must stop being a wall on the SAME tick it was cut.
+        world.geometry = geo.filter((q) => q !== piece);
+        world.rebuildSolids?.();
+        emit('pieceCut', { tag: piece.tag, x: piece.x + piece.w / 2, y: piece.y + piece.h / 2 });
+        if (s.geometry && Array.isArray(s.geometry.pieces)) s.geometry.pieces = world.geometry;
+        return result;
+      }
+      if (r.toggled) {
+        world.rebuildSolids?.();
+        emit('switchToggled', { id: piece.id ?? null, on: r.on, x: piece.x + piece.w / 2, y: piece.y + piece.h / 2 });
+      }
+    }
+    return result;
+  }
+
   function dash(v) {
     if (s.inputLock) return false;
     const pv = rules.voltLance?voltBurst.baseVelocity(world.player.velocity):world.player.velocity, incomingVelocity={x:pv.x,y:pv.y},
@@ -1130,6 +1188,14 @@ export function createRun(
     // Hold the zero frame for one tick -- see the note at the animation clocks.
     s.freshSwing = true;
     s.stroke = beginStroke(world.player.position, s.slashAngle, s.shots);
+    // ── A SWING ALSO HITS THE COURSE ─────────────────────────────────────
+    //
+    // This is the slash path (the dash above is the THROW; this is the SWING).
+    // Course pieces were never damageable: `cutter` was declared
+    // `destructible: true` and nothing anywhere ever destroyed it, so every
+    // "brittle" plate in the game was a permanent wall wearing a label. This is
+    // the one place that has to be true for the tag to mean anything.
+    cutCoursePieces(world.player.position, s.slashAngle);
     s.stroke.equipment = loadout;
     s.stroke.power = Math.min(1, Math.hypot(v.x,v.y) / MAX_SPEED);
     if(rules.voltLance)voltConduction.launch(s.shots);

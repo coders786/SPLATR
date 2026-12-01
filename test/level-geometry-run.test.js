@@ -138,12 +138,17 @@ test('the same seed always rebuilds the same course, and a different seed moves 
   const b = roomsOf(3);
   assert.deepEqual(a, b, 'a resumed run rebuilds exactly the course it left');
   const c = roomsOf(99);
-  // Same kit tags (the design never moves), different placements (the seed).
-  assert.deepEqual(
-    c.map((r) => JSON.parse(r).map((p) => p[0])),
-    a.map((r) => JSON.parse(r).map((p) => p[0])),
-    'the course shape is the design, not the seed',
-  );
+  // ── THE DESIGN IS THE SET OF FAMILIES; THE SEED IS WHERE THEY SIT ────────
+  //
+  // This compared the tag sequence POSITIONALLY, which held while a course was a
+  // chain of identical plinths and stopped holding once courses carry
+  // interactables: two seeds place the same families on different footholds, so
+  // the sorted order of positions differs while the vocabulary does not. The
+  // property that matters is the one asserted now — a seed never changes WHICH
+  // questions a course asks, only where it asks them.
+  const familySet = (rows) => rows.map((r) => JSON.parse(r).map((p) => p[0]).sort().join(','));
+  assert.deepEqual(familySet(c), familySet(a),
+    'the course vocabulary is the design, not the seed');
   assert.notDeepEqual(c, a, 'the seed still moves the furniture');
 });
 

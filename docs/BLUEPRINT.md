@@ -32,11 +32,11 @@ libraries, the derived tables, the progression graph, and a machine check
 that fails the build while the signature problem stands.
 
 ────────────────────────────────────────────────────────────────────────
-§2 INTERACTABLE LIBRARY (§10) — 22 entries, 5 shipped
+§2 INTERACTABLE LIBRARY (§10) — 22 entries, 11 shipped
 ────────────────────────────────────────────────────────────────────────
 
-[NUM] 22 families declared, of which **5** the engine
-      builds today and **17** are planned (P4 d).
+[NUM] 22 families declared, of which **11** the engine
+      builds today and **11** are planned (P4 d).
 
 A family marked PLANNED may not be assigned to a course until it is built.
 
@@ -51,12 +51,12 @@ A family marked PLANNED may not be assigned to a course until it is built.
 | PHYSICS  | HANGING WEIGHT    | idle→triggered       | P  | a chain under tension; the weight swings on its chain  | not a target — released by cutting its chain      | pressure      |
 | LOGIC    | PRESSURE PLATE    | idle→armed→triggered | P  | a plate that sits flush until weight is on it          | not a target — stepped or weighted                | weight        |
 | SURFACE  | BANK MIRROR       | idle                 | P  | a fixed collecting angle drawn on the face             | not a target — redirects a slash                  | switch        |
-| LOGIC    | SLASH SWITCH      | idle→armed→triggered | P  | a socket that glows when armed                         | cuts in one hit; toggles or holds its gate        | mirror        |
-| LOGIC    | COLOR GATE        | idle→armed           | P  | a lattice whose colour states its condition            | not a target — opened by its condition            | switch        |
-| MOVEMENT | UPDRAFT VENT      | idle→armed           | P  | a shimmer column with drifting motes                   | not a target — carried upward                     | rail          |
-| MOVEMENT | CONVEYOR          | idle                 | P  | tread marks travelling in one direction                | not a target — carries whatever stands on it      | cutter        |
-| SURFACE  | PHASE PLATE       | idle→armed           | P  | the plate fades on its own beat before it vanishes     | not a target — solid only on its beat             | spring        |
-| ECONOMY  | CHARGE NODE       | idle→cooldown        | P  | a diamond that dims as it is spent                     | not a target — refills one charge, then recharges | chain         |
+| LOGIC    | SLASH SWITCH      | idle→armed→triggered | S  | a socket that glows when armed                         | cuts in one hit; toggles or holds its gate        | mirror        |
+| LOGIC    | COLOR GATE        | idle→armed           | S  | a lattice whose colour states its condition            | not a target — opened by its condition            | switch        |
+| MOVEMENT | UPDRAFT VENT      | idle→armed           | S  | a shimmer column with drifting motes                   | not a target — carried upward                     | rail          |
+| MOVEMENT | CONVEYOR          | idle                 | S  | tread marks travelling in one direction                | not a target — carries whatever stands on it      | cutter        |
+| SURFACE  | PHASE PLATE       | idle→armed           | S  | the plate fades on its own beat before it vanishes     | not a target — solid only on its beat             | spring        |
+| ECONOMY  | CHARGE NODE       | idle→cooldown        | S  | a diamond that dims as it is spent                     | not a target — refills one charge, then recharges | chain         |
 | ECONOMY  | CHARGE DRAIN      | idle→armed           | P  | a mouth that closes when sated                         | not a target — takes a charge on contact          | node          |
 | MOVEMENT | LAUNCHER          | idle→armed→cooldown  | P  | a barrel that vents before it fires                    | not a target — fires the cube along a fixed arc   | cutter        |
 | HAZARD   | ROTATING RING     | idle                 | P  | a ring turning on a fixed period, brighter as it faces | not a target — the rim is hostile                 | phase         |
@@ -536,4 +536,4 @@ of derived from a ladder that makes one room.
 
 ---
 
-*Generated from cadence `endless`. Violations: 0. Signatures: 19. Shipped families: 5/22.*
+*Generated from cadence `endless`. Violations: 0. Signatures: 19. Shipped families: 11/22.*

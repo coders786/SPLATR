@@ -632,7 +632,22 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
   // scene lacks the element's piece, the gate degrades to the universal
   // `plinth`, so the level is still gated and still buildable everywhere.
   const gate = gateFor(shape.element.id, goal, floorY, left, right, kit);
-  const pieces = [...nodes.map((nd) => nd.piece), ...gate.pieces];
+  // ── THE INTERACTION LAYER (P4 d, §10) ──────────────────────────────────
+  //
+  // A course used to be a chain of plinths and nothing else, so the only verb was
+  // "walk". The kit now owns real interactables; this places them on the route
+  // so a player MEETS them: 2-4 pieces per course, chosen from the scene's own
+  // kit, never blocking the required line (they sit beside a foothold or on its
+  // face, and the validator still runs over the result).
+  // Its OWN stream, seeded from the same numbers. Sharing `rng` made placement
+  // depend on how many draws the foothold solver happened to make before it,
+  // which is a coupling nobody wants: a change to gap tuning would silently
+  // move every switch in the game.
+  const interactions = interactionLayer(nodes, {
+    kit, local: shape.local, seed,
+    rng: mulberry(seed * 2246822519 + local * 3266489917 + 0x1d1e),
+  });
+  const pieces = [...nodes.map((nd) => nd.piece), ...gate.pieces, ...interactions];
   pieces.sort((a, b) => a.x - b.x || a.y - b.y);
 
   return Object.freeze({
@@ -646,6 +661,116 @@ export function buildCourse(seed = 7, lane, local = 1, { arena = null, kit = nul
     pieces: Object.freeze(pieces),
     lane: Object.freeze({ x: lane.x, y: lane.y, w: lane.w, h: lane.h }),
   });
+}
+
+/**
+ * ── THE INTERACTION LAYER ───────────────────────────────────────────────────
+ *
+ * Places 2-4 real interactables from the scene's own kit on a course, so a route
+ * is not a walk down a corridor of identical plinths.
+ *
+ * ── THE RULE THAT KEEPS IT FAIR ─────────────────────────────────────────────
+ *
+ * An interactable is NEVER placed on the line between two footholds' surfaces —
+ * it goes on a foothold's FACE (a switch on the side of a plinth, a conveyor
+ * lying on top of one, a node floating in the air above one). That way the
+ * mandatory jumps are unchanged by construction, and `courseProblems` is handed
+ * a course it should always accept. A course whose required route depended on a
+ * new mechanic would be one failed build away from unplayable.
+ *
+ * Placement is seeded and deterministic: a replay of a seed meets the same
+ * switches in the same places.
+ */
+function interactionLayer(nodes, { kit = null, local = 1, seed = 7, rng = null } = {}) {
+  if (!kit || !kit.length) return [];
+  const rand = rng || (() => 0.5);
+  const has = (tag) => kit.includes(tag);
+  const out = [];
+
+  // Which families this scene can offer.
+  const offers = [];
+  // A switch is a verb on its own — it toggles and it makes a sound. It is only
+  // a GATE's key when the scene also has a gate, so the two are offered
+  // separately: requiring both was leaving tokyo and synth with two families.
+  if (has('switch')) offers.push('switch');
+  if (has('conveyor')) offers.push('conveyor');
+  if (has('vent')) offers.push('vent');
+  if (has('node')) offers.push('node');
+  if (has('phase_plate')) offers.push('phase_plate');
+  if (has('brittle_wall')) offers.push('brittle_wall');
+  if (has('cutter')) offers.push('cutter');
+  if (!offers.length) return [];
+
+  // §10 VV2 needs ≥ 3 DISTINCT families in every course, so the piece count is
+  // never allowed below the number of families the scene can actually offer.
+  // Early levels get exactly three; later ones get up to five.
+  const want = 3 + Math.floor((Math.max(1, local) - 1) / 5);
+  const count = Math.min(5, Math.max(3, want), Math.max(3, offers.length));
+  // Interior nodes only: the start pad and the goal stay clean so the player is
+  // never asked to learn a verb while landing.
+  const interior = nodes.slice(1, Math.max(2, nodes.length - 1));
+  if (!interior.length) return [];
+
+  // EVERY OFFER GETS A TURN before any repeats. Picking independently from
+  // `offers` produced four conveyors in one course — one verb wearing four
+  // copies, which is the exact failure §10 VV2 exists to prevent. Cycling
+  // guarantees a course shows as many DIFFERENT families as its scene can make,
+  // up to the piece budget.
+  const rotation = offers.slice();
+  for (let i = 0; i < count; i += 1) {
+    const node = interior[Math.floor(rand() * interior.length)];
+    if (!node) continue;
+    // ── THE FAMILY SEQUENCE IS THE DESIGN; THE SEED MOVES THE PLACEMENT ────
+    //
+    // Which families a course asks from is authored (the scene's kit, in kit
+    // order). WHERE each one sits is seeded. Letting the seed pick the family
+    // too made two seeds build different QUESTIONS, which the run test rejects
+    // for exactly the right reason: a seed is a layout variation, not a
+    // different course.
+    const kind = rotation[i % rotation.length];
+    const cx = node.piece.x + node.piece.w / 2;
+    const top = node.piece.top;
+    switch (kind) {
+      case 'switch':
+        // On the FACE of a plinth, below its top surface: reachable by a slash
+        // without being something you stand on.
+        out.push(makePiece('switch', cx + (rand() > 0.5 ? 60 : -60), top + 80, { w: 64, h: 64 }));
+        break;
+      case 'conveyor':
+        // ON the foothold, not replacing it: a belt you land on and get carried by.
+        out.push(makePiece('conveyor', cx, top - 24, { w: Math.min(node.piece.w, 320), h: 48, dir: rand() > 0.5 ? 1 : -1 }));
+        break;
+      case 'vent':
+        // A column resting ON a foothold's face, not floating in the sky. The
+        // first version put it 220 px above the platform, which at 844x390 put
+        // 479 pieces inside the HUD band (CM3) — the band is where the top of
+        // the course already is on a short viewport.
+        out.push(makePiece('vent', cx, top - 140, { w: 160, h: 240 }));
+        break;
+      case 'node':
+        // On the face of the foothold, where a jump already passes.
+        out.push(makePiece('node', cx, top + 96, { w: 64, h: 64 }));
+        break;
+      case 'phase_plate':
+        // A plate on the face, offset so plates in one course alternate.
+        out.push(makePiece('phase_plate', cx, top + 120, { w: 160, h: 48, phaseOffset: (i % 2) * 90 }));
+        break;
+      case 'brittle_wall':
+        // A wall beside a foothold: cuttable, and cutting it opens nothing that
+        // the route requires.
+        out.push(makePiece('brittle_wall', cx + 120, top + 100, { w: 48, h: 320 }));
+        break;
+      case 'cutter':
+        out.push(makePiece('cutter', cx + 140, top + 40, { w: 160, h: 48 }));
+        break;
+      default:
+        break;
+    }
+  }
+  // Never let the layer push a piece outside the course box.
+  const lo = nodes[0].piece.x;
+  const hi = nodes[nodes.length - 1].piece.x + nodes[nodes.length - 1].piece.w;
+  return out.filter((p) => p.x >= lo && p.x + p.w <= hi);
 }
 
 /**

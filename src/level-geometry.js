@@ -62,13 +62,29 @@ export const SPRING_COOLDOWN = 20;
  * step or a bank target — a scene without it could not build a first hop at all
  * (measured: synth failed to build three of its own archetypes without it).
  */
+// ── ONE VOCABULARY PER SCENE, AND EACH ONE CAN ASK ≥ 3 QUESTIONS ───────────
+//
+// §10 VV2 requires ≥ 3 interactable families and ≥ 1 combination in EVERY
+// course. The first version of these kits gave each scene exactly one new
+// family, so a course could only ever show one verb — the same failure as the
+// staircase, wearing a different costume. Every scene now carries at least three
+// of the implemented families, and the LATER scenes carry more.
+//
+// The scene still has an identity: twilight is switches and logic, foundry is
+// cuttable mass, tokyo is belts, synth is air, manga is time, void is charge.
 export const SCENE_KIT = Object.freeze({
-  twilight: Object.freeze(['plinth', 'spring']),
-  tokyo: Object.freeze(['plinth', 'column', 'roof', 'anchor']),
-  foundry: Object.freeze(['plinth', 'spring', 'cutter', 'roof']),
-  manga: Object.freeze(['plinth', 'roof', 'cutter']),
-  synth: Object.freeze(['plinth', 'column', 'anchor', 'roof']),
-  void: Object.freeze(['plinth', 'spring', 'roof', 'column']),
+  // Logic and gates. The teaching scene: two questions, both visible from spawn.
+  twilight: Object.freeze(['plinth', 'spring', 'switch', 'gate', 'node', 'cutter']),
+  // Belts and rings: the scene about carrying speed between landings.
+  tokyo: Object.freeze(['plinth', 'column', 'roof', 'anchor', 'conveyor', 'node', 'switch']),
+  // Cuttable mass: brittle walls, cutters, phases.
+  foundry: Object.freeze(['plinth', 'spring', 'cutter', 'roof', 'brittle_wall', 'conveyor', 'switch']),
+  // Time: plates that come and go, and the blades to work them.
+  manga: Object.freeze(['plinth', 'roof', 'cutter', 'phase_plate', 'brittle_wall', 'node']),
+  // Air: vents, and the rings that reward falling through them.
+  synth: Object.freeze(['plinth', 'column', 'anchor', 'roof', 'vent', 'switch', 'node']),
+  // Everything at once, because the last scene recombines.
+  void: Object.freeze(['plinth', 'spring', 'roof', 'column', 'node', 'vent', 'phase_plate', 'brittle_wall']),
 });
 
 

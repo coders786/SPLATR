@@ -3,6 +3,7 @@ import {sideRebound} from './rebound-response.js';
 import Matter from 'matter-js';
 import { PLAYER_SIZE } from './levels.js';
 import { sweepObb, SPRING_COOLDOWN, SPRING_RISE_RATIO, ANCHOR_GAIN, ANCHOR_MIN_SPEED, ANCHOR_COOLDOWN } from './level-geometry.js';
+import { resetInteractables, interactStep, livePieces, isInteractable, phaseStateAt } from './interactables.js';
 
 const { Engine, Composite, Bodies, Body } = Matter;
 export const STEP_MS = MOVEMENT.stepMs;
@@ -159,14 +160,36 @@ export function createPhysics(level) {
      */
     setGeometry(pieces = []) {
       const next = Array.isArray(pieces) ? pieces : [];
+      this.geometry = next;
+      // A new course is new state: hit counts, switch positions and node
+      // cooldowns all start over. Built here, once per course, so the hot loop
+      // never allocates an interactable.
+      resetInteractables(this);
+      return this.rebuildSolids();
+    },
+
+    /**
+     * Rebuild the Matter bodies from `this.geometry`, honouring each piece's
+     * CURRENT state. Called on a geometry change and whenever an interactable's
+     * solidity changes (a phase plate flipping, a cutter being cut, a gate
+     * opening) — never per frame.
+     */
+    rebuildSolids() {
       const keep = this.extraSolids || [];
-      Matter.Composite.remove(this.engine.world, keep);
-      // Only solids get a Matter body. A spring and an anchor are read by
-      // `kitStep`; giving them a body made them invisible walls.
-      const bodies = next.filter((r) => r.solid !== false).map(makeSolid);
+      if (keep.length) Matter.Composite.remove(this.engine.world, keep);
+      const clock = this.clock || 0;
+      const bodies = [];
+      for (const r of this.geometry) {
+        if (r.solid === false) continue;
+        // A destructible piece that has been cut is already out of the array
+        // (see `livePieces`), but a phase plate stays in it and goes
+        // non-solid on its own beat.
+        if (r.tag === 'phase_plate' && !phaseStateAt(r, clock)) continue;
+        bodies.push(makeSolid(r));
+      }
       if (bodies.length) Matter.Composite.add(this.engine.world, bodies);
       this.extraSolids = bodies;
-      this.geometry = next;
+      this.solidClock = clock;
       return this.geometry.length;
     },
     grounded: true,
@@ -887,6 +910,26 @@ function railBounce(world) {
   world.struck = world.contact;
 }
 
+/**
+ * Which phase plates are solid right now, as a cheap signature.
+ *
+ * A phase plate is the one interactable whose SOLIDITY changes over time, so it
+ * is the one that needs a body rebuild mid-run. Comparing this string before and
+ * after the interaction step is the whole detector: if it changed, rebuild.
+ * Everything else changes solidity only on a cut, which calls `rebuildSolids`
+ * itself.
+ */
+function phaseKey(world, clock) {
+  const g = world.geometry;
+  if (!g || !g.length) return '';
+  let out = '';
+  for (const r of g) {
+    if (r.tag !== 'phase_plate') continue;
+    out += phaseStateAt(r, clock) ? '1' : '0';
+  }
+  return out;
+}
+
 export function stepPhysics(world, beforeStep, pace=1, onTravel=null) {
   const a = world.arena;
   // ── A CONTACT IS AN EVENT; `world.contact` IS THE MEMORY ────────────────
@@ -917,6 +960,17 @@ export function stepPhysics(world, beforeStep, pace=1, onTravel=null) {
   // applies its own fixed reduction. See WALL_KEEP.
   if (world.wallBounced > 0) world.wallBounced--;
   advanceTiming(world,pace);
+  // ── INTERACTABLES, BEFORE THE SOLVER ────────────────────────────────────
+  //
+  // A conveyor or a vent must have written its velocity BEFORE the substeps run,
+  // or the cube is moved by the belt one tick late. And a phase plate that just
+  // went transparent must have dropped its body before the solver could resolve
+  // against it — which is why the flip triggers a `rebuildSolids`, not a flag
+  // read deep inside `catchCrossing`.
+  const solidKeyBefore = phaseKey(world, world.clock || 0);
+  interactStep(world, world.clock || 0);
+  const solidKeyAfter = phaseKey(world, world.clock || 0);
+  if (solidKeyAfter !== solidKeyBefore) world.rebuildSolids?.();
   const scale = world.engine.timing.timeScale;
   beforeStep?.(scale); // enemy timing and gravity wells share this exact step
   const travelCeiling=()=>{const base=world.playerCeiling||MAX_SPEED,extra=Math.max(0,world.playerBurstAllowance||0);return extra>0?Math.min(MAX_PINBALL_SPEED,base+extra):base;};

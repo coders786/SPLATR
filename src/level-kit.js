@@ -110,6 +110,21 @@ export const KIT = Object.freeze({
   cutter: Object.freeze({ solid: true, w: [160, 160], h: [48, 48], destructible: true }),
   spring: Object.freeze({ solid: false, w: [96, 96], h: [24, 24] }),
   anchor: Object.freeze({ solid: false, w: [64, 64], h: [64, 64] }),
+  // ── THE INTERACTABLE FAMILIES (P4 d, §10) ────────────────────────────────
+  //
+  // These are REAL verbs, implemented in `interactables.js` and driven by
+  // physics. They are declared here so the course builder can place them and
+  // `SCENE_KIT` can say which palette owns which.
+  //
+  // A tag that the physics does not understand is still safe — it is a solid
+  // plate — but a tag here is one the game actually reads.
+  switch: Object.freeze({ solid: false, w: [64, 64], h: [64, 64] }),
+  gate: Object.freeze({ solid: true, w: [48, 48], h: [320, 320] }),
+  conveyor: Object.freeze({ solid: true, w: [320, 320], h: [48, 48] }),
+  vent: Object.freeze({ solid: false, w: [160, 160], h: [320, 640] }),
+  node: Object.freeze({ solid: false, w: [64, 64], h: [64, 64] }),
+  phase_plate: Object.freeze({ solid: true, w: [160, 160], h: [48, 48] }),
+  brittle_wall: Object.freeze({ solid: true, w: [48, 48], h: [320, 320], destructible: true }),
 });
 
 export const KIT_TAGS = Object.freeze(Object.keys(KIT));
