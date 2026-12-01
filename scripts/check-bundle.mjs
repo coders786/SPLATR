@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
 
 // Packaging regression guard. It intentionally inspects the actual output,
 // not just the inline-limit setting. Run after either supported build mode.
@@ -44,6 +45,43 @@ for (const credit of [
   'SIL Open Font License',
 ])
   assert.ok(notices.includes(credit), `Missing bundled notice: ${credit}`);
+// ── SIZE CEILINGS ─────────────────────────────────────────────────────────
+//
+// The ship plan measures the download on three numbers and this guard is what
+// makes those numbers stick. A ceiling is set just above today's measured value
+// so ordinary work has room and a regression fails the build immediately,
+// instead of being discovered after three chunks of drift.
+//
+// Raise a ceiling deliberately, in the same commit that explains the growth.
+// Never raise it to silence this assertion.
+const KiB = 1024;
+const raw = Buffer.byteLength(html);
+const gz = gzipSync(html, { level: 9 }).length;
+const br = brotliCompressSync(html, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length;
+
+// Today: 1442 / 516 / 437. Ceilings carry a small margin over the measurement
+// so a formatting change does not read as a size regression; C7 lowers them to
+// the targets once the split lands.
+const CEILINGS = {
+  raw: 1480 * KiB,
+  gzip: 530 * KiB,
+  brotli: 450 * KiB,
+};
+
+const measured = {
+  raw,
+  gzip: gz,
+  brotli: br,
+};
+for (const [kind, limit] of Object.entries(CEILINGS)) {
+  assert.ok(
+    measured[kind] <= limit,
+    `Bundle ${kind} grew to ${(measured[kind] / KiB).toFixed(0)} KiB, over its ${(limit / KiB).toFixed(0)} KiB ceiling.`,
+  );
+}
+
 console.log(
-  `Verified dist/index.html: one file, vector art, embedded fonts/scripts, ${(Buffer.byteLength(html) / 1024).toFixed(1)} KiB.`,
+  `Verified dist/index.html: one file, vector art, embedded fonts/scripts, ` +
+  `${(raw / KiB).toFixed(1)} KiB raw (/${(gz / KiB).toFixed(0)} gzip /${(br / KiB).toFixed(0)} brotli); ` +
+  `ceilings ${(CEILINGS.raw / KiB).toFixed(0)}/${(CEILINGS.gzip / KiB).toFixed(0)}/${(CEILINGS.brotli / KiB).toFixed(0)}.`,
 );

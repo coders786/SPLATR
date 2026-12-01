@@ -12,10 +12,12 @@
     "build:poki": "vite build --mode poki && node scripts/check-bundle.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test",
+    "probe": "node scripts/probe-boot.mjs",
     "test:preview": "node scripts/preview-smoke.mjs",
     "test:browser": "node scripts/browser-smoke.cjs",
     "blueprint": "node tools/blueprint.mjs",
-    "blueprint:strict": "node scripts/check-blueprint.mjs --strict"
+    "blueprint:strict": "node scripts/check-blueprint.mjs --strict",
+    "verify": "npm run build && npm test && npm run probe"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "5.3.0",

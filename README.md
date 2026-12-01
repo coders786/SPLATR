@@ -1,5 +1,10 @@
 # SPLATR: Shape Riot
 
+> **Contributors / agents: read [`SHIP.md`](./SHIP.md) before starting work.**
+> It is the live ship TODO. Update its checkboxes as chunks land. Do not work
+> from memory or from a chat summary — that file is the source of truth.
+
+
 A full-screen **2D geometry slasher**. You're the square with the scarf. Cut shapes, climb, and beat your best score. There's no finish line.
 
 ## Play
