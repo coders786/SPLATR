@@ -246,13 +246,15 @@ test('the arena used for backdrop and music is defined once at module scope', ()
   // source both call sites read, rather than two string literals drifting apart.
   const decl = [...main.matchAll(/^const sceneOf = /gm)];
   assert.equal(decl.length, 1, 'sceneOf is declared exactly once, at module scope');
+  // It reads the run's world, whatever that world is. (During the single-arena
+  // period this asserted a constant; the worlds are back, so it derives again.)
   const uses = [...main.matchAll(/sceneOf\(run\.state\)/g)];
   assert.equal(uses.length, 2, 'start() paints the backdrop and safeStep() voices the beat');
   const declAt = main.indexOf('const sceneOf = ');
   for (const m of uses) assert.ok(m.index > declAt, 'declared before use');
   // It must be the arena id, imported rather than spelled out twice.
-  const body = main.slice(declAt, declAt + 80);
-  assert.match(body, /ARENA_ID/, 'names the one arena, not a literal');
+  const body = main.slice(declAt, declAt + 160);
+  assert.match(body, /worldIdAt|worldPhysics/, 'reads the world the run is in');
 });
 
 test('no live surface still sells, equips, saves or lists the retired slot', async () => {

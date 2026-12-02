@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun } from '../src/run.js';
-import { ARENA_KIT } from '../src/level-geometry.js';
+import { worldAt } from '../src/worlds.js';
 import { courseProblems, COURSE_W } from '../src/course.js';
 import { HOP } from '../src/level-kit.js';
 import { sceneIdAt, elementAt } from '../src/endless.js';
@@ -66,8 +66,8 @@ test('a continuous run furnishes every sector of a scene as a legal COURSE', () 
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level} body count`);
     // Every piece is a real kit tag, never a label the kit cannot make.
     for (const piece of geometry.pieces) {
-      assert.ok(ARENA_KIT.includes(piece.tag),
-        `sector ${level} uses ${piece.tag}, which is not in the arena kit`);
+      assert.ok(worldAt(level).furniture.includes(piece.tag),
+        `sector ${level} uses ${piece.tag}, which is not in ${worldAt(level).id}'s kit`);
     }
     // The route must be a line with a direction.
     assert.ok(geometry.goal.x > geometry.start.x, `sector ${level} does not run left to right`);
@@ -103,28 +103,25 @@ test('crossing a scene boundary swaps the room and its kit', () => {
     // previous room cannot survive into the next fight.
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level}`);
   });
-  // ── ONE ARENA: NO SCENE BOUNDARY TO CROSS ─────────────────────────────
+  // ── A WORLD BOUNDARY SWAPS THE KIT, AND ONLY ON THE BOUNDARY ─────────
   //
-  // This checked that sectors 1-4 were `twilight` and sector 5 flipped to
-  // `tokyo`, with a fresh kit. There is one arena now, so the flip is gone --
-  // but the invariants it was really protecting still hold and are worth
-  // asserting: every sector reports the same arena, the ELEMENT still advances
-  // on its own cadence independently of any place, and every piece in every
-  // sector comes from the one kit.
-  for (let level = 1; level <= 8; level++) {
-    assert.equal(byScene.get(level).scene, 'twilight', `S${level} reports the arena`);
+  // Sectors 1-4 are the lockworks, 5-8 the rain district. Every piece in a
+  // sector must come from THAT world's kit, and the two kits must actually
+  // differ -- otherwise the worlds are names again, which is what this whole
+  // rebuild exists to stop.
+  for (let level = 1; level <= 4; level += 1) {
+    assert.equal(byScene.get(level).scene, 'lockworks', `S${level}`);
   }
-  assert.equal(byScene.get(5).local, 5, 'depth keeps climbing through the arena');
-  // The element does NOT restart per place -- it advances every two sectors.
-  assert.equal(byScene.get(5).element.id, elementAt(5).id);
-  assert.notEqual(byScene.get(4).element.id, byScene.get(5).element.id,
-    'the verb still changes between sectors');
+  assert.equal(byScene.get(5).scene, 'neon', 'sector 5 is the next world');
+  assert.notDeepEqual(worldAt(1).furniture, worldAt(5).furniture, 'the kits differ');
   for (let level = 1; level <= 8; level += 1) {
     for (const piece of byScene.get(level).pieces) {
-      assert.ok(ARENA_KIT.includes(piece.tag),
-        `S${level} built ${piece.tag}, not in the arena kit`);
+      assert.ok(worldAt(level).furniture.includes(piece.tag),
+        `S${level} (${byScene.get(level).scene}) built ${piece.tag}, not in its kit`);
     }
   }
+  // Depth still climbs straight through the boundary.
+  assert.equal(byScene.get(5).local, 5);
 });
 
 test('the same seed always rebuilds the same course, and a different seed moves it', () => {

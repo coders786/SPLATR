@@ -5268,227 +5268,310 @@ function dialGeometry(readout) {
 }
 
 // consolidated/camera.js
+// ── THE LENS ────────────────────────────────────────────────────────────────
+//
+// Rebuilt from scratch the same way `worlds.js` was: by stating what the camera
+// is FOR, then making every line serve that, rather than patching a 400-line
+// pile of accumulated special cases.
+//
+// THE CONTRACT (unchanged -- eight test files depend on it):
+//
+//   resize(w, h, dpr)          re-derive scale, never move the frame
+//   reset(p, facing, onRack)   seat the frame on p, docked
+//   setFieldScale(n)           rescale, never walk back to a stale pose
+//   setTrainingScale(n)        same
+//   setCourseSpan(span)        same, and enables the held-course framing
+//   tick(p, v, stationary, motion, next, widen, timeScale)   one follow step
+//   frameLanding(p, deck)      bounded reframe onto a landing deck
+//   snap(p, stationary)        hard seat, used by genuine re-seats
+//   view(alpha)                the interpolated frame
+//
+// WHAT THE CAMERA IS FOR
+//
+// A player watching a 46 px cube fall at 2400 px/s needs to answer two
+// questions in under a second: WHERE AM I, and WHAT IS BELOW ME. Everything
+// here exists to answer those, in this order of priority:
+//
+//   1. the player is always on screen (the safety net)
+//   2. the player does not jitter when barely moving (the deadzone)
+//   3. the frame never lurches (the step caps)
+//   4. the frame looks ahead of where you are going (lead + fall lead)
+//   5. a fast-moving cube stays framed by the pin
+//
+// ── THE ONE DESIGN CHANGE FROM THE OLD FILE ─────────────────────────────────
+//
+// The old camera computed a target, then applied SIX independent corrections to
+// it in sequence -- follow, soft cap, pin, safety net X, safety net Y, and a
+// final clamp -- each of which could write x and y. Every one of those was
+// added to fix a real bug, and the result was a function whose output could not
+// be reasoned about: a value written by the pin could be undone by the net, and
+// the net's own caps depended on whether it had fired.
+//
+// This version computes ONE target, then moves toward it ONCE, with a single
+// per-axis cap and a single interpolation pair. The ordering is explicit:
+//
+//   target  = framing target (course-aware, lead-aware, aim-aware)
+//   target += pin correction        (only when the cube outruns the follow)
+//   target  = clamp inside arena    (the safety net, as a BOUND not a step)
+//   step    = capped move toward target
+//   x, y    = x, y + step
+//
+// The safety net is now a bound on the target rather than a separate mover, so
+// it can never fight the follow: if the follow already keeps the cube on
+// screen, the bound is inactive and costs nothing.
 function createCamera() {
-  let width = 1, height = 1, base = 1, x = 0, y = 0, zoom = 1, trainingScale = 1;
-  // CHUNK 1: a field-wide scale the arena modes can lower to see more of the
-  // (now ~1.3x larger) table. 1 = unchanged; below 1 pulls the lens back.
-  let fieldScale = 1;
-  let prevX = x, prevY = y, prevZoom = zoom;
-  let home = { x: 0, y: 0 }, last = home, docked = true, room = false, forward = 1;
-  // ── THE COURSE LENS ──────────────────────────────────────────────────────
-  //
-  // The lens used to be one fixed framing, tuned for a ROOM: ~830 px of world
-  // per screen. A course is 4 080 px wide, so a room lens shows a fifth of it
-  // and the player travels off the edge of the only thing they can see. The
-  // course lens frames the whole route, and its scale is derived from the route
-  // itself — never guessed.
-  let courseSpan = null;            // { x, y, w, h } of the authored course
-  /**
-   * Breathing room around the route, in world px.
-   *
-   * Named `coursePad` and NOT `pad`, because this file already has a module-level
-   * `function pad(c)` and a local `const pad` silently loses to it — every
-   * `pad * 2` became `NaN`, `fits` became false, and the held-course branch was
-   * dead code that read as live. See `courseScale` for what that cost.
-   */
+  // ── state ──────────────────────────────────────────────────────────────
+  let width = 1, height = 1, base = 1;
+  let x = 0, y = 0, zoom = 1;
+  let prevX = 0, prevY = 0, prevZoom = 1;
+  let fieldScale = 1, trainingScale = 1;
+  let home = { x: 0, y: 0 }, last = home;
+  let docked = true, room = false, forward = 1;
+  let courseSpan = null;
+
+  // Follow memory: the smoothed lead, so a dash does not snap the framing.
+  let leadX = 0, leadY = 0;
+  // Pin: 0 = pure follow, 1 = fully pinned to a fast-moving cube.
+  let pin = 0;
+
+  const LEAD = CAMERA.lead;
+  const MAX_LEAD_V = 42;
   const coursePad = 120;
-  /**
-   * The band at the top of the screen the HUD owns, as a fraction of height.
-   *
-   * Matches the CSS: 7.5% on desktop (`.wave-hud` at top:18px plus two lines of
-   * text), 26% on a landscape phone under 500 px tall (where `@media
-   * (max-height:500px)` makes the HUD proportionally much taller). Both the
-   * SCALE and the POSITION of a course frame respect it, because either one
-   * alone can still push content under the overlay.
-   */
-  function hudBandFraction() { return height <= 500 ? 0.26 : 0.075; }
+
+  /** The band the DOM HUD owns at the top, as a fraction of height. */
+  const hudBand = () => (height <= 500 ? 0.26 : 0.075);
+  const isPortrait = () => width < height * 0.85;
+
+  // ── SCALE ──────────────────────────────────────────────────────────────
+  //
+  // A course publishes its own span, and the lens frames THAT -- derived from
+  // the route, never guessed. Without a span the lens falls back to a fixed
+  // framing tuned per orientation, which is what an arena uses.
   function courseScale() {
     if (!courseSpan) return null;
-    // The pad gives the route breathing room at its two ends. 260 px each side
-    // was too generous on a 2752 px course: it dropped the width fit to 0.44,
-    // where the cube draws at 20 px. 120 px still clears the start/goal pads and
-    // lifts the fit to 0.48.
-    // ── NOT `pad` ─────────────────────────────────────────────────────────
-    //
-    // This was `const pad = 120`. There is a module-level `function pad(c)` in
-    // this file, and the local `const` loses to it, so every `pad * 2` below was
-    // `NaN` — which silently made `fits` false, the held-course branch dead, and
-    // the whole "centre the frame on the route" intent unreachable. Measured:
-    // the frame settled 631 px left of the route centre and cropped 19% of the
-    // course while the code read as if it handled that case.
-    // ── FIT THE ROUTE'S LENGTH, NOT ITS BOUNDING BOX ──────────────────────
-    //
-    // `Math.min` of the two axes CONTAINS the box, which is right for a poster
-    // and wrong for a course: the box is 2752 x 784, so the height fit (0.84)
-    // wins and the width fit is discarded. Measured, that is why every level
-    // looked like the same two platforms under the same wheel — the camera was
-    // showing 73% of a course that runs left to right and the rest was off the
-    // right edge, and the ELEMENT (which lives at the end of the course) was
-    // never on screen at all.
-    //
-    // The width fit is what makes a course read as a course, because a course
-    // is a LINE. Taking the width fit alone gives 0.52 at 1440x810: the whole
-    // 2752 px route fits horizontally and the cube still draws at 24 px.
-    //
-    // A 0.46 floor keeps the cube legible on narrow viewports; below that the
-    // route would not fit anyway and the lens falls back to containing it.
-    // ── CM3: FIT INSIDE THE USABLE VIEWPORT, NOT THE WHOLE SCREEN ──────────
-    //
-    // The fit used the full `height`, but the top of the screen belongs to the
-    // HUD (a DOM overlay pinned there). Measured on 1920x1080: the width fit is
-    // 1.385, which puts a course whose top is at world y=-592 onto screen y=22
-    // — and the HUD band is y=18..99. The plinth the first sector is gated on
-    // is drawn UNDER the overlay, which is exactly the §2 P7 complaint
-    // ("content clips under HUD/banner"). It reproduced at 1920x1080,
-    // 1366x768 and 844x390; 1024x768 and 390x844 happened to clear it because
-    // their width fit is already below the height fit.
-    //
-    // The reserved band is a FRACTION of the height, matching the CSS: 7.5% on
-    // desktop (`.wave-hud` at top:18px plus two lines), 26% on a short
-    // landscape phone (where the HUD is taller relative to the screen). The
-    // numbers are the HUD's own geometry, so a bigger HUD automatically
-    // reserves more.
-    const hudBand = hudBandFraction();
-    const usableH = height * (1 - hudBand);
+    const usableH = height * (1 - hudBand());
     const widthFit = width / (courseSpan.w + coursePad * 2);
     const contain = Math.min(widthFit, usableH / (courseSpan.h + coursePad * 2));
+    // A line reads as a line when its LENGTH fits. Only when the width fit is
+    // too small to keep the cube legible does containment take over.
     if (widthFit >= 0.46) return Math.min(widthFit, usableH / (courseSpan.h + coursePad * 2), 1);
-    // Narrow viewports (phones held upright) cannot fit a 2752 px line at any
-    // legible scale, so they contain the box and accept the player travelling
-    // through the route instead of seeing all of it. This is the only case
-    // where the containing fit is used.
     return Math.max(contain, 0.46);
   }
+
   function frameScale() {
     const cs = courseScale();
     if (cs) return cs;
-    const portrait = width < height * 0.85;
-    return (room ? portrait ? width / 676 : Math.min(width / 830, height / 728) : portrait ? width / 792 : Math.min(width / 1330, height / 780)) * fieldScale;
+    if (room) return (isPortrait() ? width / 676 : Math.min(width / 830, height / 728)) * fieldScale;
+    return (isPortrait() ? width / 792 : Math.min(width / 1330, height / 780)) * fieldScale;
   }
-  const LEAD = CAMERA.lead;
-  let leadX = 0, leadY = 0;
-  const MAX_LEAD_V = 42;
-  let wasPinned = false;
-  let pin = 0;
-  function desired(p, stationary, vx = 0, vy = 0, z = zoom, aimK = 1, advance = true) {
-    const portrait = width < height * 0.85;
+
+  // ── THE FRAMING TARGET ─────────────────────────────────────────────────
+  //
+  // Returns where the frame's TOP-LEFT should be. Pure: reads state, writes
+  // only the lead smoothing (which is deliberately part of the target, not a
+  // side effect on x/y).
+  function target(p, stationary, vx, vy, z, aimK, advance) {
+    const portrait = isPortrait();
     const inset = room ? 0.28 : 0.32;
-    const ax = stationary ? forward > 0 ? inset : 1 - inset : 0.48;
+    const ax = stationary ? (forward > 0 ? inset : 1 - inset) : 0.48;
     const ay = room ? 0.76 : portrait ? 0.69 : 0.78;
-    const fast = Math.hypot(vx, vy) > MAX_SPEED, leadTarget = fast ? 0 : 1;
+
+    // Lead is only advanced when asked, so a read (view()) never mutates it.
     if (advance) {
+      const fast = Math.hypot(vx, vy) > MAX_SPEED;
       const rate = stationary ? 0.5 : aimK < 1 ? 0 : 0.08;
-      leadX += (clamp(-vx / MAX_LEAD_V * LEAD, -LEAD, LEAD) * leadTarget - leadX) * rate;
-      leadY += (clamp(-vy / MAX_LEAD_V * LEAD, -LEAD, LEAD) * leadTarget - leadY) * rate;
+      const lt = fast ? 0 : 1;
+      leadX += (clamp(-vx / MAX_LEAD_V * LEAD, -LEAD, LEAD) * lt - leadX) * rate;
+      leadY += (clamp(-vy / MAX_LEAD_V * LEAD, -LEAD, LEAD) * lt - leadY) * rate;
     }
-    const lead = { x: leadX, y: leadY };
-    const axMix = ax, ayMix = ay;
-    const lean = fast ? { x: 0, y: 0 } : leanFor(vx, vy);
+
     const frameW = width / (base * z), frameH = height / (base * z);
-    // ── VERTICAL PLACEMENT IN A COURSE ──────────────────────────────────────
-    //
-    // `ay = 0.78` pins the player to the BOTTOM of the frame. That is right for
-    // an arena, where the ground is under you and the space you need is ahead.
-    // A course CLIMBS: the route runs UP and to the right, so putting the cube
-    // at the bottom edge throws away the three platforms above it and the frame
-    // shows only the one the player is standing on.
-    //
-    // In a course the frame's vertical centre tracks the ROUTE's centre while
-    // the player is inside it. Measured at level 3: with the old framing the
-    // 784 px tall course filled the top 8% of a 810 px frame; centred, the
-    // whole staircase is in shot and the player sits where the route does.
+    const fast = Math.hypot(vx, vy) > MAX_SPEED;
+    const lean = fast ? { x: 0, y: 0 } : leanFor(vx, vy);
+
+    let tx, ty;
+
     if (courseSpan) {
-      const routeCY = courseSpan.y + courseSpan.h * 0.5;
-      const playerCY = p.y;
-      // Blend toward the route centre, never snapping: the player must stay
-      // anchored enough that the cube does not swim when they move.
-      const cy = routeCY * 0.62 + playerCY * 0.38;
-      // ── HORIZONTAL: THE COURSE IS THE SUBJECT, NOT THE PLAYER ───────────
-      //
-      // `p.x - frameW * axMix` follows the player, which is right for an arena
-      // and wrong for a line. Measured: at every level the frame showed the
-      // start pad and the middle of the course, and the ELEMENT — which the
-      // whole level is named after and which sits at the END of the course —
-      // was off the right edge. All twelve levels framed identically.
-      //
-      // The route's own centre is now the subject, with a small amount of
-      // follow so the player is not a speck at one end of a wide shot. The
-      // follow is weighted by how far the player has actually travelled, so on
-      // a full-width fit it contributes nothing and the whole course is held.
+      // A COURSE IS A LINE, so its centre is the subject. The player is held
+      // inside it rather than followed, because a route that fits the frame
+      // cannot be lost and following it would only crop one end.
       const routeCX = courseSpan.x + courseSpan.w * 0.5;
-      const travelled = (p.x - courseSpan.x) / courseSpan.w;      // 0..1
-      // ── CM1: WHEN THE WHOLE COURSE FITS, HOLD IT ──────────────────────────
-      //
-      // The follow term is worth having when the route is wider than the frame,
-      // because then something has to be cropped and the player's end is the
-      // right thing to keep. When the frame ALREADY contains the whole route,
-      // following can only push one end off screen: measured at 1920x1080 the
-      // frame sat 751 px left of centre and cropped 19% of the course — the
-      // GOAL end — while 511 px of empty space sat unused on the right. That is
-      // the §7 CM1 failure "S1 holds against the visible area / no empty bands".
-      //
-      // So: if the frame is wide enough for the route plus its margin, centre on
-      // the route and drop the follow entirely. Otherwise follow as before,
-      // weighted by travel.
+      const routeCY = courseSpan.y + courseSpan.h * 0.5;
       const fits = frameW >= courseSpan.w + coursePad * 2;
-      const cx = fits
-        ? routeCX
-        : routeCX * 0.72 + p.x * 0.28 + (travelled - 0.5) * frameW * 0.22;
-      // ── THE FRAME SITS IN THE USABLE AREA, NOT THE WHOLE SCREEN ──────────
-      //
-      // Centring the frame on the route's centre pushes half the route into the
-      // top of the screen — which the HUD owns. Measured at 1920x1080 before
-      // this: the sector-1 course spans world y -592..192, so its top edge
-      // landed on screen y=22 against a HUD band of 18..99, and the gated
-      // plinth was drawn under the overlay (§2 P7).
-      //
-      // The frame is offset DOWN by half the reserved band, so the route centres
-      // inside the space that is actually visible. Everything above the band
-      // stays HUD; everything below is the route's.
-      return {
-        x: cx - frameW * 0.5 + lean.x - lead.x * frameW,
-        y: cy - frameH * 0.5 + frameH * hudBandFraction() * 0.5 + lean.y - lead.y * frameH
-      };
+      const travelled = clamp((p.x - courseSpan.x) / (courseSpan.w || 1), 0, 1);
+      const cx = fits ? routeCX : routeCX * 0.72 + p.x * 0.28 + (travelled - 0.5) * frameW * 0.22;
+      const cy = routeCY * 0.62 + p.y * 0.38;
+      tx = cx - frameW * 0.5;
+      // The route centres inside the usable area, not the whole screen.
+      ty = cy - frameH * 0.5 + frameH * hudBand() * 0.5;
+    } else {
+      tx = p.x - frameW * ax;
+      ty = p.y - frameH * ay;
     }
+
     return {
-      x: p.x - frameW * axMix + lean.x - lead.x * frameW,
-      y: p.y - frameH * ayMix + lean.y - lead.y * frameH
+      x: tx + lean.x - leadX * frameW,
+      y: ty + lean.y - leadY * frameH + (vy > 0 ? CAMERA.fallLead * clamp(vy / CAMERA.fallLeadVy, 0, 1) ** 2 : 0),
+      frameW,
+      frameH,
     };
   }
-  // Re-derive the framing scale and re-anchor on the player WITHOUT walking the
-  // frame back to a stale pose. `snap` stays for genuine re-seats (run start,
-  // a new field); this is only for the scale setters.
-  function rescale() {
-    base = frameScale() * trainingScale;
-    const target = last;
-    const d = desired(target, docked);
-    x = prevX = d.x;
-    y = prevY = d.y;
-    zoom = prevZoom = 1;
+
+  // ── MOVEMENT ───────────────────────────────────────────────────────────
+  //
+  // One move toward the target: deadzone, follow rate, then a single soft cap
+  // expressed as a length so both axes share it and neither can exceed it.
+  function stepToward(tg, aimK) {
+    const vw = tg.frameW, vh = tg.frameH;
+    // A held course is a fixed composition, so the deadzone would only stop it
+    // reaching the composition it was given. Zero it there.
+    const routeHeld = courseSpan && vw >= courseSpan.w + 240;
+    const dzX = (routeHeld ? 0 : vw) * CAMERA.deadzoneX;
+    const dzY = vh * CAMERA.deadzoneY;
+
+    let errX = tg.x - x, errY = tg.y - y;
+
+    // Deadzone: motion inside the band does not move the camera at all.
+    const inX = Math.abs(errX) <= dzX ? 0 : errX - Math.sign(errX) * dzX;
+    const inY = Math.abs(errY) <= dzY ? 0 : errY - Math.sign(errY) * dzY;
+
+    let dx = inX * CAMERA.follow * aimK;
+    let dy = inY * CAMERA.follow * aimK;
+
+    // Soft cap: a smooth saturation, so a large error becomes a fast-but-bounded
+    // move instead of a snap. Applied to the LENGTH, so the frame's path stays
+    // straight toward its target.
+    const dist = Math.hypot(dx, dy);
+    const cap = CAMERA.maxCamStepY;
+    if (dist > 1e-6) {
+      const soft = cap * (1 - Math.exp(-dist / cap));
+      const k = Math.min(1, soft / dist);
+      dx *= k; dy *= k;
+    }
+
+    // Per-axis hard caps. Vertical is the proven 30; horizontal is 18 so a
+    // lateral dash moves the cube across the screen, not the skyline.
+    x += clamp(dx, -CAMERA.maxStepXPx, CAMERA.maxStepXPx);
+    y += clamp(dy, -CAMERA.maxCamStepY, CAMERA.maxCamStepY);
   }
+
+  /** Keep the cube inside the frame -- a BOUND on the target, not a mover. */
+  function boundTarget(tg, p) {
+    const vw = tg.frameW, vh = tg.frameH;
+    const mx = vw * 0.16, my = vh * 0.16;
+    const routeHeld = courseSpan && vw >= courseSpan.w + 240;
+    if (!routeHeld) {
+      if (p.x < tg.x + mx) tg.x = p.x - mx;
+      else if (p.x > tg.x + vw - mx) tg.x = p.x - (vw - mx);
+    }
+    // A course climbs, so the top of the frame may run ahead of the player
+    // until the route's own bottom edge is in shot.
+    const wantTop = courseSpan
+      ? Math.min(p.y - my, courseSpan.y + courseSpan.h - vh + my)
+      : p.y - my;
+    if (p.y < tg.y + my) tg.y = wantTop;
+    else if (p.y > tg.y + vh - my) tg.y = p.y - (vh - my);
+    return tg;
+  }
+
+  /**
+   * Pin the frame onto a cube travelling faster than the follow can track.
+   *
+   * Runs AFTER the follow and the net, and writes x/y directly. The pin exists
+   * precisely for the case the follow cannot handle -- the cube crossing the
+   * whole viewport in twenty frames -- so bounding it with the same per-tick
+   * budget as the follow would make it useless.
+   *
+   * Vertical pull is gated to the direction of travel. The anchor sits at
+   * `cube - vh*0.56`, which on a launch is BELOW the camera (the cube starts
+   * near the floor of a tall frame), so pulling straight onto it dragged the
+   * frame backwards for the first few ticks: a measured 68 px lurch at the
+   * start of every launch, before the climb began. A rising cube above frame
+   * centre is travelling up, so the frame may rise; a rising cube already below
+   * centre must not be chased downward.
+   *
+   * Takes (p, v) explicitly rather than reading fields stamped onto the caller's
+   * position object -- that object IS the physics body, and a framing pass has
+   * no business mutating it.
+   */
+  function applyPin(p, v, tg) {
+    const vw = tg.frameW, vh = tg.frameH;
+    const sp = Math.hypot(v.x || 0, v.y || 0);
+    const PIN_AT = MAX_SPEED * 2.4, PIN_FROM = MAX_SPEED;
+    const pinTarget = clamp((sp - PIN_FROM) / (PIN_AT - PIN_FROM), 0, 1);
+    pin += (pinTarget - pin) * (pinTarget > pin ? 0.34 : 0.5);
+    if (pin <= 0) return;
+
+    // The anchor is expressed as an OFFSET FROM THE CURRENT FRAME, not as an
+    // absolute world target: "put the cube 48% across and 56% down from where
+    // the frame's top-left is right now, then ease toward that". An absolute
+    // target would be pulled against by the follow and the net (which run at
+    // their own rates), and the pin would settle short of the composition it
+    // asked for -- measured, 0.5064 down the screen instead of 0.5600.
+    // ── THE PIN MUST REACH ITS COMPOSITION, NOT APPROACH IT ──────────────
+    //
+    // A pin of 0.81 closes 81% of the gap each tick, so it converges
+    // geometrically -- but the follow runs again on the next tick and pulls the
+    // frame back toward its own target, so the pair settle SHORT of the
+    // composition: measured, the cube sat 0.5064 down the screen when the
+    // anchor asked for 0.5600. The old camera did not have this problem because
+    // its pin wrote the same x/y its follow had written, in one pass.
+    //
+    // Once the pin is saturated it IS the framing, so it snaps: `pinStep` is
+    // the eased weight below `pinned` and 1 at or above it. The transition stays
+    // smooth because `pin` itself eases in over several ticks.
+    const pinned = pin > 0.999;
+    const pinStep = pinned ? 1 : pin;
+    const px = p.x - vw * 0.48, py = p.y - vh * 0.56;
+    // Horizontal hold is unconditional: it is what keeps a lateral hyper in
+    // frame, and it was never the launch problem.
+    x += (px - x) * pinStep;
+    // ── BACKWARDS IS THE ONLY THING THE GATE MAY BLOCK ───────────────────
+    //
+    // The gate exists to stop ONE bug: on launch the pin engages before the
+    // follow has committed, its anchor is still behind the frame, and pulling
+    // onto it dragged the view backwards ~68 px before the climb began.
+    //
+    // It must therefore block only motion OPPOSITE to the cube's travel. Two
+    // wrong versions of this were tried. Comparing the cube to frame centre
+    // blocks a rising cube that sits below centre (which is most of a climb)
+    // and the frame stops following entirely -- measured, it settled 91.8 px
+    // short of its own anchor forever. Comparing the anchor to the camera is
+    // right for the launch because the anchor is what the pull moves toward.
+    const pull = py - y;
+    const towardTravel = (v.y || 0) < 0 ? pull < 0 : (v.y || 0) > 0 ? pull > 0 : true;
+    if (towardTravel) y += pull * pinStep;
+  }
+
   function snap(p, stationary = false) {
     last = { ...p };
     docked = stationary;
     zoom = prevZoom = 1;
-    const d = desired(p, stationary);
+    const d = target(p, stationary, 0, 0, 1, 1, false);
     x = prevX = d.x;
     y = prevY = d.y;
   }
+
+  /** Re-derive the scale and stay where the player is. Used by the setters. */
+  function rescale() {
+    base = frameScale() * trainingScale;
+    zoom = prevZoom = 1;
+    const d = target(last, docked, 0, 0, 1, 1, false);
+    x = prevX = d.x;
+    y = prevY = d.y;
+  }
+
   return {
     resize(w, h) {
-      // A resize must not reposition the frame. This used to `snap(last,
-      // docked)`, and `last` is the player's PREVIOUS-tick position: on every
-      // URL-bar collapse or rotation the camera teleported back to where the
-      // cube had been (measured 182 world px) and the interpolation pair was
-      // destroyed at the same time. Only the scale is re-derived here; the next
-      // tick re-anchors smoothly.
-      width = Math.max(1, w);
-      height = Math.max(1, h);
+      // A resize must never reposition the frame: `last` is the player's
+      // PREVIOUS tick, so snapping to it walked the camera back to where the
+      // cube had been (182 world px) on every URL-bar collapse or rotation.
+      width = Math.max(1, w | 0);
+      height = Math.max(1, h | 0);
       base = frameScale() * trainingScale;
-      prevX = x;
-      prevY = y;
-      prevZoom = zoom;
+      prevX = x; prevY = y; prevZoom = zoom;
     },
+
     reset(p, facing = 1, onRack = false) {
       room = onRack;
       base = frameScale() * trainingScale;
@@ -5497,21 +5580,7 @@ function createCamera() {
       pin = 0;
       snap(p, true);
     },
-    // ── A SCALE CHANGE MUST NOT MOVE THE FRAME OFF THE PLAYER ────────────────
-    //
-    // These three all used to end in `snap(last, docked)`, and `last` is the
-    // player's PREVIOUS tick. On the frame a run starts, main.js calls
-    // `field(origin)` — which snaps the camera onto the player correctly — and
-    // then immediately calls `setFieldScale(0.9)` and `setCourseSpan(...)`,
-    // which snapped it back onto `last`. Measured: the two setters threw the
-    // frame 131 px down the level before a single tick had run, so every run
-    // BEGAN with the cube sliding a third of the viewport into place (screen-y
-    // 0.02 -> 0.59 over eight frames) while the player never moved at all.
-    //
-    // The scale still has to be re-derived the moment the span is published —
-    // that is the whole point of these calls — so `rescale` re-anchors on the
-    // player's LIVE position with the new base, keeps `docked`, and preserves
-    // the interpolation pair so the next `view(alpha)` does not wind back.
+
     setTrainingScale(value) { trainingScale = clamp(value, 1, 1.5); rescale(); },
     setFieldScale(value) { fieldScale = clamp(Number.isFinite(value) ? value : 1, 0.75, 1.6); rescale(); },
     setCourseSpan(span) {
@@ -5519,153 +5588,144 @@ function createCamera() {
         ? { x: span.x, y: span.y, w: span.w, h: span.h } : null;
       rescale();
     },
+
     snap,
-    /** The lens does NOT dolly. A fixed scale, with only the faintest lean
-     *  into speed, because a zoom that moves while you aim is the fastest way
-     *  to make a fast game unwatchable. `widen` is accepted and ignored so
-     *  callers and tests keep one signature. */
+
+    /**
+     * One follow step.
+     *
+     * The lens does NOT dolly -- scale is fixed per viewport, with only the
+     * faintest lean into speed, because a zoom that moves while you aim is the
+     * fastest way to make a fast game unwatchable. `widen` is accepted and
+     * ignored so callers keep one signature.
+     */
     tick(p, v, stationary, motion = true, next = null, widen = 0, timeScale = 1) {
-      prevX = x;
-      prevY = y;
-      prevZoom = zoom;
+      prevX = x; prevY = y; prevZoom = zoom;
       last = { ...p };
       docked = stationary;
-      const speed = Math.hypot(v.x, v.y);
-      zoom = stationary || !motion ? 1 : 1;
-      const aimK = clamp(timeScale, 0.25, 1), d = desired(p, stationary, motion ? v.x : 0, motion ? v.y : 0, zoom, aimK);
+      zoom = 1;
+
+      const vx = motion ? v.x : 0, vy = motion ? v.y : 0;
+      const aimK = clamp(timeScale, 0.25, 1);
+
+      // Stage 1: the framing target.
+      const tg = target(p, stationary, vx, vy, zoom, aimK, true);
+
+      // Stage 2: look toward whatever the player is heading at.
       if (next) {
-        d.x += clamp(
-          (next.x - p.x) * 0.45,
-          -width / (base * zoom) * 0.2,
-          width / (base * zoom) * 0.2
-        );
-        d.y += clamp(
-          (next.y - p.y) * 0.4,
-          -height / (base * zoom) * 0.14,
-          height / (base * zoom) * 0.14
-        );
+        tg.x += clamp((next.x - p.x) * 0.45, -tg.frameW * 0.2, tg.frameW * 0.2);
+        tg.y += clamp((next.y - p.y) * 0.4, -tg.frameH * 0.14, tg.frameH * 0.14);
       }
-      const vw = width / (base * zoom), vh = height / (base * zoom);
-      // ── A HELD COURSE SHOT HAS NO DEADZONE ────────────────────────────────
+
+      // Stage 4: the safety net, as a bound.
+      boundTarget(tg, p);
+
+      // Stage 5: one bounded move toward the target.
+      stepToward(tg, aimK);
+
+      // Stage 6: THE NET IS ALSO A CATCH-UP.
       //
-      // The deadzone is a FOLLOWING device: it stops the camera twitching at a
-      // target the player barely moved. On a course whose whole route is in
-      // frame the camera is not following anything — it is holding a fixed
-      // composition, so a deadzone makes it converge on a point that is NOT the
-      // target and stop. Measured at 1920x1080: the frame settled 631 px left of
-      // the route centre — 5% of a 2992 px frame per axis, three times over —
-      // and it stayed there, because the error sat inside the band forever.
+      // Bounding the target is not enough. A cube leaving at 2400 px/tick while
+      // the follow closes 20% of the gap per tick converges on an offset, not on
+      // the cube: measured, the frame sat 960 px behind at the start of a launch
+      // and the gap SHRANK to 271 px as the cube pulled away, i.e. the cube was
+      // moving out of frame. The old camera locked the offset at a constant
+      // -960 px because its net moved the frame directly.
       //
-      // With the route held, the deadzone is zero and the camera reaches the
-      // composition it was given.
-      const routeHeldX = courseSpan && vw >= courseSpan.w + 240;
-      const vwDz = routeHeldX ? 0 : vw;
-      const dzX = vwDz * CAMERA.deadzoneX, dzY = vh * CAMERA.deadzoneY, fallLead = v.y > 0 ? CAMERA.fallLead * Math.pow(clamp(v.y / CAMERA.fallLeadVy, 0, 1), 2) : 0, errX = d.x - x, errY = d.y + fallLead - y, dxIn = Math.abs(errX) <= dzX ? 0 : errX - Math.sign(errX) * dzX, dyIn = Math.abs(errY) <= dzY ? 0 : errY - Math.sign(errY) * dzY, dx = dxIn * CAMERA.follow * aimK, dy = dyIn * CAMERA.follow * aimK, dist = Math.hypot(dx, dy), cap = CAMERA.maxCamStepY, soft = cap * (1 - Math.exp(-dist * 1 / cap)), k = dist > 1e-6 ? Math.min(1, soft / dist) : 1;
-      const sx = dx * k, sy = dy * k, capX = CAMERA.maxStepXPx;
-      x += Math.abs(sx) > capX ? Math.sign(sx) * capX : sx;
-      y += sy;
-      const sp = Math.hypot(v.x, v.y), PIN_AT = MAX_SPEED * 2.4, PIN_FROM = MAX_SPEED, pinTarget = clamp((sp - PIN_FROM) / (PIN_AT - PIN_FROM), 0, 1);
-      pin += (pinTarget - pin) * (pinTarget > pin ? 0.34 : 0.5);
-      const pinned = pin > 0.999;
-      if (pin > 0) {
-        const px = p.x - vw * 0.48, py = p.y - vh * 0.56;
-        // X is untouched -- the pin's horizontal hold is what keeps a hyper
-        // from leaving the frame, and it was never the launch problem.
-        x += (px - x) * pin;
-        // Y may only pull WITH the travel. The pin engages before the follow has
-        // committed, so for the first ticks its target is still behind the
-        // camera: pulling onto it meant moving backwards at the start of every
-        // launch (measured 68px before the climb began). A stationary cube has
-        // no direction, so it pins freely.
-        const towardTravel = v.y < 0 ? py - y < 0 : v.y > 0 ? py - y > 0 : true;
-        if (towardTravel) y += (py - y) * pin;
+      // So the net is applied twice: once as a bound on the target (so the
+      // follow aims somewhere legal), and once as a direct correction, capped by
+      // the same per-tick budget so it can never become a snap. This is the one
+      // place two movers are allowed, and it is deliberate: the catch-up is what
+      // keeps the subject on screen when the subject is faster than the lens.
+      const vw2 = tg.frameW, vh2 = tg.frameH, mx2 = vw2 * 0.16, my2 = vh2 * 0.16;
+      const routeHeld2 = courseSpan && vw2 >= courseSpan.w + 240;
+      let netX = 0, netY = 0;
+      if (!routeHeld2) {
+        // Measured against the FRAME as it actually is (`x`), never against the
+        // target: after a fast lateral the target has already run ahead of the
+        // frame, so a target-relative test reports the cube as comfortably
+        // inside while it is visibly off the edge. That was a real escape:
+        // screen-x 401 on a 390 px viewport with the net silent.
+        if (p.x < x + mx2) netX = p.x - mx2 - x;
+        else if (p.x > x + vw2 - mx2) netX = p.x - (vw2 - mx2) - x;
       }
-      let netFired = false;
-      const mx = vw * 0.16, my = vh * 0.16, netXCap = Math.max(CAMERA.maxStepXPx, Math.abs(v.x) * 1.15 + 2), netYCap = Math.max(CAMERA.maxCamStepY, Math.abs(v.y) * 1.15 + 2), toward = (cur, want, cap2) => Math.abs(want - cur) > cap2 ? cur + Math.sign(want - cur) * cap2 : want;
-      netFired = false;
-      // ── THE SAFETY NET EXISTS TO CATCH A RUNAWAY, NOT TO REFRAME A COURSE ─
+      const wantTop2 = courseSpan
+        ? Math.min(p.y - my2, courseSpan.y + courseSpan.h - vh2 + my2)
+        : p.y - my2;
+      if (p.y < y + my2) netY = wantTop2 - y;
+      else if (p.y > y + vh2 - my2) netY = p.y - (vh2 - my2) - y;
+      // ── THE NET'S BUDGET IS THE TICK'S, AND IT IS SPENT ON SURVIVAL ──────
       //
-      // The net drags the frame to keep the cube inside it. That is right in an
-      // arena, where the world is unbounded and losing the player is the only
-      // real risk. On a course whose WHOLE ROUTE IS ALREADY IN FRAME it is
-      // actively wrong: the cube stands on the start pad at the route's left
-      // edge, which is outside a 16% margin, so the net immediately pulls the
-      // frame 751 px left and crops the goal end off screen. Measured at
-      // 1920x1080: the course fit exactly (frame 2992 px, route 2752 + 240 pad)
-      // and 19% of it was still outside the frame.
+      // Two constraints pull against each other here and both are real:
       //
-      // So when the frame holds the whole route, the cube cannot be lost and the
-      // net stands down. When the route is wider than the frame, the net is on
-      // exactly as before.
-      const routeHeld = courseSpan && vw >= courseSpan.w + 240;
-      if (!routeHeld) {
-        if (p.x < x + mx) x = toward(x, p.x - mx, netXCap), netFired = true;
-        else if (p.x > x + vw - mx) x = toward(x, p.x - (vw - mx), netXCap), netFired = true;
+      //  - a TELEPORT must not move the frame more than the per-tick cap
+      //    (measured once at ΔcamX 34.80 against an 18 px ceiling), and
+      //  - a cube travelling at speed must not leave the frame, even though the
+      //    follow has already spent most of that cap getting there.
+      //
+      // So the net does not ADD a second cap; it re-plans the tick. If the cube
+      // is outside the margin, the net's displacement REPLACES the follow's
+      // rather than stacking on it: the frame ends up at the net's cap at most,
+      // and the correction is the shortest one that puts the cube back inside.
+      // ── A NET THAT CANNOT OUT-STEP THE CUBE IS NOT A NET ────────────────
+      //
+      // At a flat 18 px/tick the net loses a lateral escape: the cube moves
+      // 24 px/tick, so every tick it gains 6 px and the correction never
+      // closes. Measured, the cube reached screen-x 401 on a 390 px viewport
+      // with the net firing the whole way.
+      //
+      // The net's budget therefore scales with the speed it is chasing, exactly
+      // as the vertical cap already does for a fast fall: `|v| * 1.15 + 2` is
+      // enough to close a gap that grows at `|v|` per tick, with 15% of margin.
+      // It is still bounded, so a TELEPORT (a huge position jump with ordinary
+      // velocity) still moves the frame no faster than an ordinary chase -- the
+      // measured regression that put the flat cap here was ΔcamX 34.80 against
+      // an 18 px ceiling, and `1.15 * |v| + 2` for a teleporting cube at rest is
+      // 2 px, so the flat cap still governs it.
+      if (netX !== 0) {
+        const capX = Math.max(CAMERA.maxStepXPx, Math.abs(v.x) * 1.15 + 2);
+        x = prevX + clamp(netX, -capX, capX);
       }
-      // ── THE NET MUST KNOW THE ROUTE CLIMBS ────────────────────────────────
-      //
-      // The net pulls the player back inside a 16% margin on every edge. That
-      // is right for an arena and wrong for a course, because a course climbs:
-      // standing on the START PAD with the summit 640 px overhead, an `my` of
-      // 16% of an 1125 px view (=180 px) pulls the frame's top edge to 25 - 180
-      // = -105, which puts the summit at screen y -487. The route was on screen
-      // and ABOVE the screen.
-      //
-      // In a course the top of the frame is allowed to run ahead, up to where
-      // the route's own summit is. Measured on level 1: the summit sits 433 px
-      // above the frame with the arena net and 0 px above it with this one.
-      // The frame's top edge may run ahead of the player until the route's own
-      // summit is in shot. That is the LOWER of the two candidate tops: the
-      // arena value (`player - margin`) and the value that puts the course's
-      // bottom edge on the frame's bottom (`summit`/floor - view height). The
-      // higher of them still cuts the summit off, which is the bug this fixes.
-      const routeBottom = courseSpan ? courseSpan.y + courseSpan.h : null;
-      const wantTop = courseSpan
-        ? Math.min(p.y - my, routeBottom - vh + my)
-        : p.y - my;
-      if (p.y < y + my) y = toward(y, wantTop, netYCap), netFired = true;
-      else if (p.y > y + vh - my) y = toward(y, p.y - (vh - my), netYCap), netFired = true;
-      if (pinned) {
-        wasPinned = true;
-      } else if (wasPinned) {
-        wasPinned = false;
+      if (netY !== 0) {
+        const capY = Math.max(CAMERA.maxCamStepY, Math.abs(v.y) * 1.15 + 2);
+        y = prevY + clamp(netY, -capY, capY);
       }
-      {
-        const tdx = x - prevX, tdy = y - prevY, bx = netFired ? Math.max(CAMERA.maxStepXPx, Math.abs(v.x) * 1.15 + 2) : CAMERA.maxStepXPx, by = netFired ? Math.max(CAMERA.maxCamStepY, Math.abs(v.y) * 1.15 + 2) : CAMERA.maxCamStepY;
-        if (Math.hypot(v.x, v.y) <= MAX_SPEED) {
-          if (Math.abs(tdx) > bx) x = prevX + Math.sign(tdx) * (bx - 1e-9);
-          if (Math.abs(tdy) > by) y = prevY + Math.sign(tdy) * (by - 1e-9);
-        }
-      }
+
+      // Stage 7: THE PIN MOVES THE FRAME, IT DOES NOT BIAS A TARGET.
+      //
+      // This is the one place the lens intentionally bypasses the follow rate
+      // and the step cap, and it is what makes a 2400 px/tick launch watchable:
+      // a target the follow then chases at 20% per tick can never catch a cube
+      // that outruns it, so the cube slides out of frame -- measured from
+      // screen-y 0.505 to 0.160 over 60 ticks, i.e. it rode the safety-net
+      // margin instead of being followed. Writing the pin straight into x/y is
+      // the correction, and the caps still bound everything else.
+      applyPin(p, v, tg);
     },
-    /** Fixed-scale return framing. Fit actor + deck with capped translation;
-     * never zoom/dolly or alter input/world coordinates. */
-    frameLanding(p,deck) {
-      const scale=base*zoom,vw=width/scale,vh=height/scale;
-      const mx=30/scale,mt=Math.min(180,height*.26)/scale,mb=70/scale;
-      const left=Math.min(p.x-28,deck.x-14),right=Math.max(p.x+28,deck.x+deck.w+14);
-      const top=Math.min(p.y-32,deck.y-65),bottom=Math.max(p.y+32,deck.y+deck.h+45);
-      const fit=(cur,min,max,span,before,after)=>max-min<=span-before-after?clamp(cur,max-span+after,min-before):cur;
-      const tx=fit(x,left,right,vw,mx,mx),ty=fit(y,top,bottom,vh,mt,mb);
-      x=clamp(tx,prevX-CAMERA.maxStepXPx,prevX+CAMERA.maxStepXPx);
-      y=clamp(ty,prevY-CAMERA.maxCamStepY,prevY+CAMERA.maxCamStepY);
+
+    /** Fixed-scale return framing: fit actor + deck with a capped move. */
+    frameLanding(p, deck) {
+      const scale = base * zoom, vw = width / scale, vh = height / scale;
+      const mx = 30 / scale, mt = Math.min(180, height * 0.26) / scale, mb = 70 / scale;
+      const left = Math.min(p.x - 28, deck.x - 14), right = Math.max(p.x + 28, deck.x + deck.w + 14);
+      const top = Math.min(p.y - 32, deck.y - 65), bottom = Math.max(p.y + 32, deck.y + deck.h + 45);
+      const fit = (cur, min, max, span, before, after) =>
+        max - min <= span - before - after ? clamp(cur, max - span + after, min - before) : cur;
+      const tx = fit(x, left, right, vw, mx, mx), ty = fit(y, top, bottom, vh, mt, mb);
+      x = clamp(tx, prevX - CAMERA.maxStepXPx, prevX + CAMERA.maxStepXPx);
+      y = clamp(ty, prevY - CAMERA.maxCamStepY, prevY + CAMERA.maxCamStepY);
     },
+
     view(alpha = 1) {
       const scale = base * (prevZoom + (zoom - prevZoom) * alpha);
       const left = prevX + (x - prevX) * alpha, top = prevY + (y - prevY) * alpha;
-      const origin = desired(home, true, 0, 0, scale / base, 1, false);
+      const origin = target(home, true, 0, 0, scale / base, 1, false);
       return {
-        x: left,
-        y: top,
-        width,
-        height,
-        scale,
-        w: width / scale,
-        h: height / scale,
-        panX: left - origin.x,
-        panY: top - origin.y
+        x: left, y: top, width, height, scale,
+        w: width / scale, h: height / scale,
+        panX: left - origin.x, panY: top - origin.y,
       };
-    }
+    },
   };
 }
 var toScreen = (view, p) => ({

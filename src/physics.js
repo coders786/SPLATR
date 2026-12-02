@@ -36,6 +36,42 @@ export const PINBALL_RESTITUTION = 1.3;
 export const SHATTER_FLOOR_MIN = 8;
 export const MAX_PULL = MOVEMENT.maxPull; // world pixels, NOT CSS or backing-store pixels
 export const BASE_GRAVITY = MOVEMENT.gravityScale;
+/**
+ * Per-world gravity multiplier.
+ *
+ * A world is a RULE, not a palette (see worlds.js), and weight is the rule the
+ * player feels first: the foundry should pull them down and the afterglow
+ * should not. This multiplies the engine's tuned baseline rather than
+ * replacing it, so rebalancing `MOVEMENT.gravityScale` still moves every world
+ * together and no world can drift into being unplayable on its own.
+ *
+ * Composed with `focusScale` at the two places gravity is written, never
+ * stored into it: held aim lightens gravity by a fraction OF THE WORLD'S OWN
+ * weight, so the foundry still feels heavier than the afterglow while aiming.
+ */
+export const setWorldPhysics = (spec = {}, world = null) => {
+  worldPhysics = Object.freeze({
+    gravity: Number.isFinite(spec.gravity) ? Math.max(0.4, Math.min(1.8, spec.gravity)) : 1,
+    spring: Number.isFinite(spec.spring) ? Math.max(0.5, Math.min(1.8, spec.spring)) : 1,
+  });
+  // ── APPLY IT NOW, NOT ON THE NEXT FOCUS CHANGE ─────────────────────────
+  //
+  // Gravity is otherwise only written by `setFocus`/`advanceTiming`, which run
+  // when held-aim or the clock changes. A run that starts directly in sector 9
+  // never triggers either before the first tick, so the foundry's 1.22 was
+  // computed and stored but the engine kept the baseline: measured, every world
+  // started at `gravity.scale = 0.00100` regardless of which one it was.
+  //
+  // Writing it here means a world's weight is live from the tick the sector is
+  // announced. The value uses the world's own weight and the CURRENT focus
+  // scale, so a transition mid-aim does not snap.
+  if (world && world.engine) {
+    const focus = Number.isFinite(world.focusScale) ? world.focusScale : 1;
+    world.engine.gravity.scale = BASE_GRAVITY * worldPhysics.gravity * focus;
+  }
+};
+export const worldPhysicsOf = () => worldPhysics;
+let worldPhysics = Object.freeze({ gravity: 1, spring: 1 });
 const GRAVITY_Y = MOVEMENT.gravityY;
 const MAX_SPIN = 0.18;
 const MAX_TRAVEL = MOVEMENT.maxTravel; // maximum corner travel per collision sample
@@ -262,7 +298,7 @@ export function setBulletTime(world, on, immediate = false) {
       ? Math.max(SLOW_MIN, Math.min(1, world.slowScale))
       : slowFloor(playerSpeed(world));
     world.engine.timing.timeScale = world.focusScale = on ? floor : 1;
-    world.engine.gravity.scale = BASE_GRAVITY * (on ? floor : 1);
+    world.engine.gravity.scale = BASE_GRAVITY * worldPhysics.gravity * (on ? floor : 1);
   }
 }
 
@@ -284,7 +320,7 @@ function advanceTiming(world, pace) {
   // to 10% no matter how fast the cube was travelling — algebraically this
   // is identical for every ordinary-flight hold, since the ordinary floor
   // IS SLOW_MIN.)
-  world.engine.gravity.scale=BASE_GRAVITY*world.focusScale;
+  world.engine.gravity.scale=BASE_GRAVITY*worldPhysics.gravity*world.focusScale;
 }
 
 
@@ -550,7 +586,17 @@ export const WALL_KEEP = MOVEMENT.wallKeep,
   /** Seconds, in the clock units `railBounce` compares against. */
   WALL_IGNORE = MOVEMENT.wallIgnore;
 
-export function trampolineVy() { return MOVEMENT.floorKick; }
+/**
+ * The floor's kick, scaled by the world's spring.
+ *
+ * A world that says `spring: 1.18` throws the cube 18% harder, which is the
+ * difference between the foundry reading as "sharp and heavy" and reading as
+ * "the same as everywhere else but darker". Kept as a function on the floor
+ * kick rather than an absolute number, so the tuned baseline stays the single
+ * source of truth (the same reason `SPRING_RISE_RATIO` composes with it instead
+ * of re-deriving sqrt(2gh) — see the note at the spring branch).
+ */
+export function trampolineVy() { return MOVEMENT.floorKick * worldPhysics.spring; }
 
 /** How high a launch at `vy` actually peaks -- the inverse, for assertions. */
 export function trampolineRise(vy) {

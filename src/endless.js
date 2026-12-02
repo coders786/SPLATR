@@ -43,19 +43,21 @@
 
 import { ELEMENTS } from './course.js';
 
-/* ── THERE IS ONE ARENA, NOT SIX SCENES ──────────────────────────────────
-   This table held six palettes a run travelled through, four sectors each:
-   twilight, tokyo, foundry, manga, synth, void. Each one also selected its own
-   set of level furniture, so "scene" was doing double duty as a difficulty
-   theme and a background colour for a level system that no longer exists.
-
-   A run is now one arena for its whole length. There is no scene to rotate,
-   no palette to earn, and no backdrop to progress toward -- which is what the
-   instruction to delete levels and scenes actually means at the root. The id
-   stays a single exported constant because the art engine, the HUD and the
-   save-repair path all key off an id; they simply never see a second one. */
-export const ARENA_ID = 'twilight';
-export const ARENA_NAME = 'THE LOCKWORKS';
+/* ── THE WORLDS LIVE IN worlds.js ────────────────────────────────────────
+   This file used to carry `SCENES`: six `{id, name, blurb}` palettes a run
+   rotated through every four sectors. They changed nothing about play, so they
+   were deleted and the game briefly had one arena. The worlds are back, but as
+   a different thing -- `worlds.js` defines each one by its RULES (gravity,
+   spring, friction, air, furniture, hazards) with the palette as the last
+   field. What this file keeps is the address: `sceneAt`/`sceneIdAt` answer for
+   any depth, and `lapAt` counts passes round the six. The names are kept
+   because the HUD, the art engine and the save-repair path all call them. */
+import { worldAt, worldIdAt, lapAt, SECTORS_PER_WORLD } from './worlds.js';
+/* Local aliases so this file can use them, and the same names exported for
+   every caller that already imports `sceneAt`/`sceneIdAt` from here. */
+export const sceneAt = worldAt;
+export const sceneIdAt = worldIdAt;
+export { lapAt, SECTORS_PER_WORLD };
 
 /** Sectors per element. A design constant, not a ladder. */
 export const SECTORS_PER_ELEMENT = 2;
@@ -64,15 +66,6 @@ const atLeastOne = (n) => Math.max(1, Math.floor(Number(n) || 1));
 
 /** How deep the run is: 1 for the first sector, unbounded. */
 export const depthOf = (sector) => atLeastOne(sector);
-
-/* Kept as functions because callers legitimately ask "what does this sector
-   look like"; they now always get the same answer, and `lapAt` is always 1.
-   Removing them entirely would mean touching every call site to prove the same
-   thing, and a caller that asks a total question of a total function is not a
-   bug. */
-export const sceneAt = () => Object.freeze({ id: ARENA_ID, name: ARENA_NAME });
-export const sceneIdAt = () => ARENA_ID;
-export const lapAt = () => 1;
 
 /**
  * The element this sector is built around.

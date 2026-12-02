@@ -1,5 +1,5 @@
 import {PLAYER_SIZE} from './levels.js';
-import {placePlayer,stopPlayer} from './physics.js';
+import {placePlayer,stopPlayer,setWorldPhysics} from './physics.js';
 import {CUBE_HALF} from './level-kit.js';
 import {createDimensionField} from './dimension-field.js';
 import {createCleanBanks} from './clean-banks.js';
@@ -19,7 +19,8 @@ import {postDue,choosePost,postLine} from './post.js';
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
 import {shapeAt,sceneAt,sceneIdAt,elementAt,vocabularyAt,threatAt,isBossSector,bossAt,nameAt} from './endless.js';
-import {laneFor,GEOMETRY_ARENA,ARENA_KIT} from './level-geometry.js';
+import {laneFor,GEOMETRY_ARENA} from './level-geometry.js';
+import {worldAt,physicsAt} from './worlds.js';
 import {courseSpanOf} from './course.js';
 import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
@@ -54,6 +55,13 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
  // the right backdrop. Without this the renderer falls back to its twilight
  // default and a level select entry point would be visually wrong until the
  // first level clear.
+ // ── THE WORLD IS SET ONCE PER SECTOR, BEFORE ANY BODY MOVES ────────────
+ // Gravity, spring and the furniture kit all key off it, and reading them from
+ // three places would let a sector be half one world and half the next. The
+ // physics dials go in first so the first tick after a transition already
+ // obeys the new place.
+ setWorldPhysics(physicsAt(first), world);
+ state.worldPhysics=Object.freeze(physicsAt(first));
  state.scene=sceneIdAt(first);
  state.band=first;
  const wave=state.wave={number:first,local:first,phase:'combat',entry:0,age:0,total:0,remaining:0,cleared:0,platform:null,spawnPadGone:false,offers:[],recommendation:null,upgradeChosen:false};
@@ -139,7 +147,16 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // The lane is the arena minus its edge band, which is exactly the space the
   // course is authored against.
   const lane = laneFor(arena || GEOMETRY_ARENA);
-  const furniture = buildCourse(seed, lane, level.local, { kit: ARENA_KIT });
+  // ── THE WORLD DECIDES WHAT CAN BE BUILT ───────────────────────────────
+  //
+  // `ARENA_KIT` was one fixed list. A world now owns its own furniture
+  // vocabulary, which is what makes the foundry feel like cuttable mass and the
+  // hollow feel like everything at once. The kit still comes from
+  // `level-kit.js` -- a world chooses from the implemented families, it cannot
+  // invent one, so a course can never be built from a tag physics does not
+  // know.
+  const place = worldAt(level.local);
+  const furniture = buildCourse(seed, lane, level.local, { kit: place.furniture });
   const problems = courseProblems(furniture);
   if (problems.length) {
     // Never ship a broken room: fall back to the bare floor and say so once,
@@ -427,8 +444,12 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // tutorial line every other sector, and the climb never grew.
   wave.local=wave.number;
   state.wardenFought=false;
+  // The new sector's world goes in before the wave is announced, so anything
+  // reacting to `sector` reads the place it is actually standing in.
+  setWorldPhysics(physicsAt(wave.number), world);
+  state.worldPhysics=Object.freeze(physicsAt(wave.number));
   state.scene=sceneIdAt(wave.number);
-  emit('sector',{band:wave.number,name:nameAt(wave.number),scene:state.scene,sector:wave.number});
+  emit('sector',{band:wave.number,name:nameAt(wave.number),scene:state.scene,world:state.worldPhysics,sector:wave.number});
 
 
   // The mid-scene challenge lives at levels 5 and 9 (the two plateaus). The old

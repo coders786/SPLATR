@@ -38,14 +38,17 @@ test('the fight opens harder at every scene, and never resets at a boundary', ()
   }
 });
 
-// A SCENE BOUNDARY NO LONGER EXISTS, so the thing this test guarded against --
-// a palette change wiping the difficulty back to the tutorial value -- cannot
-// happen at all. What still matters is that the ONE place a run is played
-// stays one place while the pressure keeps climbing through it, and that the
-// crossing points that used to exist are not silently reintroduced as resets.
-test('the place never changes, and the pressure never drops', () => {
+// THE WORLD NOW CHANGES ONCE EVERY `SECTORS_PER_WORLD` SECTORS, and the thing
+// that must never happen at a boundary is the fight resetting to tutorial
+// pressure. That was the original bug; the assertion survives the change of
+// mechanism.
+test('a world boundary changes the place, not the pressure', () => {
   for (let n = 1; n < DEEP; n += 1) {
-    assert.equal(sceneAt(n).id, sceneAt(n + 1).id, `sector ${n} -> ${n + 1} changed the place`);
+    const crossed = sceneAt(n).id !== sceneAt(n + 1).id;
+    if (crossed) {
+      assert.ok(threatAt(n + 1) > threatAt(n),
+        `crossing into ${sceneAt(n + 1).id} must not reset the fight`);
+    }
     assert.ok(threatAt(n + 1) > threatAt(n), `sector ${n + 1} must outrank ${n}`);
   }
 });
