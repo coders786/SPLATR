@@ -1885,10 +1885,10 @@ export function createRun(
     }
     defeatAftermath(e);
     if(continuous && !secondary && !fromShear && !s.practice && !s.opening && !s.tutorialActive && !s.visualTutorial && !s.teachingArena && s.wave?.phase==='combat' && e.kind==='prism'){
-      const link=hijackLink(s.friendlyLinks,waveDirector.cells,combat.enemies,e,s.shots);if(link){s.linkWave=s.wave.number;emit('linkHijack',{x:e.x,y:e.y,partner:link.partner});}
+      const link=hijackLink(s.friendlyLinks,waveDirector.cells,combat.enemies,e,s.shots);if(link){s.linkWave=s.wave?.number;emit('linkHijack',{x:e.x,y:e.y,partner:link.partner});}
     }
     if(continuous && !secondary && !fromShear && !s.practice && !s.opening && !s.tutorialActive && !s.visualTutorial && !s.teachingArena && s.wave?.phase==='combat' && e.kind!=='monolith' && cutSpeed>=8) {
-      flingCorpse(s.corpseProjectiles,e,s.slashAngle,s.shots);s.corpseWave=s.wave.number;
+      flingCorpse(s.corpseProjectiles,e,s.slashAngle,s.shots);s.corpseWave=s.wave?.number;
     }
     if(continuous && s.drive>0 && !secondary && !fromShear && !s.practice && !s.opening && !s.tutorialActive && !s.visualTutorial && !s.teachingArena && s.wave?.phase==='combat') rushChain(e,observation?.source.sourceId);
   }
@@ -2215,7 +2215,7 @@ export function createRun(
     try { return tickCore(); } finally { cutThisTick = false; syncShellAbility();syncTailAbility();syncEyeAbility(); }
   }
   function tickCore() {
-    if(waveDirector && s.wave.phase==='choose'){freezePoses();return;}
+    if(waveDirector && s.wave?.phase==='choose'){freezePoses();return;}
     if (s.phase === 'ready' || s.phase === 'over') return;
     if (s.phase === 'dying') {
       freezePoses();
@@ -3131,7 +3131,7 @@ export function createRun(
       return result===0;
     }:null});
     if(continuous&&!s.practice&&!s.opening&&!s.tutorialActive&&!s.visualTutorial&&!s.teachingArena){
-      if(s.mineWave!==s.wave?.number){s.pulseMines.length=0;s.mineWave=s.wave.number;}
+      if(s.mineWave!==s.wave?.number){s.pulseMines.length=0;s.mineWave=s.wave?.number;}
       if(s.wave?.phase==='combat'&&!stopped){
         for(const ring of combat.hazards)if(ring.kind==='ring'&&ring.source==='pulse'&&!ring.arcadeMineSpawned){
           ring.arcadeMineSpawned=true;const mine=spawnPulseMine(s.pulseMines,ring,world.player.position,ARENA);if(mine){emit('mineSpawn',{x:mine.x,y:mine.y,first:!s.mineTaught});s.mineTaught=true;}
@@ -3259,7 +3259,7 @@ export function createRun(
     hyperStep();
     const p = world.player.position;
     s.peak = Math.max(s.peak, origin.y - p.y);
-    if(waveDirector){s.dimension=stepDimensionField(s.dimension,{dt,active:!stopped&&s.phase==='playing'&&['combat','breach','monolith'].includes(s.wave.phase)&&!s.opening&&!s.tutorialActive,x:p.x,y:p.y,vx:world.player.velocity.x,vy:world.player.velocity.y,distance:s.moved});if(!s.visualTutorial)waveDirector.tick(dt);if(!['combat','monolith'].includes(s.wave.phase)){reprise.clear();s.reprise=null;voltBurst.clear();voltConduction.clear();world.playerBurstAllowance=0;s.volt=null;}if(s.wave.phase!=='combat'){emberBurn.clear();frostControl.clear();voidWell.clear();s.voidWell=null;s.swordFx.length=0;s.swordCharge=0;s.equipmentFx={projectiles:[],echoes:[],bursts:[]};s.drive=0;}return;}
+    if(waveDirector){s.dimension=stepDimensionField(s.dimension,{dt,active:!stopped&&s.phase==='playing'&&['combat','breach','monolith'].includes(s.wave?.phase)&&!s.opening&&!s.tutorialActive,x:p.x,y:p.y,vx:world.player.velocity.x,vy:world.player.velocity.y,distance:s.moved});if(!s.visualTutorial)waveDirector.tick(dt);if(!['combat','monolith'].includes(s.wave?.phase)){reprise.clear();s.reprise=null;voltBurst.clear();voltConduction.clear();world.playerBurstAllowance=0;s.volt=null;}if(s.wave?.phase!=='combat'){emberBurn.clear();frostControl.clear();voidWell.clear();s.voidWell=null;s.swordFx.length=0;s.swordCharge=0;s.equipmentFx={projectiles:[],echoes:[],bursts:[]};s.drive=0;}return;}
     s.oldLine = s.line;
     s.line = Math.min(s.line - dt * (0.38 + Math.min(6, s.band) * 0.07), origin.y - s.peak + 1180);
     // The cut-room safety net is gone with the Redline.

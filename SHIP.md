@@ -22,7 +22,7 @@ real game:
 | the document arrives first | `<body>` starts 344 KiB into a 1421 KiB file, asserted by `check-bundle` |
 | the app boots | real `src/main.js` in a stub DOM, no throw, renderer alive |
 | a run plays | 600 frames, `run.suggestion()` + `run.dash()`, score 15 180 |
-| it ends | `run.retire()` → phase `over`, debrief written |
+| it ends | `run.retire()` → phase `over`, debrief written; an idle player is killed unprompted at tick 701 |
 | the score is kept | `progress.v1` gains `runs` / `best` / `top` (top-5 with dates) |
 | the debrief reads | `#result-top` renders ≥1 row; star apparatus asserted ABSENT |
 | retry works | `retry-btn.onclick` builds a NEW run at score 0 |
