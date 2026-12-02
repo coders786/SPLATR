@@ -1313,6 +1313,13 @@ function start({learningGround:learn=false,startSector=1}={}) {
   poki.setPlaying(false);
   if(tutorial)tutorial.dispose();else run?.dispose();tutorial=null;
   seed = freshSeed(seed);
+  // ── A FIRST RUNNER NEEDS THE RULE WHERE THEY ARE LOOKING ────────────────
+  //
+  // The how-to-play line lives on the title screen, inside a nav that a phone
+  // in landscape renders 48% wide. A player who taps Start has one second of
+  // attention left and their thumb already on the glass. Say the rule once, on
+  // the field, where the play is. `firstEver` is captured at module load,
+  // before anything in this session writes `started`.
   const wasLearning=learningGround;learningGround=learn;lastTutorialHint=null;lastRiftObjective='';lastTutorialWhy='';$('tutorial-objective').hidden=true;game.dataset.learning=String(learn);game.dataset.tutorialReveal=String(wasLearning&&!learn);storage.set('started',1);if(learn)storage.set('tutorialStarted',1);
   renderer.reset(seed, false);
   $('dev-refill').textContent='Refill health / Edge / focus';
@@ -1386,6 +1393,10 @@ function start({learningGround:learn=false,startSector=1}={}) {
   renderer.draw(run, 1, null, opts.motion,lastDevice);
   updateHUD();
   say(learn?'Practice: slice the targets, bank the wall, dodge and cut, then break the Crown.':'New run.');
+  // Said last, on purpose: `restoreField()` above clears the callout, so a cue
+  // fired before it was wiped in the same click. First run only, and it expires
+  // on its own (`noticeTicks`), so it cannot become furniture.
+  if (firstEver && !learn) pop('Aim toward a target → release to slash', 260);
 }
 function home() {
   renderer.setFieldScale?.(1);
@@ -2016,7 +2027,9 @@ renderer.title(0);
 // was hidden by CSS. Reading it here is what turns "easy on web" from a layout
 // claim into an actual first-run experience: a new player sees the aim-and-
 // release cue, and it goes away the moment they have played once.
-game.dataset.firstRun = storage.get('started', '0') === '1' ? 'false' : 'true';
+// Captured once, at boot, before this session's first `start()` writes it.
+const firstEver = storage.get('started', '0') !== '1';
+game.dataset.firstRun = firstEver ? 'true' : 'false';
 globalThis.__splatrBootMark?.('Arena ready');
 // Only reveal the menu once its artwork and action handlers are ready.
 game.removeAttribute('inert');

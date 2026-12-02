@@ -616,6 +616,12 @@ const firstRun = (() => {
     const last = sel.split(',').pop().trim();
     return last === '.first-run-cue' && /display:\s*none\s*!important/.test(body);
   });
+  // ── THE RULE ALSO HAS TO ARRIVE ON THE FIELD ──────────────────────────
+  //
+  // The title cue sits inside a nav that a landscape phone draws 48% wide. The
+  // field callout is the second chance, and `start()` fires it through `pop()`
+  // on the first run ever. It is only true if `started` was read BEFORE the run
+  // wrote it, so the probe reads the callout as the stub sees it.
   return { flag, cuePresent: !!cue, hideRulesFirstRunOnly: hidden, alwaysHidden };
 })();
 
@@ -654,6 +660,14 @@ const play = (() => {
   } catch (e) {
     return { ok: false, reason: `start() threw: ${e.message} | ${String(e.stack || '').split('\n')[1]?.trim() || ''}` };
   }
+  // ── THE RULE ALSO HAS TO ARRIVE ON THE FIELD ──────────────────────────
+  //
+  // The title cue sits inside a nav that a landscape phone draws 48% wide, so
+  // `start()` fires the same line through `pop()` on the first run ever. Read
+  // it here: the callout only exists after Start, and its 260-tick life is
+  // shorter than the 600 frames the probe plays.
+  const callout = byId.get('callout');
+  const field = { shown: callout ? callout.hidden === false : false, text: callout?._text ?? '' };
   const run = globalThis.__riot;
   if (!run && errors.length) return { ok: false, reason: `start() failed: ${errors[errors.length - 1]}` };
   if (!run?.tick) return { ok: false, reason: 'window.__riot not exposed after boot' };
@@ -762,6 +776,7 @@ const play = (() => {
     score,
     phase: run.state?.phase ?? null,
     debrief,
+    field,
   };
 })();
 
@@ -805,6 +820,8 @@ if (play.debrief) {
   if (firstRun.alwaysHidden) failures.push('the how-to-play cue is hidden with !important again — a first-timer is told nothing');
   if (!firstRun.hideRulesFirstRunOnly) failures.push('no CSS rule scopes the how-to-play cue to returning players');
   if (firstRun.flag !== 'true') failures.push(`first boot reports data-first-run="${firstRun.flag}", expected "true"`);
+  if (!play.field?.shown) failures.push('the first run never told the player the rule on the field');
+  else if (!/release to slash/i.test(play.field.text)) failures.push(`first-run field cue says something else: "${play.field.text}"`);
   if (!play.retried?.ok) failures.push(`retry failed: ${play.retried?.reason ?? 'no handler ran'}`);
   else if (!play.retried.isNewRun) failures.push('retry did not build a new run');
   else if (play.retried.freshScore !== 0) failures.push(`retry carried a score over: ${play.retried.freshScore}`);
@@ -830,7 +847,7 @@ if (result.errors.length) {
 if (play.ok) console.log(`played            ${play.frames} frames, score ${play.score}, phase ${play.phaseBefore}→${play.phase}`);
 if (play.debrief) console.log(`debrief           runs ${play.debrief.total ?? '?'}, top-5 rows ${play.debrief.topRows ?? '?'}, star-apparatus=${play.debrief.starsPresent || play.debrief.rowsPresent || play.debrief.sharePresent ? 'PRESENT' : 'gone'}`);
 if (play.retried) console.log(`retry             ${play.retried.ok ? 'new run at ' + play.retried.phase : 'FAILED: ' + play.retried.reason}`);
-console.log(`first run         data-first-run="${firstRun.flag}", cue ${firstRun.cuePresent ? 'present' : 'MISSING'}`);
+console.log(`first run         data-first-run="${firstRun.flag}", title cue ${firstRun.cuePresent ? 'present' : 'MISSING'}, field cue ${play.field?.shown ? 'shown' : 'MISSING'}`);
 console.log(`written           ${out.replace(root + '/', '')}`);
 
 if (failures.length) {

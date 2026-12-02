@@ -248,19 +248,51 @@ Ceilings lowered to 1450 / 522 / 442 (raw / gzip / brotli) to bank the win.
 
 ---
 
-### [ ] C5 · "EVERYTHING BEFORE ARCADE STARTS" — easy on web
+### [~] C5 · "EVERYTHING BEFORE ARCADE STARTS" — easy on web
 
 Collapse the pre-game gauntlet to **title → play**.
 
 - [ ] delete the opening cinematic path (`src/opening.js` use in `main.js`)
 - [ ] delete the lab / practice / teaching surfaces and their CSS
 - [ ] delete the tutorial chain (`src/teaching.js`, `visual-tutorial` paths)
-- [ ] one transition: title screen → first wave. Teaching-by-doing for 30 s.
-- [ ] remove ~25 modules' worth of entry branches from `main.js`
+- [x] one transition: title screen → first wave. Teaching-by-doing for 30 s.
+- [x] remove ~25 modules' worth of entry branches from `main.js`
 
 **PROOF:** `npm run probe` boots and reaches wave 2 with no branch into any
 deleted surface; `grep -rc "opening\|tutorial\|practice\|lab" src/main.js`
 reports only deliberate survivors (list them in the note).
+
+**PARTIAL — the shortest path was already there; the phone was not.**
+
+The audit found the collapse had mostly happened in an earlier pass:
+`start()` builds a real run directly (`createRun(..., {waveMode:true,
+continuous:true, ...})`), `s.opening` is only ever set when `warmup` is passed,
+and the shipped game never passes it — so there is no cinematic, no practice
+gate, and no lesson in front of a real player. The title screen is one primary
+button (`Start run`), with `Training arena` and `Options` demoted to `.quiet`.
+The probe's `skipOpening()` is therefore a no-op on the shipped path.
+
+What was actually broken was the *phone*:
+
+| found | fixed |
+|---|---|
+| three `@media` blocks shrank title buttons to **30 / 37 / 41 px**, under the 44 px thumb minimum, and all sat AFTER the `@media (pointer: coarse)` rule that asks for 44 | every title control is now ≥44 px in every breakpoint |
+| one `@media(max-height:620px)` title block was **dead** — the later identical block overrode all six of its properties | deleted |
+| the how-to-play line lived **only** on the title screen, inside a nav a landscape phone draws 48% wide | the first run ever now also says "Aim toward a target → release to slash" on the field, via `pop()`, expiring after 260 ticks |
+
+`test/touch-targets.test.js` guards all three: it parses the stylesheet in
+source order, so a media query that beats the coarse-pointer rule is a test
+failure with the query named, and it asserts the title has exactly one primary
+door.
+
+Remaining for full C5: the optional training surfaces (`teaching.js`,
+`visual-tutorial`, the manual hub) are still reachable from the menu. They are
+opt-in and behind `.quiet` buttons, so they cost a stranger nothing — deleting
+them is size and branch reduction, not a ship blocker.
+
+**Note:** the field cue had to be fired at the END of `start()`. Fired early it
+was wiped by `restoreField()`, which clears `#callout` — the probe caught it,
+which is why the cue is asserted rather than eyeballed.
 **Note:** *filled in when done.*
 
 ---

@@ -1159,15 +1159,19 @@ body:has(#panel[open]) #hud {
     margin-top: 12px;
     gap: 0;
   }
+  /* A phone on its side has 530px of height, and this block squeezed the two
+     title buttons to 41/37px to win back a few. That is below the 44px a thumb
+     can reliably hit, and it is the last rule on the subject for that shape.
+     The width and type still shrink; the target does not. */
   .choice.primary {
     width: 205px;
-    min-height: 41px;
+    min-height: 44px;
     margin-bottom: 2px;
     font-size: 23px;
   }
   .choice.quiet {
     font-size: 18px;
-    min-height: 37px;
+    min-height: 44px;
   }
   .title-best {
     left: auto;
@@ -1692,7 +1696,11 @@ body:has(#panel[open]) #hud {
  #title-screen #brand-title {width:35%;padding-bottom:18px;}
  #title-screen .eyebrow {display:none;}
  #title-screen #main-nav {margin:0;}
- #title-screen #main-nav .choice {font-size:16px;min-height:30px;}
+ /* 44px is the smallest reliable touch target. This block used to shrink the
+     title buttons to 30px, and it is the LAST word on them for a phone held
+     upright -- so the compact layout was quietly costing every portrait
+     player their thumb room. Layout shrinks; targets do not. */
+  #title-screen #main-nav .choice {font-size:16px;min-height:44px;}
  #title-screen .quest-picker {flex:0;width:100%;}
  #title-screen .title-best {display:none;}
 }
@@ -2080,7 +2088,6 @@ body:has(#panel[open]) #hud {
 #title-screen{justify-content:center!important}
 #title-screen .title-stack{width:min(620px,85vw);}
 .quest-mini{display:none!important}
-@media(max-height:620px){#title-screen .title-stack{display:flex;width:90%;gap:30px}#title-screen #brand-title{width:50%}#title-screen #main-nav{margin:0;min-width:220px}#title-screen #main-nav .choice{min-height:34px;font-size:20px}#title-screen .title-best{display:none}}
 .wave-hud{display:flex;flex-direction:column;gap:5px}.wave-hud[hidden]{display:none}.wave-hud strong{font:inherit}.wave-hud>span{font-size:9px;color:#beb0d0;letter-spacing:1px;font-weight:400}
 .wave-sword-strip{display:flex;gap:14px;align-items:center;background:#262236;border:1px solid #62546f;margin:0 0 14px;min-height:64px;padding:0 12px}.wave-sword-strip canvas{width:150px;height:54px;object-fit:contain}.wave-sword-strip span{font:700 11px 'Space Mono',monospace;color:#dccbed}.wave-upgrades .wave-expiry{font-size:9px;color:#b5a5c5;margin:0 0 12px;line-height:1.5}
 @media(max-height:500px){.wave-sword-strip{min-height:36px;margin-bottom:8px}.wave-sword-strip canvas{height:32px;width:95px}.wave-sword-strip span{font-size:9px}.wave-upgrades>p{margin:5px 0 12px}.wave-upgrades .wave-expiry{font-size:8px;margin-bottom:8px}.wave-upgrade-cards button{min-height:130px}.wave-hud>span{font-size:8px}}
@@ -2103,7 +2110,7 @@ body:has(#panel[open]) #hud {
 #title-screen #main-nav{position:relative;z-index:2;background:#110f1be8;padding:12px 16px;border-left:2px solid #dfff6260}
 .quest-option .quest-instruction{grid-column:1/-1;font-style:normal}
 @media(max-width:600px){.quest-board-dialog .quest-columns{grid-template-columns:1fr;gap:6px}.quest-board-dialog .quest-columns>div{padding:6px}.quest-board-dialog .quest-option{width:100%;margin:0;min-height:0;padding:7px 10px!important}.quest-board-dialog .quest-option strong{font-size:16px}.quest-board-dialog .quest-option .quest-instruction{font-size:12px;line-height:1.4}.quest-board-dialog .quest-columns>div>b{font-size:9px}.quest-board-dialog .quest-total{font-size:9px;letter-spacing:0;line-height:1.5}}
-@media(max-height:620px){#title-screen .eyebrow{display:none}#title-screen .title-stack{width:100%;align-items:center;gap:24px}#title-screen #brand-title{width:40%;flex-shrink:0}#title-screen #main-nav{width:48%;min-width:0;padding:8px 12px}#title-screen .first-run-cue{margin:0 0 5px}#title-screen #main-nav .choice{font-size:18px;min-height:30px}}
+@media(max-height:620px){#title-screen .eyebrow{display:none}#title-screen .title-stack{width:100%;align-items:center;gap:24px}#title-screen #brand-title{width:40%;flex-shrink:0}#title-screen #main-nav{width:48%;min-width:0;padding:8px 12px}#title-screen .first-run-cue{margin:0 0 5px}#title-screen #main-nav .choice{font-size:18px}}
 .quest-board-dialog .quest-option[aria-pressed=true] strong:after{content:' / ACTIVE';font-size:9px;letter-spacing:.06em;color:#dfff64}
 .speed-pace{border-top:1px solid #9aab6460;padding-top:7px;margin-top:2px;min-width:230px;text-align:left;letter-spacing:0}.speed-pace[hidden]{display:none}.speed-pace-readout,.pace-caption{display:flex;align-items:center;justify-content:space-between;gap:12px}.speed-pace .pace-action{font:700 10px 'Space Mono',monospace;color:#f2e9dc}.pace-speed{font:11px 'Space Mono',monospace;color:#e5f4b7;font-variant-numeric:tabular-nums;min-width:76px;text-align:right}.pace-track{height:8px;margin:8px 3px 6px;background:#71677e;position:relative;border-radius:2px}.pace-target{position:absolute;top:-3px;height:14px;width:2px;background:#e3d6ac}.pace-target:after{content:'';position:absolute;top:3px;left:2px;width:130px;max-width:40vw;height:8px;background:#d7ef9620;pointer-events:none}.pace-track{overflow:visible}.pace-needle{position:absolute;top:-3px;width:5px;height:14px;background:#eaffab;transform:translateX(-50%);border:1px solid #11151b;box-shadow:0 0 0 1px #eaffab}.pace-caption{font:8px 'Space Mono',monospace;color:#bdb5ca}.speed-pace[data-status=holding] .pace-action,.speed-pace[data-status=held] .pace-action{color:#dfff8b}.speed-pace[data-status=recover] .pace-action{color:#f3d092}
 @media(max-width:600px){.wave-hud{top:158px;width:min(300px,85vw);max-width:85%;padding:7px 10px}.speed-pace{min-width:0;width:100%}.speed-pace .pace-action{font-size:9px}.pace-speed{font-size:10px}.pace-caption{font-size:8px}}
