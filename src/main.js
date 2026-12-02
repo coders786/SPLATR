@@ -211,7 +211,6 @@ function applyDebrief(t) {
   // LC1 T+100: the counter flips to CLEARED.
   page.dataset.cleared = String(st.cleared);
   // LC1 T+900-1700: stars stamp one at a time; unearned stay dim (LC2).
-  page.dataset.starsStamped = String(st.starsStamped);
   // LC1 T+1200: the card is finished arriving.
   //
   // This used to gate the NEXT COURSE button. There are no courses, so there is

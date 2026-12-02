@@ -1143,7 +1143,10 @@ var SHAPE_MODIFIERS=Object.freeze([
   {id:"segmented",name:"Segmented Frame",outline:[[-1,-1],[.9,-1],[1,-.9],[1,1],[-.93,1],[-1,.91]]}
 ].map(x=>Object.freeze({...x,outline:Object.freeze(x.outline.map(p=>Object.freeze(p)))})));
 function resolveVisualHarmony(eq={},time=0,pose={}) {
-  const p=corePalette(eq.core),rim={tokyo:"#8eeeff",foundry:"#ffab76",manga:"#66516e",synth:"#ff8de2",void:"#bcc9ff"}[LAB_WORLD]||p.light;
+  // LAB_WORLD is a constant 'twilight', so this six-way lookup always fell
+  // through to the palette's own light. The dead table is gone; the value is
+  // identical.
+  const p=corePalette(eq.core),rim=p.light;
   const material={iron:"#a7b8cb",gold:"#ffe1a0",prism:"#c8aeff",lava:"#ffad77",obsidian:"#7d8ba5",hologram:"#9eebff",chamfer:"#b8cce5",notched:"#e4a9c5",segmented:"#a2cab9"}[eq.body]||p.light;
   return Object.freeze({...p,rim,trim:blend(p.primary,material,.28),energy:evolutionIntensity(pose.combo,pose.overdrive),pulse:.85+Math.sin((Number.isFinite(time)?time:0)*.05)*.15,profile:SHAPE_MODIFIERS.some(x=>x.id===eq.body)?eq.body:"standard"});
 }
@@ -2084,7 +2087,7 @@ export function resolveAssemblyConstruction(equipment={}){
   tailTitle:ITEMS.find(i=>i.id===(eq.tail||'ribbon'))?.name||'Ribbon',
   material:ASSEMBLY_MATERIALS[body],family:selected?.id||null,familyTitle:selected?.title||'CUSTOM ASSEMBLY',
   headSeat:[0,-.96],tailSeat:[-.96,-.30],weaponSeat:[.87,.62],
-  worldRim:{tokyo:'#89ccd6',foundry:'#dca780',manga:'#c7bfc8',synth:'#c9a1c6',void:'#acb6ce'}[LAB_WORLD]||'#d9d6c6'});
+  worldRim:'#d9d6c6'});
  if(assemblyCache.size>=ASSEMBLY_CACHE_LIMIT)assemblyCache.delete(assemblyCache.keys().next().value);
  assemblyCache.set(key,value);return value;
 }
@@ -9427,16 +9430,14 @@ function createRenderer(c, viewport) {
     syncScene(run, nearest);
     if (s.opening) back.bench(v);
     // THE SCENE IS THE LEVEL'S, NOT THE PLAYER'S. This used to read
-    // `s.equipment.world` — a purchased cosmetic — so a player who bought
-    // "Pro Void" flew every level in the void. The backdrop now follows the
-    // scene the run's level belongs to (`state.scene`, set by the cadence), and
-    // twilight keeps the procedural `back.world` it always had.
-    // AND THE SLOT IS THE ROOM'S. `drawWorldIdentity` painted one landmark at
-    // one place for all twelve rooms of every act, so six screenshots of six
-    // different rooms shared a backdrop pixel for pixel — the repetition the
-    // silhouette gate was built to catch, hiding in the layer the gate does not
-    // read. The slot now reaches the backdrop and the landmark moves.
-    else if (["tokyo", "foundry", "manga", "synth", "void"].includes(s.scene)) back.equipment(w,h,s.scene,motion?time:0,{x:v.panX*v.scale,y:v.panY*v.scale,scale:v.scale},s.geometry?.local);
+    // ── ONE ARENA, ONE BACKDROP ──────────────────────────────────────────
+    //
+    // This branch used to pick a per-scene backdrop: if the run's level belonged
+    // to tokyo/foundry/manga/synth/void it called `back.equipment` (the deleted
+    // world architecture) and otherwise the procedural `back.world`. With one
+    // arena `s.scene` is always 'twilight', so the five-scene test could never
+    // be true and the `else` was the only live line -- a conditional guarding
+    // code that no longer exists, in the hot draw path. Removed.
     else back.world(v, s.seed, s.band,motion?time:0,!s.visualTutorial,s.geometry?.local);
     // CHUNK 2/3: the sky breaks before the words do. The meter is on the run;
     // once the event is spent the sky stays in shards for the rest of the run.

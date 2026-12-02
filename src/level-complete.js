@@ -67,10 +67,13 @@ export const FLASH_FRAMES = 2;
  * immediately at 900 (a star that waits 300 ms for its own animation reads as a
  * stutter), so star n stamps at 900 + 300n.
  */
-export function starsStamped(t) {
-  if (t < T.STARS_START) return 0;
-  return Math.min(3, 1 + Math.floor((t - T.STARS_START) / T.STAR_GAP));
-}
+/* ── THE STAR APPARATUS IS GONE ──────────────────────────────────────────
+   `starsStamped(t)` reported how many of three level-completion stars had
+   stamped by time t, and `stateAt` carried the number so the card could draw
+   them. Nothing draws stars: the only consumer was main.js writing the value
+   into `page.dataset.starsStamped`, which nothing reads. Stars were how a
+   finished LEVEL was graded, and there are no levels. Removed from the state
+   shape along with the helper. */
 
 /** LC1 flash envelope: a linear fade over the flash window, hard-capped at H5. */
 export function flashAlpha(t) {
@@ -105,7 +108,6 @@ export function countProgress(t) {
  */
 export function stateAt(t, { reduced = false } = {}) {
   const ms = Math.max(0, Number(t) || 0);
-  const stamped = starsStamped(ms);
 
   // LC6 reduced motion: no flash, no slide — the card appears by opacity within
   // 150 ms with IDENTICAL information. So the timings collapse but the content
@@ -119,7 +121,6 @@ export function stateAt(t, { reduced = false } = {}) {
       cleared: ms >= 0,                 // already CLEARED; nothing is withheld
       slide: shown ? 1 : 0,
       opacity: shown ? 1 : 0,
-      starsStamped: shown ? 3 : 0,
       count: shown ? 1 : 0,
       nextEnabled: shown,
       trail: shown ? 1 : 0,
@@ -138,7 +139,6 @@ export function stateAt(t, { reduced = false } = {}) {
     // Before the card arrives it is fully transparent; the slide and the fade
     // happen together (LC1 says transform+opacity).
     opacity: slide,
-    starsStamped: stamped,
     count: countProgress(ms),
     nextEnabled: ms >= T.NEXT_ENABLED,
     // LC1 T+150-700: "world responds"; used by the caller to pulse geometry.
@@ -158,116 +158,6 @@ export function stateAt(t, { reduced = false } = {}) {
  * `source: 'unset'` and the UI must say so rather than print a number that
  * looks measured. This is the same discipline as PAR/MARK reading "???" in the
  * Atlas (§15 U5).
- */
-export function parRow(label, actual, par, { lowerIsBetter = true, source = 'unset' } = {}) {
-  if (source !== 'bot' || par == null || !Number.isFinite(par)) {
-    return {
-      label, actual, par: null, met: null, over: null, source: 'unset',
-      // The row still renders — it shows the player's own number with the par
-      // column honestly blank.
-      text: String(actual),
-      mark: '',
-    };
-  }
-  const over = lowerIsBetter ? actual - par : par - actual;
-  const met = over <= 0;
-  return {
-    label, actual, par, met, over, source: 'bot',
-    text: `${actual} / ${par}`,
-    // "✓" or "✗ (2 over)" — words after the glyph, never the glyph alone.
-    mark: met ? '✓' : `✗ (${Math.abs(over)} over)`,
-  };
-}
-
-/**
- * The star rows for a cleared course.
- *
- * Three stars, in the order PR2 gives them: CLEAR is the first and is always
- * earned by finishing; PAR and MARK come from the bots. Until the bots exist,
- * a star that depends on them can be shown as EARNED but not EXPLAINED, which
- * is a lie. So it is shown as pending, and the row says why.
- */
-export function starRows({ stars = 1, slashes = null, par = null, mark = false, botsLive = false } = {}) {
-  const rows = [];
-  rows.push({
-    id: 'clear',
-    label: 'CLEAR',
-    earned: stars >= 1,
-    detail: stars >= 1 ? 'course finished' : 'not finished',
-  });
-  rows.push({
-    id: 'par',
-    label: 'PAR',
-    earned: botsLive && stars >= 2,
-    // LC1's exact shape, when it is real:
-    detail: botsLive && par != null && slashes != null
-      ? (stars >= 2 ? `${slashes} / ${par} ✓` : `${slashes} / ${par} ✗ (${Math.max(0, slashes - par)} over)`)
-      : 'measured by bots — not yet live',
-    pending: !botsLive,
-  });
-  rows.push({
-    id: 'mark',
-    label: 'MARK',
-    earned: botsLive && mark && stars >= 3,
-    detail: botsLive ? (mark ? 'mastery taken' : 'no mastery route found') : 'measured by bots — not yet live',
-    pending: !botsLive,
-  });
-  return rows;
-}
-
-/**
- * The near-miss line (LC2): shown ONLY when a star was missed by ≤ 2 units,
- * and "never fake". With no bots there is no distance to a par star, so there
- * is never a near-miss to report — the honest answer is null, not a guess.
- */
-export function nearMiss({ botsLive = false, slashes = null, par = null } = {}) {
-  if (!botsLive || slashes == null || par == null) return null;
-  const over = slashes - par;
-  if (over <= 0 || over > 2) return null;
-  return {
-    over,
-    text: over === 1 ? 'ONE SLASH OVER PAR' : `${over} SLASHES OVER PAR`,
-  };
-}
-
-/**
- * LC2's unlock strip: what this clear opened, and what vocabulary is new.
- *
- * Both are computed from the progression document rather than announced — a
- * course that unlocked nothing says nothing.
- */
-export function unlockStrip({ unlockedIds = [], newVocab = [] } = {}) {
-  return {
-    unlocked: unlockedIds.slice(),
-    vocab: newVocab.slice(),
-    // "UNLOCKED 2-06" with a seal-crack (the crack is CSS on data-unlocked).
-    text: unlockedIds.length ? `UNLOCKED ${unlockedIds.join(', ')}` : '',
-    vocabText: newVocab.length ? 'NEW VOCABULARY' : '',
-  };
-}
-
-/**
- * LC3 focus target: NEXT, or RETRY "if not 3★ and failed > 2×".
- *
- * `attempts` is how many times this course has been tried. A player who has
- * bounced off a course three times should land on RETRY, not be nudged onward.
- */
-export function focusTarget({ stars = 0, attempts = 1 } = {}) {
-  if (stars < 3 && attempts > 2) return 'retry';
-  return 'next';
-}
-
-/**
- * Drive the sequence with ONE clock.
- *
- * The caller owns the rAF loop (or, in Node, its own stepping). This object
- * only converts elapsed time into state and reports the beats that have passed
- * so the caller can fire the one-shot side effects — a burst, a sound — exactly
- * once.
- *
- * LC6: `skipToEnd()` is what a returning hidden tab calls. It does not replay
- * anything; it moves the clock and the next `frame()` reports every pending
- * beat as skipped.
  */
 export function createSequence({ reduced = false, onBeat = null } = {}) {
   let elapsed = 0;
@@ -344,14 +234,3 @@ export function createSequence({ reduced = false, onBeat = null } = {}) {
  * LC5: the share line, built from the real numbers.
  * "SPLATR 2-05 The Bowl ★★☆ · 5 slashes · 0:42"
  */
-export function shareText({ route, name, stars, slashes, ticks, tickRate = 60, url = '' } = {}) {
-  const secs = Math.max(0, Math.round((Number(ticks) || 0) / tickRate));
-  const mm = Math.floor(secs / 60);
-  const ss = String(secs % 60).padStart(2, '0');
-  const pips = '★'.repeat(Math.max(0, Math.min(3, stars))) + '☆'.repeat(Math.max(0, 3 - Math.min(3, stars)));
-  const parts = [`SPLATR ${route}`, name, pips];
-  if (slashes != null) parts.push(`${slashes} ${slashes === 1 ? 'slash' : 'slashes'}`);
-  parts.push(`${mm}:${ss}`);
-  const line = parts.join(' · ');
-  return url ? `${line}\n${url}` : line;
-}
