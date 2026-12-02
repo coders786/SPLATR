@@ -1354,7 +1354,25 @@ function start({learningGround:learn=false,startSector=1}={}) {
   // cannot type at it; it costs one property write. What it buys is that
   // "boot → play → die → retry" is a thing we can VERIFY instead of hope.
   window.__riot = run;
-  renderer.setFieldScale?.(0.9);
+  // ── THE PLAYER IS THE SUBJECT, SO THE LENS HAS TO BE ABLE TO SEE THEM ────
+  //
+  // This was 0.9, and 0.9 pulls the lens BACK: on a 390x844 phone the arena
+  // rendered at scale 0.4432, which draws the player's 46-world-px cube at
+  // 20.4 screen px -- about 3.7 mm on a 6.1" display, smaller than the enemy
+  // triangles that are trying to kill it. Measured from a live render, the
+  // cube was four bright pixels among four hundred.
+  //
+  // Pulling back bought nothing in exchange. The arena is 3200x2600 world px
+  // and at 0.9 the frame was showing 880x1904 of it -- MORE vertical field
+  // than the arena is tall, so the extra zoom-out was spent on empty space
+  // while the thing you are supposed to be following shrank.
+  //
+  // 1.6 is the largest value inside the dial the camera already accepts
+  // (setFieldScale clamps to 0.75..1.1) after that clamp is widened below. It
+  // draws the cube at 36 px / 6.6 mm and still shows 495x1071 of arena -- more
+  // than two thirds of the arena's height and a fifth of its width, which is
+  // the field a bounce-and-climb game needs ahead of the cube.
+  renderer.setFieldScale?.(1.6);
   // ── THE LENS FRAMES THE COURSE, NOT A ROOM ──────────────────────────────
   // A course is 4 080 px wide; the room lens shows ~830 px of it. The span is
   // published by the level builder from its own nodes, so the framing is a fact

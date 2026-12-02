@@ -3851,167 +3851,17 @@ function drawShatteredRails(c, w, h, v, arena, time, motion) {
  * All static geometry can share the renderer-owned bounded half-resolution bake.
  * Coordinates stay inside each tile so cached/direct paths have identical bounds.
  */
-const WORLD_SCENERY = {
- tokyo:{sky:['#080f20','#22384a','#101b2c'],far:'#1c3045',mass:'#142638',edge:'#385265',ink:'#0c1b2b',light:'#7b9aa8',accent:'#926b89'},
- foundry:{sky:['#1c121c','#4b3035','#211b28'],far:'#4a3039',mass:'#30232e',edge:'#6e4b4d',ink:'#211b26',light:'#bd8864',accent:'#985d4e'},
- manga:{sky:['#b1a694','#d0c3aa','#a89d8c'],far:'#a09689',mass:'#857d75',edge:'#625e5c',ink:'#514f52',light:'#dbcfb6',accent:'#77716b'},
- synth:{sky:['#17162b','#432841','#191c33'],far:'#3c2b48',mass:'#24263d',edge:'#64516d',ink:'#171c30',light:'#ad8195',accent:'#7c6b9b'},
- void:{sky:['#040610','#16172a','#070c19'],far:'#1e2038',mass:'#171e31',edge:'#3e425e',ink:'#0d1424',light:'#8b87a9',accent:'#5e577d'}
-};
-function drawWorldArchitecture(c,id,tier,variant,p){
- const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
- const edge=(points,color=p.edge,width=2)=>seam(c,points,color,width);
- const ring=(x,y,rx,ry,color,width=2,rotation=0)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.ellipse(x,y,rx,ry,rotation,0,Math.PI*2);c.stroke();};
- if(id==='tokyo'){
-  if(tier===0){
-   // Needle tower, terraced roof decks and the enormous moon behind the city.
-   // The shared landmark painter owns the single moon.
-   polygon(c,[[60,680],[60,330],[100,330],[100,280],[170,280],[170,680]],p.far);
-   polygon(c,[[258,700],[258,260],[291,240],[291,188],[310,155],[329,188],[329,240],[362,260],[362,700]],p.far);
-   edge([[310,78],[310,183]],p.edge,2);ring(310,275,85,18,p.edge,4);
-   for(let i=0;i<4;i++){rect(p.far,465+i*80,420-i%2*115,68,300);rect(p.edge+'50',472+i*80,440-i%2*115,2,110);}
-   edge([[80,545],[260,545],[440,490],[750,490]],p.edge,9);
-  }else{
-   const y=115+variant*22;
-   // Faceted sidewall with inset window strips, external service spine/sign.
-   polygon(c,[[30,775],[30,y+36],[72,y],[244,y],[280,y+32],[280,775]],p.mass);
-   polygon(c,[[244,y],[280,y+32],[280,775],[244,775]],p.ink);
-   for(let i=0;i<7;i++){rect(p.ink,60,y+62+i*69,156,34);rect(p.light+'65',67,y+68+i*69,52,3);rect(p.edge,135,y+68+i*69,62,3);}
-   edge([[45,y+52],[45,750]],p.edge);rect(p.ink,220,y+100,42,205);rect(p.accent,225,y+109,25,184);
-   // Architectural sign marks, never gameplay glyphs or status lettering.
-   for(let i=0;i<5;i++){rect(p.mass,230,y+123+i*30,15,3);rect(p.mass,236,y+117+i*30,3,16);}
-   polygon(c,[[645,780],[645,365],[688,330],[886,330],[927,365],[927,780]],p.mass);
-   rect(p.ink,675,385,216,300);for(let i=0;i<5;i++)rect(p.edge,688,403+i*48,183,3);
-   edge([[505,60],[505,590],[616,650],[616,780]],p.ink,13);edge([[500,60],[500,592],[612,654]],p.edge,2);
-   edge([[280,557],[645,557]],p.ink,30);edge([[280,542],[645,542]],p.edge,3);
-   for(let i=0;i<5;i++)edge([[302+i*65,555],[339+i*65,586]],p.edge,3);
-   edge([[289,120],[460,178],[645,150]],p.ink,2);
-  }
- }else if(id==='foundry'){
-  if(tier===0){
-   // Monumental crucible pressure vessel rather than a hot-coloured city.
-   rect(p.far,560,95,180,615);ring(650,110,90,26,p.edge,5);
-   for(let i=0;i<4;i++){ring(650,245+i*115,90,25,p.edge,4);rect(p.edge+'50',575,150+i*115,9,64);}
-   edge([[650,100],[650,42],[830,42],[830,585]],p.far,22);
-   rect(p.far,95,240,96,485);rect(p.edge,83,227,120,18);
-   edge([[155,245],[155,160],[365,160],[365,650]],p.far,32);
-   polygon(c,[[62,700],[82,650],[429,650],[458,700]],p.far);
-  }else{
-   const cy=280+variant*26;
-   polygon(c,[[55,780],[55,cy-150],[102,cy-202],[338,cy-202],[383,cy-150],[383,780]],p.mass);
-   disk2(c,p.ink,220,cy,129);ring(220,cy,116,116,p.edge,12);disk2(c,'#794b40',220,cy,94);
-   // Deep furnace throat, heavy shutters and a recessed warm slit, not lava.
-   disk2(c,p.ink,220,cy+8,77);rect(p.accent,157,cy+13,126,27);rect(p.light,178,cy+24,84,3);
-   for(let k=0;k<5;k++)rect(p.mass,141,cy-64+k*32,157,13);
-   for(let k=0;k<6;k++){const a=k*Math.PI/3;disk2(c,p.edge,220+Math.cos(a)*116,cy+Math.sin(a)*116,4);}
-   rect(p.ink,111,cy+165,215,230);for(let k=0;k<5;k++)rect(p.edge,125,cy+184+k*35,185,3);
-   edge([[690,40],[690,295],[797,400],[797,780]],p.ink,45);edge([[673,40],[673,300],[780,407],[780,780]],p.edge,3);
-   for(let k=0;k<4;k++){rect(p.mass,661,100+k*64,57,12);rect(p.edge,663,101+k*64,53,2);}
-   rect(p.ink,465,612,455,23);rect(p.edge,465,610,455,3);
-   for(let k=0;k<5;k++)edge([[490+k*82,635],[532+k*82,691]],p.mass,9);
-   // Solid hoist block and chain, no spark/rain curtain.
-   edge([[470,40],[910,40]],p.ink,20);edge([[860,40],[860,210]],p.edge,3);
-   rect(p.mass,840,205,40,45);edge([[860,250],[860,277],[843,285]],p.edge,4);
-  }
- }else if(id==='manga'){
-  if(tier===0){
-   // Large editorial ink panels with sparse halftone patches and a skyline.
-   polygon(c,[[62,58],[523,38],[491,303],[78,326]],'#c9bca4');
-   edge([[62,58],[523,38],[491,303],[78,326],[62,58]],p.far,4);
-   c.fillStyle=p.far;c.beginPath();
-   for(let row=0;row<6;row++)for(let col=0;col<9;col++){const px=108+col*31+row%2*10,py=95+row*29;c.moveTo(px+1.4,py);c.arc(px,py,1.4,0,Math.PI*2);}c.fill();
-   disk2(c,'#b3a694',729,182,103);
-   for(let k=0;k<6;k++){const x=70+k*143,y=480-(k*43)%160;polygon(c,[[x,745],[x,y],[x+35,y-23],[x+105,y-23],[x+105,745]],p.far);}
-   edge([[75,610],[887,560]],p.mass,5);
-  }else{
-   // Slanted printed architecture. Broken hatching seats the ink, not speed FX.
-   polygon(c,[[40,766],[61,374],[239,302],[331,327],[320,766]],p.mass);
-   polygon(c,[[239,302],[331,327],[320,766],[236,766]],p.ink);
-   for(let k=0;k<6;k++){const y=399+k*52;edge([[86,y],[211,y-26]],p.light,10);edge([[91,y+17],[207,y-9]],p.ink,2);}
-   polygon(c,[[640,764],[663,284],[856,265],[914,309],[914,764]],p.mass);
-   polygon(c,[[856,265],[914,309],[914,764],[849,764]],p.ink);
-   for(let k=0;k<7;k++)edge([[689,321+k*54],[826,306+k*54]],p.light,4);
-   edge([[46,51],[910,90],[889,221]],p.ink,7);edge([[63,63],[898,101]],p.light,2);
-   for(let k=0;k<8;k++)edge([[358+k*22,641],[370+k*22,610]],p.edge,1);
-   edge([[360,725],[608,689]],p.ink,5);
-   // Small ink registration bars are scenery, not an on-screen objective.
-   rect(p.ink,797,119,80,7);rect(p.ink,825,137,49,3);
-  }
- }else if(id==='synth'){
-  if(tier===0){
-   // Eclipsed striped sun and angular mountain basins.
-   // The shared landmark painter owns the single striped sunset.
-   polygon(c,[[28,654],[133,433],[243,558],[375,330],[551,615],[689,405],[934,656],[934,755],[28,755]],p.far);
-   edge([[133,433],[184,572],[243,558],[375,330],[417,552],[551,615]],p.edge,2);
-   edge([[689,405],[748,591],[934,656]],p.edge,2);
-   for(let k=0;k<4;k++)edge([[70,682+k*17],[900,682+k*17]],p.edge+'60',1);
-  }else{
-   // Hollow obelisks and an architectural perspective deck; no moving tunnel.
-   for(const [x,y,s]of [[75,120,1],[730,290,.8]]){
-    polygon(c,[[x,y+590*s],[x,y+54*s],[x+46*s,y],[x+139*s,y],[x+177*s,y+54*s],[x+177*s,y+590*s]],p.mass);
-    polygon(c,[[x+139*s,y],[x+177*s,y+54*s],[x+177*s,y+590*s],[x+139*s,y+590*s]],p.ink);
-    rect(p.ink,x+36*s,y+90*s,96*s,340*s);edge([[x+36*s,y+430*s],[x+36*s,y+90*s],[x+132*s,y+90*s]],p.edge,3);
-    edge([[x+55*s,y+110*s],[x+55*s,y+407*s]],p.accent,3);
-   }
-   polygon(c,[[310,581],[574,548],[684,772],[264,772]],p.ink);
-   edge([[310,581],[574,548],[684,772]],p.edge,3);
-   for(let k=0;k<5;k++){const q=k/5;edge([[310-46*q,581+191*q],[574+110*q,548+224*q]],p.edge+'88',1);}
-   edge([[359,575],[342,772]],p.edge,1);edge([[476,561],[526,772]],p.edge,1);
-   ring(496,245,98,98,p.edge,5);ring(496,245,86,86,p.mass,2);
-   polygon(c,[[479,187],[522,245],[479,303],[489,245]],p.accent);
-  }
- }else if(id==='void'){
-  if(tier===0){
-   // One lensed eclipse and large remote orbital wreckage, not noisy stars.
-   ring(680,223,151,151,'#534c6c55',32);ring(680,223,188,46,p.accent,9,-.24);
-   disk2(c,'#040610',680,223,112);ring(680,223,113,113,p.light,2);
-   c.strokeStyle=p.light;c.lineWidth=3;c.beginPath();c.ellipse(680,223,188,46,-.24,0,Math.PI);c.stroke();
-   polygon(c,[[72,609],[125,563],[221,585],[193,637],[116,653]],p.far);
-   polygon(c,[[350,112],[374,75],[410,89],[397,126]],p.far);
-   edge([[125,563],[221,585],[193,637]],p.edge,2);
-   for(let k=0;k<18;k++)disk2(c,p.light+'55',45+(k*137)%866,40+(k*83)%700,k%7===0?1.5:.7);
-  }else{
-   // Broken orbital gate: offset arc segments, radial ribs and a cut ring seat.
-   const cx=250,cy=406,r=190;
-   for(let k=0;k<3;k++){
-    const a=.32+k*2.1;c.strokeStyle=p.mass;c.lineWidth=54;c.beginPath();c.arc(cx,cy,r,a,a+1.3);c.stroke();
-    c.strokeStyle=p.edge;c.lineWidth=3;c.beginPath();c.arc(cx,cy,r-27,a,a+1.3);c.stroke();
-    const angle=a+.66;edge([[cx+Math.cos(angle)*177,cy+Math.sin(angle)*177],[cx+Math.cos(angle)*221,cy+Math.sin(angle)*221]],p.edge,9);
-   }
-   polygon(c,[[690,705],[664,385],[731,308],[805,331],[859,691],[779,761]],p.mass);
-   polygon(c,[[731,308],[805,331],[859,691],[804,658]],p.ink);
-   edge([[681,396],[737,337],[793,351]],p.edge,3);edge([[703,462],[726,654],[773,689]],p.accent,3);
-   polygon(c,[[516,154],[552,123],[612,144],[597,190],[546,202]],p.mass);edge([[516,154],[552,123],[612,144]],p.edge,2);
-   polygon(c,[[465,700],[499,667],[557,694],[531,742]],p.mass);
-  }
- }
-}
-function drawEquipmentWorld(c,w,h,id,t=0,camera={},bake=null,slot=0){
- if(!WORLD_SCENERY[id]){drawIndustrialDistrict(c,w,h,camera,41,1,t,bake);drawWorldIdentity(c,w,h,{world:id,time:t,slot});return;}
- const p=WORLD_SCENERY[id],x=Number.isFinite(camera.x)?camera.x:0,y=Number.isFinite(camera.y)?camera.y:0;
- const scale=Math.max(.65,Math.min(1.3,camera.scale||1)),u=Math.max(.4,Math.min(w/740,h/720))*scale;
- c.save();try{
- const sky=c.createLinearGradient(0,0,w,h);p.sky.forEach((color,i)=>sky.addColorStop(i/2,color));c.fillStyle=sky;c.fillRect(0,0,w,h);
- for(let tier=0;tier<2;tier++){
-  const depth=tier===0?.055:.19,tw=1000*u,th=(tier===0?1600:800)*u,ox=-x*depth,oy=-y*depth;
-  const c0=Math.floor(-ox/tw),c1=Math.floor((w-ox)/tw),r0=Math.floor(-oy/th),r1=Math.floor((h-oy)/th);
-  for(let row=r0;row<=r1;row++)for(let col=c0;col<=c1;col++){
-   const px=col*tw+ox,py=row*th+oy;if(px>=w||py>=h||px+tw<=0||py+th<=0)continue;
-   const variant=hash(41,col,row+tier*71)%3;
-   c.save();c.translate(px,py);c.scale(u,u);
-   if(bake){c.scale(2,2);bake.paint(c,`world:${id}:${tier}:${tier===1&&(id==='tokyo'||id==='foundry')?variant:0}`,500,tier===0?800:400,context=>{context.save();context.scale(.5,.5);drawWorldArchitecture(context,id,tier,variant,p);context.restore();});}
-   else drawWorldArchitecture(c,id,tier,variant,p);
-   if(id==='foundry'&&tier===1){c.globalAlpha=.28+Math.sin(t*.025)*.09;c.fillStyle=p.ink;c.fillRect(178,304+variant*26,84,3);}
-   c.restore();
-  }
- }
- // Bounded environmental motion: no particles, no glow pass. Fixed pose at t=0
- // is used by reduced motion. Rain is eight dim strokes; furnace slit stays local.
- if(id==='tokyo')for(let i=0;i<8;i++){const px=((i*173+t*.6-x*.025)%(w+24)+w+24)%(w+24)-12,py=((i*97+t*1.6-y*.03)%(h+26)+h+26)%(h+26)-13;line2(c,'#88a5ba24',1,px,py,px-4,py+13);}
- // One quiet value veil seats architecture below live combat, without a shader.
- const shade=c.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.7);shade.addColorStop(0,id==='manga'?'#211d2310':'#080c1412');shade.addColorStop(1,id==='manga'?'#211d2330':'#080c1470');c.fillStyle=shade;c.fillRect(0,0,w,h);
- drawWorldIdentity(c,w,h,{world:id,time:t,slot});
- }finally{c.restore();}
+/* ── THE LEVEL-WORLD BACKDROPS ARE GONE ──────────────────────────────────
+   `WORLD_SCENERY`, `drawWorldArchitecture` and `drawEquipmentWorld` painted
+   five themed skylines -- tokyo, foundry, manga, synth, void -- that no live
+   frame ever showed. They reached the screen only through the garage's world
+   cards and the deleted Art book, i.e. art ABOUT backdrops for a level system
+   that no longer exists. The arena's own backdrop is `createBackdrop`, which is
+   untouched. What remains here is the flat identity wash, so a card that asks
+   for a world still gets its accent colour instead of a blank tile. */
+function drawEquipmentWorld(c, w, h, id, t = 0, camera = {}, bake = null, slot = 0) {
+  if (!c || !w || !h) return;
+  drawWorldIdentity(c, w, h, { world: id, time: t, slot });
 }
 function inkCrescent(c, x, y, tx, ty, width, color, bend = -.40, start = 0, end = 1) {
   const dx = tx - x, dy = ty - y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, cx = (x + tx) / 2 + nx * len * bend, cy = (y + ty) / 2 + ny * len * bend, top = [], bottom = [];
@@ -5602,6 +5452,17 @@ function createCamera() {
       y: p.y - frameH * ayMix + lean.y - lead.y * frameH
     };
   }
+  // Re-derive the framing scale and re-anchor on the player WITHOUT walking the
+  // frame back to a stale pose. `snap` stays for genuine re-seats (run start,
+  // a new field); this is only for the scale setters.
+  function rescale() {
+    base = frameScale() * trainingScale;
+    const target = last;
+    const d = desired(target, docked);
+    x = prevX = d.x;
+    y = prevY = d.y;
+    zoom = prevZoom = 1;
+  }
   function snap(p, stationary = false) {
     last = { ...p };
     docked = stationary;
@@ -5633,13 +5494,27 @@ function createCamera() {
       pin = 0;
       snap(p, true);
     },
-    setTrainingScale(value) {trainingScale=clamp(value,1,1.5);base=frameScale()*trainingScale;snap(last,docked);},
-    setFieldScale(value) {fieldScale=clamp(Number.isFinite(value)?value:1,0.75,1.1);base=frameScale()*trainingScale;snap(last,docked);},
+    // ── A SCALE CHANGE MUST NOT MOVE THE FRAME OFF THE PLAYER ────────────────
+    //
+    // These three all used to end in `snap(last, docked)`, and `last` is the
+    // player's PREVIOUS tick. On the frame a run starts, main.js calls
+    // `field(origin)` — which snaps the camera onto the player correctly — and
+    // then immediately calls `setFieldScale(0.9)` and `setCourseSpan(...)`,
+    // which snapped it back onto `last`. Measured: the two setters threw the
+    // frame 131 px down the level before a single tick had run, so every run
+    // BEGAN with the cube sliding a third of the viewport into place (screen-y
+    // 0.02 -> 0.59 over eight frames) while the player never moved at all.
+    //
+    // The scale still has to be re-derived the moment the span is published —
+    // that is the whole point of these calls — so `rescale` re-anchors on the
+    // player's LIVE position with the new base, keeps `docked`, and preserves
+    // the interpolation pair so the next `view(alpha)` does not wind back.
+    setTrainingScale(value) { trainingScale = clamp(value, 1, 1.5); rescale(); },
+    setFieldScale(value) { fieldScale = clamp(Number.isFinite(value) ? value : 1, 0.75, 1.6); rescale(); },
     setCourseSpan(span) {
       courseSpan = span && span.w > 0 && span.h > 0
         ? { x: span.x, y: span.y, w: span.w, h: span.h } : null;
-      base = frameScale() * trainingScale;
-      snap(last, docked);
+      rescale();
     },
     snap,
     /** The lens does NOT dolly. A fixed scale, with only the faintest lean
