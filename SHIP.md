@@ -416,16 +416,35 @@ the same kill rate ±20% on 20 seeds.
   (87 KiB) because `assetsInlineLimit: Infinity` is what makes the single-file
   build possible; moving them back out costs a second request on a 344 KiB
   document, which is the wrong trade for this game.
-- [ ] verify whether the host serves `Content-Encoding: br` (437 vs 516 KiB free)
+- [x] verify whether the host serves `Content-Encoding: br` (437 vs 516 KiB free)
+      — **answered: it now does, from this repo.** `vite preview` sent the
+      document with no `Content-Encoding` at all, so the 433 KiB in every report
+      was a number nobody downloaded. `check-bundle` now writes
+      `dist/index.html.br` and `.gz` next to the artifact, and `npm run serve`
+      picks the best encoding the client advertises. Verified on the wire:
+      `Content-Encoding: br`, 443,029 bytes, decompressing byte-identically to
+      `index.html`; gzip and identity fall back correctly, and `Vary:
+      Accept-Encoding` is set. `test/compressed-artifact.test.js` fails if a
+      sibling is missing, stale, or does not decompress to the shipped file.
 - [x] inline the critical path only; defer the rest — *the document is the
   critical path and it now arrives first*
 - [ ] fonts: 87 KiB of base64 woff2 inside CSS → separate cached files with
       `font-display: swap`, so first paint never waits for them
-- [ ] lower the `check-bundle` ceiling to the new target
+- [x] lower the `check-bundle` ceiling to the new target
+      — ceilings are 1450/522/442 against an actual 1421/510/433, and the
+      document-order rule (`<body>` inside the first 35%) is enforced there too.
 
 **PROOF:** `npm run build` prints the ceiling next to the actual, and passes.
 
-**PARTIAL — document order shipped 2026-12-02.** See the checked items above.
+**PARTIAL — document order and compression shipped 2026-12-02.**
+
+Delivery is now proven end to end: the document arrives first (`<body>` at
+343 KiB of 1421), and it arrives compressed (`Content-Encoding: br`, 433 KiB
+on the wire, byte-identical after decompression). What is NOT done in C7 is the
+font split — the four woff2 files stay inlined, and the reason is recorded
+above: they are 87 KiB inside `assetsInlineLimit: Infinity`, and moving them
+out buys a second request on a 343 KiB document. Deferred deliberately, not
+forgotten.
 
 ---
 

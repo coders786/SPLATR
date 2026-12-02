@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
 
 // Packaging regression guard. It intentionally inspects the actual output,
@@ -107,9 +108,28 @@ for (const [kind, limit] of Object.entries(CEILINGS)) {
   );
 }
 
+// ── SHIP THE COMPRESSED BYTES, NOT A HOPE ────────────────────────────────
+//
+// Vite's preview server sends `dist/index.html` uncompressed: no
+// `Content-Encoding`, so a visitor downloads all 1,420 KiB. Nothing about a
+// single-file build requires that -- the document is text and a static host
+// will happily serve a `.br` sibling. Writing both next to the artifact means
+// the 510/433 KiB figures in every report are bytes that exist on disk, and a
+// host that prefers brotli (Cloudflare, Netlify, nginx `brotli_static`) picks
+// them up with no configuration.
+//
+// Gzip is the fallback because it is universally understood; brotli is the
+// default because it is 78 KiB smaller.
+writeFileSync(new URL('../dist/index.html.gz', import.meta.url), gzipSync(html, {level: 9}));
+writeFileSync(
+  new URL('../dist/index.html.br', import.meta.url),
+  brotliCompressSync(html, {params: {[zc.BROTLI_PARAM_QUALITY]: 11}}),
+);
+
 console.log(
   `Verified dist/index.html: one file, vector art, embedded fonts/scripts, ` +
   `${(raw / KiB).toFixed(1)} KiB raw (/${(gz / KiB).toFixed(0)} gzip /${(br / KiB).toFixed(0)} brotli); ` +
   `ceilings ${(CEILINGS.raw / KiB).toFixed(0)}/${(CEILINGS.gzip / KiB).toFixed(0)}/${(CEILINGS.brotli / KiB).toFixed(0)}; ` +
-  `body at ${(bodyAt / KiB).toFixed(0)} KiB.`,
+  `body at ${(bodyAt / KiB).toFixed(0)} KiB; ` +
+  `pre-compressed to .gz/.br.`,
 );
