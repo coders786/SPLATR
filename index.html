@@ -416,7 +416,15 @@
         </section>
       </div>
     </dialog>
-    <div class="sr" id="announcement" role="status" aria-live="polite"></div>
+    <!-- FIRST RUN ONLY: the one instruction a stranger gets. It lives on the
+             field because the title-screen cue is inside a nav a phone draws
+             48% wide, and because it must be readable at a glance while the
+             player's thumb is already on the glass. Removed after the first
+             meaningful input (see `start()` and the pointerdown handler in
+             main.js) rather than left to expire -- the player has proven they
+             understood it. -->
+        <p id="first-run-tip" role="status" hidden>Aim toward a target → release to slash</p>
+        <div class="sr" id="announcement" role="status" aria-live="polite"></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

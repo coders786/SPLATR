@@ -106,7 +106,15 @@ if(mix!=='full')mix='gradual';
 let lastDevice=coarse.matches?'touch':'mouse';
 // Native touch menu activation may synthesize click() with detail=0, just
 // like a keyboard click. Remember the actual input, not that ambiguous click.
-window.addEventListener('pointerdown',e=>{lastDevice=e.pointerType==='touch'?'touch':'mouse';},true);
+window.addEventListener('pointerdown',e=>{
+  lastDevice=e.pointerType==='touch'?'touch':'mouse';
+  // The one-shot how-to-play note has done its job the moment the player
+  // presses the glass. `$` may not be in scope this early, so this is the raw
+  // lookup, guarded: the handler is registered at module load, before the DOM
+  // helper exists.
+  const tip=document.getElementById('first-run-tip');
+  if(tip&&!tip.hidden)tip.hidden=true;
+},true);
 window.addEventListener('keydown',()=>{lastDevice='keys';},true);
 const pref = matchMedia('(prefers-reduced-motion: reduce)'),
   opts = {
@@ -1394,9 +1402,16 @@ function start({learningGround:learn=false,startSector=1}={}) {
   updateHUD();
   say(learn?'Practice: slice the targets, bank the wall, dodge and cut, then break the Crown.':'New run.');
   // Said last, on purpose: `restoreField()` above clears the callout, so a cue
-  // fired before it was wiped in the same click. First run only, and it expires
-  // on its own (`noticeTicks`), so it cannot become furniture.
-  if (firstEver && !learn) pop('Aim toward a target → release to slash', 260);
+  // fired before it was wiped in the same click. Only ever on the first run.
+  //
+  // It gets its own element rather than `pop()`: the callout is a corner
+  // readout in 15-21px type, and a stranger's only instruction should not look
+  // like telemetry. `#first-run-tip` is centred, oversized, and pinned above
+  // the arena. It goes away on the player's first real input (see the
+  // pointerdown listener) instead of on a timer -- the press proves they read
+  // it, and a fixed 4-second window would either nag a fast learner or vanish
+  // before a slow one looked up.
+  if (firstEver && !learn) $('first-run-tip').hidden = false;
 }
 function home() {
   renderer.setFieldScale?.(1);

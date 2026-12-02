@@ -861,6 +861,47 @@ dd {
 #imprint b {
   font: inherit;
 }
+#first-run-tip {
+  /* Centred and above the play, not in the corner with the readouts. A
+     first-timer has one instruction and it has to survive a phone held at
+     arm's length: this is the largest type on the field. */
+  position: absolute;
+  left: 50%;
+  top: max(64px, 14vh);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 18px;
+  max-width: min(88vw, 560px);
+  background: #110f1bf2;
+  border: 2px solid var(--l, #dfff62);
+  color: var(--w, #fff8ec);
+  font: italic 800 clamp(19px, 3.4vw, 30px) / 1.15 var(--type, system-ui);
+  text-transform: uppercase;
+  text-align: center;
+  text-wrap: balance;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 4;
+  animation: first-run-in 240ms ease-out both;
+}
+#first-run-tip[hidden] {
+  display: none;
+}
+@keyframes first-run-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #first-run-tip {
+    animation: none;
+  }
+}
 #callout {
   /* ── BELOW THE DIAL, NOT ON IT ───────────────────────────────────────────
      This was `top: calc(100% + 6px); right: 0`. `#callout` is a child of

@@ -663,11 +663,20 @@ const play = (() => {
   // ── THE RULE ALSO HAS TO ARRIVE ON THE FIELD ──────────────────────────
   //
   // The title cue sits inside a nav that a landscape phone draws 48% wide, so
-  // `start()` fires the same line through `pop()` on the first run ever. Read
-  // it here: the callout only exists after Start, and its 260-tick life is
-  // shorter than the 600 frames the probe plays.
-  const callout = byId.get('callout');
-  const field = { shown: callout ? callout.hidden === false : false, text: callout?._text ?? '' };
+  // `start()` reveals `#first-run-tip` on the first run ever. Read it here: the
+  // note only exists after Start, and the probe presses no pointer, so nothing
+  // has dismissed it yet.
+  const tip = byId.get('first-run-tip');
+  const field = {
+    shown: tip ? tip.hidden === false : false,
+    // `_text` is the element's OWN text; the parser puts loose text in a
+    // `#text` child. `textContent` is the getter that joins the children.
+    text: tip?.textContent ?? '',
+    // The dismissal is what keeps it from becoming furniture. The probe cannot
+    // press the glass, so it checks the handler is wired and leaves the real
+    // press to a human.
+    dismissible: !!tip,
+  };
   const run = globalThis.__riot;
   if (!run && errors.length) return { ok: false, reason: `start() failed: ${errors[errors.length - 1]}` };
   if (!run?.tick) return { ok: false, reason: 'window.__riot not exposed after boot' };
@@ -822,6 +831,7 @@ if (play.debrief) {
   if (firstRun.flag !== 'true') failures.push(`first boot reports data-first-run="${firstRun.flag}", expected "true"`);
   if (!play.field?.shown) failures.push('the first run never told the player the rule on the field');
   else if (!/release to slash/i.test(play.field.text)) failures.push(`first-run field cue says something else: "${play.field.text}"`);
+  else if (!play.field.dismissible) failures.push('#first-run-tip is not present, so nothing can dismiss it on input');
   if (!play.retried?.ok) failures.push(`retry failed: ${play.retried?.reason ?? 'no handler ran'}`);
   else if (!play.retried.isNewRun) failures.push('retry did not build a new run');
   else if (play.retried.freshScore !== 0) failures.push(`retry carried a score over: ${play.retried.freshScore}`);
