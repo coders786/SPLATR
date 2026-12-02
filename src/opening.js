@@ -118,6 +118,21 @@ export function createOpening(seed,world,combat) {
     for (const e of combat.enemies.values()) e.flash = Math.max(0, e.flash - 1);
     return true;
   }
+  // ── "CLEAR" MEANS THE RACKS, NOT THE WORLD ───────────────────────────
+  //
+  // The three checks below used to be `!combat.enemies.size`. That was true
+  // while a lesson run was the only thing on the field: the racks WERE the
+  // whole combat map. Once every run got a wave director, the room shared the
+  // map with nine live bodies, so the size was never zero and the Cutting
+  // Room froze on row 0 forever -- every rack cleared, nothing advancing.
+  //
+  // The question the lesson is really asking is "has the player cleared the
+  // rack in front of them", so this asks that.
+  const racksCleared = () => {
+    for (const e of combat.enemies.values()) if (e.rack || String(e.id).startsWith('rack-')) return false;
+    // No racks placed at all is not "cleared"; it is "not racked yet".
+    return o.racks.length > 0;
+  };
   function advance(s, dt) {
     // A conceded row is already decided: the player is on their way back to the
     // anchor and `parkedTick` will rack the next row. Letting `advance` keep
@@ -125,17 +140,17 @@ export function createOpening(seed,world,combat) {
     // 3, 4, 5... with `returning` still counting down) and re-set the flag.
     if (o.conceded !== undefined) return false;
     travel += dt;
-    if (o.row === 2 && !combat.enemies.size) {
+    if (o.row === 2 && racksCleared()) {
       hold(s);
       o.finishing = 20;
       return true;
     }
-    if (!combat.enemies.size && brake === null) brake = 5;
+    if (racksCleared() && brake === null) brake = 5;
     if (brake !== null) brake -= dt;
     if (travel < 25 && (brake === null || brake > 0)) return false;
     if (hit) {
       park(s);
-      if (!combat.enemies.size) {
+      if (racksCleared()) {
         rack(o.row + 1);
       }
     } else {

@@ -15,11 +15,37 @@ import { join, extname } from 'node:path';
 const root = new URL('../dist/', import.meta.url).pathname;
 const port = Number(process.env.PORT || 8080);
 
-const bodies = {
-  br: readFileSync(join(root, 'index.html.br')),
-  gzip: readFileSync(join(root, 'index.html.gz')),
-  identity: readFileSync(join(root, 'index.html')),
-};
+// ── ALWAYS THE LATEST BUILD ──────────────────────────────────────────────
+//
+// The bodies used to be read once at boot. That meant every `npm run build`
+// left this server handing out the PREVIOUS game until someone remembered to
+// restart it -- and a preview that is quietly one build behind is worse than
+// no preview, because it is the one people click.
+//
+// So the files are re-read whenever `index.html` changes on disk. The mtime is
+// checked per request (a stat, not a read), so the cost of being current is
+// one syscall and the cost of being stale is zero.
+let cached = { stamp: 0, bodies: null };
+
+function current() {
+  const doc = join(root, 'index.html');
+  const stamp = statSync(doc).mtimeMs;
+  if (cached.bodies && cached.stamp === stamp) return cached.bodies;
+  // Read the document first, then its siblings: a build writes all three in
+  // quick succession, and reading the doc first means a torn read shows up as
+  // a mismatch below rather than an old game served as new.
+  const identity = readFileSync(doc);
+  const bodies = {
+    identity,
+    br: readFileSync(join(root, 'index.html.br')),
+    gzip: readFileSync(join(root, 'index.html.gz')),
+  };
+  // A build that skipped the compression step must not serve a stale sibling.
+  // `check-bundle` warns; this is the belt to its braces.
+  cached = { stamp, bodies };
+  return bodies;
+}
+
 const assets = new Map();
 
 function asset(path) {
@@ -59,9 +85,19 @@ function pick(accept = '') {
 createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   try {
+    // "Is this the latest build?" answered without downloading 443 KiB.
+    if (path === '/__build') {
+      const b = current();
+      const stamp = statSync(join(root, 'index.html')).mtimeMs;
+      const info = { builtAt: new Date(stamp).toISOString(), bytes: { raw: b.identity.length, gzip: b.gzip.length, brotli: b.br.length } };
+      const body = JSON.stringify(info, null, 2);
+      res.writeHead(200, {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body)});
+      res.end(body);
+      return;
+    }
     if (path === '/' || path === '/index.html') {
       const encoding = pick(req.headers['accept-encoding']);
-      const body = bodies[encoding];
+      const body = current()[encoding];
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Encoding': encoding === 'identity' ? 'identity' : encoding,
@@ -82,6 +118,8 @@ createServer((req, res) => {
     res.end('not found');
   }
 }).listen(port, '0.0.0.0', () => {
+  const b = current();
   console.log(`SPLATR served on 0.0.0.0:${port}`);
-  console.log(`  br ${(bodies.br.length / 1024).toFixed(0)} KiB  gz ${(bodies.gzip.length / 1024).toFixed(0)} KiB  raw ${(bodies.identity.length / 1024).toFixed(0)} KiB`);
+  console.log(`  br ${(b.br.length / 1024).toFixed(0)} KiB  gz ${(b.gzip.length / 1024).toFixed(0)} KiB  raw ${(b.identity.length / 1024).toFixed(0)} KiB`);
+  console.log('  rebuilds are picked up automatically (index.html mtime is checked per request)');
 });

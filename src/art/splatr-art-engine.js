@@ -5612,10 +5612,18 @@ function createCamera() {
   }
   return {
     resize(w, h) {
+      // A resize must not reposition the frame. This used to `snap(last,
+      // docked)`, and `last` is the player's PREVIOUS-tick position: on every
+      // URL-bar collapse or rotation the camera teleported back to where the
+      // cube had been (measured 182 world px) and the interpolation pair was
+      // destroyed at the same time. Only the scale is re-derived here; the next
+      // tick re-anchors smoothly.
       width = Math.max(1, w);
       height = Math.max(1, h);
       base = frameScale() * trainingScale;
-      snap(last, docked);
+      prevX = x;
+      prevY = y;
+      prevZoom = zoom;
     },
     reset(p, facing = 1, onRack = false) {
       room = onRack;
@@ -5683,8 +5691,16 @@ function createCamera() {
       const pinned = pin > 0.999;
       if (pin > 0) {
         const px = p.x - vw * 0.48, py = p.y - vh * 0.56;
+        // X is untouched -- the pin's horizontal hold is what keeps a hyper
+        // from leaving the frame, and it was never the launch problem.
         x += (px - x) * pin;
-        y += (py - y) * pin;
+        // Y may only pull WITH the travel. The pin engages before the follow has
+        // committed, so for the first ticks its target is still behind the
+        // camera: pulling onto it meant moving backwards at the start of every
+        // launch (measured 68px before the climb began). A stationary cube has
+        // no direction, so it pins freely.
+        const towardTravel = v.y < 0 ? py - y < 0 : v.y > 0 ? py - y > 0 : true;
+        if (towardTravel) y += (py - y) * pin;
       }
       let netFired = false;
       const mx = vw * 0.16, my = vh * 0.16, netXCap = Math.max(CAMERA.maxStepXPx, Math.abs(v.x) * 1.15 + 2), netYCap = Math.max(CAMERA.maxCamStepY, Math.abs(v.y) * 1.15 + 2), toward = (cur, want, cap2) => Math.abs(want - cur) > cap2 ? cur + Math.sign(want - cur) * cap2 : want;

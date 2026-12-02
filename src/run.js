@@ -401,7 +401,12 @@ export function createRun(
   // everything else gets the wave arena (grown in CHUNK 1) or the open world.
   // Optional, local-only observer. No recorder or weak maps in ordinary runs.
   const sourceObserver = combatSourceTrace ? combatSourceTrace.startRun() : null;
-  const ARENA=arena||(waveMode?(continuous?{x:-2400,y:-3300,w:4800,h:3600}:WAVE_ARENA):DEFAULT_ARENA);
+  // ── ONE ARENA ────────────────────────────────────────────────────────
+  //
+  // There used to be two: a wave arena and a hand-authored `DEFAULT_ARENA`
+  // for runs with no director. The second one existed only for the lane this
+  // change deletes, and keeping two is how the lanes drifted apart.
+  const ARENA = arena || (continuous ? { x: -2400, y: -3300, w: 4800, h: 3600 } : WAVE_ARENA);
   const loadout = normalizeEquipment(equipment), rules = equipmentRules(loadout), edgeMax = rules.edgeMax;
   const voltBurst=createVoltBurst(),voltConduction=createVoltConduction();
   const reprise=createRepriseStroke();
@@ -461,7 +466,10 @@ export function createRun(
     },
     stream = createStream(
       seed,
-      (spec) => waveMode ? null : (solo && !spec.sentry ? waiting.push(spec) : place(spec)),
+      // Bodies come from the director now. The stream is kept for the
+      // occupancy the wave director's link attacks read (`stream.live`) and
+      // for `stream.mark` on a kill; it never places anything itself.
+      () => null,
       combat.leave,
       staged,
     ),
@@ -789,8 +797,33 @@ export function createRun(
   if(viewport)world.viewport={...viewport};
   // 6C stays opt-in: focused harnesses and future modes can request the
   // catalog, while ordinary gameplay keeps the 6B reward path unchanged.
-  const waveDirector=waveMode?(continuous?createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush,startAt:startSector}):createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade})):null;
-  if (!lesson && !waveMode) stream.sync(SPAWN, s.line);
+  // ── EVERY RUN HAS A DIRECTOR ─────────────────────────────────────────
+  //
+  // `waveMode` used to decide whether a run got a wave director at all; a run
+  // without one placed bodies from a hand-authored stream and never advanced a
+  // wave. That second lane is gone: there is no longer a game in which nothing
+  // is driving the enemies. The flag stays in the signature because callers
+  // still pass it (`main.js` passes `waveMode:true`), but silence is no longer
+  // a valid mode -- the continuous director is the default, and the scripted
+  // room director is what `lesson`/`controlPractice` harnesses ask for.
+  //
+  // This is also the fix for the class of bug that produced the wave-record
+  // TypeError: the non-wave lane was a place where `state.wave` could be
+  // absent while a dozen call sites assumed it. With one lane, it is always
+  // there.
+  //
+  // A lesson run (`warmup`) builds its director LAZILY, at the moment the room
+  // hands the field over. The Cutting Room must be able to see an empty table:
+  // it decides "the player cleared this rack" from the room's own contents, and
+  // a director that populated the map on tick 0 made that read false forever.
+  // Before this, `warmup` was the one caller that never got a director, which
+  // masked the collision.
+  const makeDirector=()=>continuous||!waveMode
+    ? createContinuousDirector({seed,world,combat,state:s,emit,catalogRewards,postRewards,onUpgrade:applyCatalogUpgrade,onRush:enterRush,startAt:startSector})
+    : createWaveDirector({seed,world,combat,state:s,emit,baseDashSpeed:rules.dashSpeed,controlPractice,catalogRewards,onUpgrade:applyCatalogUpgrade});
+  let waveDirector=lesson?null:makeDirector();
+  function director(){ return (waveDirector ??= lesson && !s.opening ? makeDirector() : null); }
+  // (no non-wave resync: every run has a director now)
   function nearest() {
     const p = world.player.position;
     let best = null,
@@ -2199,7 +2232,7 @@ export function createRun(
     clearArmorShell();
     clearFocusRecovery();
     clearNeedlePhase();clearTailAbility();clearEyes();emberBurn.clear();frostControl.clear();voidWell.clear();s.voidWell=null;reprise.clear();s.reprise=null;voltBurst.clear();voltConduction.clear();world.playerBurstAllowance=0;s.volt=null;
-    if(!waveMode)stream.sync(SPAWN, s.line - origin.y);
+    // (no non-wave resync)
     emit('field', { cleared });
     return true;
   }
@@ -3145,7 +3178,7 @@ export function createRun(
       if(s.linkWave!==s.wave?.number||s.wave?.phase!=='combat')s.friendlyLinks.length=0;
       else if(!stopped)stepHijackedLinks(s.friendlyLinks,{dt,enemies:combat.enemies,geometry:world.geometry,onHit:(target,link)=>cut(target,'hijacked-link',{target,shot:link.shot,index:0})});
     }
-    combat.linkAttacks(waveDirector?waveDirector.cells:stream.live, s.wave?.entry>0?0:dt, (link) => {
+    combat.linkAttacks(director()?waveDirector.cells:stream.live, s.wave?.entry>0?0:dt, (link) => {
       if (s.parry <= 0) hurt('Prism link',link.a,Object.freeze({kind:'prism-link',angle:Math.atan2(link.b.y-link.a.y,link.b.x-link.a.x)}));
       else s.lastDefense={kind:'parry',tick:s.elapsed};
     });
@@ -3200,8 +3233,7 @@ export function createRun(
         Math.hypot(world.player.position.x - origin.x, world.player.position.y - origin.y) > 410)
     ) {
       solo = false;
-      for (const spec of waiting) if (stream.live.has(spec.home)) place(spec);
-      waiting.length = 0;
+      // (no deferred spawn queue: the director owns spawning)
       emit('leaveLane', {});
     }
     // ── TIMERS COUNT DOWN EVERY TICK ────────────────────────────────────
@@ -3259,7 +3291,10 @@ export function createRun(
     hyperStep();
     const p = world.player.position;
     s.peak = Math.max(s.peak, origin.y - p.y);
-    if(waveDirector){s.dimension=stepDimensionField(s.dimension,{dt,active:!stopped&&s.phase==='playing'&&['combat','breach','monolith'].includes(s.wave?.phase)&&!s.opening&&!s.tutorialActive,x:p.x,y:p.y,vx:world.player.velocity.x,vy:world.player.velocity.y,distance:s.moved});if(!s.visualTutorial)waveDirector.tick(dt);if(!['combat','monolith'].includes(s.wave?.phase)){reprise.clear();s.reprise=null;voltBurst.clear();voltConduction.clear();world.playerBurstAllowance=0;s.volt=null;}if(s.wave?.phase!=='combat'){emberBurn.clear();frostControl.clear();voidWell.clear();s.voidWell=null;s.swordFx.length=0;s.swordCharge=0;s.equipmentFx={projectiles:[],echoes:[],bursts:[]};s.drive=0;}return;}
+    // `s.opening` is handled above, so reaching here means the room is done --
+    // or there never was one. The director is held until then: it must not
+    // populate a lesson room it does not own.
+    if(director() && !s.opening){s.dimension=stepDimensionField(s.dimension,{dt,active:!stopped&&s.phase==='playing'&&['combat','breach','monolith'].includes(s.wave?.phase)&&!s.opening&&!s.tutorialActive,x:p.x,y:p.y,vx:world.player.velocity.x,vy:world.player.velocity.y,distance:s.moved});if(!s.visualTutorial)director().tick(dt);if(!['combat','monolith'].includes(s.wave?.phase)){reprise.clear();s.reprise=null;voltBurst.clear();voltConduction.clear();world.playerBurstAllowance=0;s.volt=null;}if(s.wave?.phase!=='combat'){emberBurn.clear();frostControl.clear();voidWell.clear();s.voidWell=null;s.swordFx.length=0;s.swordCharge=0;s.equipmentFx={projectiles:[],echoes:[],bursts:[]};s.drive=0;}return;}
     s.oldLine = s.line;
     s.line = Math.min(s.line - dt * (0.38 + Math.min(6, s.band) * 0.07), origin.y - s.peak + 1180);
     // The cut-room safety net is gone with the Redline.

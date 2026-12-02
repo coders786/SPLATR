@@ -31,8 +31,6 @@ import { createShopWallet } from './shop-wallet.js';
 import { createRoundRewardUI } from './round-reward-ui.js';
 import { createRun, CHAIN_TIME, HYPER } from './run.js';
 import { sceneIdAt, nameAt } from './endless.js';
-import { createSceneGallery } from './scene-gallery.js';
-import { drawWorldIdentity } from './art/splatr-art-engine.js';
 import { readForm, formLabel, GRADE_AT, GRADE_MARK, nextRank } from './form.js';
 import { createClock } from './clock.js';
 import { createResumeGrace } from './resume-grace.js';
@@ -52,7 +50,7 @@ import { FRACTURE_TIERS, FRACTURE_KEY, clampPct, persistFracture, fractureTier }
 // pause never looks like the game freezing.
 globalThis.__splatrBootMark?.('Initializing systems');
 let pauseCause = 'paused';
-let shopWallet, rewardUI, customize, waveUI, controlPractice, teaching, sceneGallery = null;let learningGround=false,tutorial=null,lastTutorialHint=null,lastRiftObjective='',lastTutorialWhy='';
+let shopWallet, rewardUI, customize, waveUI, controlPractice, teaching;let learningGround=false,tutorial=null,lastTutorialHint=null,lastRiftObjective='',lastTutorialWhy='';
 const tutorialHintSpeech=Object.freeze({
  slice:'Aim at the highlighted target and release. Slingshot controls are available in Options.',
  bank:'Aim at the glowing wall and launch into it.',
@@ -1981,26 +1979,13 @@ teaching = createTeachingUI({resetInput:()=>input.reset(),aimMode:()=>opts.aimMo
 $('manual-teaching').onclick=()=>{home();teaching.open();};
 $('manual-drill').onclick=()=>{home();controlPractice.open();};
 const customButton=document.createElement('button');customButton.id='customize-btn';customButton.className='choice quiet';customButton.textContent='Garage';customButton.onclick=()=>customize.open();$('main-nav').append(customButton);
-// CHUNK 2: the scene gallery replaced the world purchase. Cosmetic only — it
-// reads the player's furthest LEVEL and paints the six earned backdrops.
-sceneGallery = createSceneGallery({
-  furthestLevel: () => { try { return Math.max(1, Math.floor(Number(storage.get('bestLevel', 0)) || 1)); } catch { return 1; } },
-  paint: (ctx, w, h, card) => drawWorldIdentity(ctx, w, h, { world: card.id, time: 0, motion: false, sector: 1 }),
-  motion: () => opts.motion,
-});
-/* ── THE MENU'S "LEVELS" ENTRY IS GONE WITH THE LEVELS ────────────────────
-   It was added so the 72-room atlas had an entry point that was not buried in
-   the pause menu. There is no atlas and there are no levels, so the entry was
-   left calling `openLevelSelect`, a function that no longer exists — which is a
-   ReferenceError on the FIRST line of menu setup, i.e. the game did not start.
-   The gallery of the six scenes is the Art book entry below, which is what the
-   atlas actually was: art, not a level picker. The screen itself, its route,
-   and the progression record it read are deleted: a run is started from the
-   menu, and there is nothing to select. */
-/* ── "SCENES" DID NOT SAY WHAT IT WAS ─────────────────────────────────────
-   The menu entry was one word next to GARAGE, and the word describes the
-   BACKDROPS, not a game mode. A player reasonably asked "what is scenes in
-   this menu". The entry now names the thing it opens. */
+/* ── THE ART BOOK IS GONE ────────────────────────────────────────────────
+   It was a cosmetic gallery: six earned backdrops painted on cards, opened from
+   a menu entry called "Art book". It has no effect on play, it existed to give
+   the deleted level system somewhere to show off, and it was the last screen in
+   the game whose only job was to look at art. Removed with its module, its
+   tests and its scene-migration refund path. */
+
 /* ── §16 THE LEVEL-COMPLETE SEQUENCE ─────────────────────────────────────
    LC1 is a timeline of eight beats; LC6 forbids implementing it as a timer
    chain. `createSequence` is a pure function of elapsed ms, so the debrief
@@ -2008,7 +1993,6 @@ sceneGallery = createSceneGallery({
    and — critically — SAVE is beat zero, so the progress flush happens before
    a single pixel of animation. */
 let debrief = null;
-const scenesButton=document.createElement('button');scenesButton.id='scenes-btn';scenesButton.className='choice quiet';scenesButton.textContent='Art book';scenesButton.title='The six scenes the run passes through, and the art that carries them.';scenesButton.onclick=()=>{sceneGallery.open();};$('main-nav').append(scenesButton);
 waveUI=createWaveUI({getRun:()=>run,resetInput:()=>input.reset(),motion:()=>opts.motion});
 installIconSprite();
 for(const [id,name]of Object.entries({'start-btn':'play','manual-btn':'guide','options-btn':'settings','customize-btn':'shop','resume-btn':'play','pause-restart':'retry','pause-practice':'practice','pause-manual':'guide','pause-options':'settings','retry-btn':'retry','home-btn':'back','end-btn':'back'}))prependIcon($(id),name);
@@ -2021,7 +2005,7 @@ function disposeGame(){
   if(disposedGame)return;disposedGame=true;cancelAnimationFrame(raf);raf=0;clearTimeout(blurTimer);
   for(const timer of [hitTimer,kickTimer,flareTimer,fractureGainTimer,fractureSurgeTimer])clearTimeout(timer);
   input.dispose();if(tutorial)tutorial.dispose();else run?.dispose();
-  customize?.dispose();sceneGallery?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
+  customize?.dispose();controlPractice?.dispose();teaching?.dispose();waveUI?.dispose();rewardUI?.dispose();renderer.dispose();audio.dispose();
 }
 window.addEventListener('pagehide',e=>{audio.setSuspended('page',true);if(!e.persisted)disposeGame();});
 window.addEventListener('pageshow',e=>{if(e.persisted){audio.setSuspended('page',false);clock.reset();lastFrameAt=0;dirty=true;}});

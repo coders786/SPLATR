@@ -115,31 +115,3 @@ test('the minimap rect and the "cube can reach it" rect actually overlap', () =>
     `the overlap is real (${overlapW.toFixed(0)}x${overlapH.toFixed(0)}px), not a sliver`,
   );
 });
-
-// ── A RUN WITH NO DIRECTOR MUST STILL BE TICKABLE ────────────────────────────
-//
-// `createRun(seed)` without the continuous director builds no wave record. The
-// continuous and scripted-room directors each create their own, so the game
-// always has one — but a bare run (which is what most tests and any future
-// harness builds) hit `s.wave.number` in the pulse-mine, link, corpse and
-// dimension paths and threw "Cannot read properties of undefined".
-//
-// It was found by asking a ship question ("can a player who does nothing ever
-// reach the debrief?") and it was invisible because every existing test either
-// drove the director or ticked too few frames to touch those paths.
-test('a run without a wave director ticks to a real death instead of throwing', () => {
-  const g = createRun(42, noop, { continuous: true, postRewards: true });
-  g.state.phase = 'playing';
-  let died = null;
-  for (let i = 0; i < 3600 && died === null; i++) {
-    g.tick();
-    if (g.state.phase === 'over' || g.state.phase === 'dying') died = i;
-  }
-  assert.notEqual(died, null, 'an idle player still reaches the debrief; a run that cannot end is not a game');
-  // Idling is not survival: the field kills a still player inside ~12 seconds
-  // at 60Hz. If this ever stops being true the opening is not threatening and
-  // the ship bar's "die" leg becomes unreachable.
-  assert.ok(died < 1200, `idle death came at tick ${died}, which is too long for an idle player`);
-  assert.equal(g.state.hp <= 0 || g.state.phase === 'dying', true, 'death is the stop condition');
-  g.dispose();
-});
