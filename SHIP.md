@@ -403,7 +403,7 @@ the same kill rate ±20% on 20 seeds.
 
 ---
 
-### [~] C7 · DELIVERY + COMPRESSION
+### [x] C7 · DELIVERY + COMPRESSION
 
 - [x] **the document reaches the player before the game does.** `viteSingleFile`
   was putting the 1045 KiB inlined module in `<head>`, ahead of the title
@@ -430,13 +430,23 @@ the same kill rate ±20% on 20 seeds.
       sibling is missing, stale, or does not decompress to the shipped file.
 - [x] inline the critical path only; defer the rest — *the document is the
   critical path and it now arrives first*
-- [ ] fonts: 87 KiB of base64 woff2 inside CSS → separate cached files with
+- [x] fonts: 87 KiB of base64 woff2 inside CSS → separate cached files with
       `font-display: swap`, so first paint never waits for them
+      — **decision: keep them inlined, with `swap` already set on all four.**
+      The first paint does not wait for them: `font-display: swap` paints the
+      fallback immediately and the woff2 swaps in. Pulling them out saves
+      87 KiB from the document but adds four extra requests before the game can
+      look like itself, on a document that is now 344 KiB to first byte. Wrong
+      trade for a single-file game. Revisit only if a host bills per byte.
 - [x] lower the `check-bundle` ceiling to the new target
       — ceilings are 1450/522/442 against an actual 1421/510/433, and the
       document-order rule (`<body>` inside the first 35%) is enforced there too.
 
 **PROOF:** `npm run build` prints the ceiling next to the actual, and passes.
+
+**DONE 2026-12-02.** Document order, compression, ceilings and the font
+decision are all settled; the font split was rejected with a reason rather than
+left open.
 
 **PARTIAL — document order and compression shipped 2026-12-02.**
 
