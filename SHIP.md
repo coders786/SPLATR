@@ -19,14 +19,16 @@ real game:
 
 | step | how it is proven |
 |---|---|
-| the document arrives first | `<body>` starts 344 KiB into a 1421 KiB file, asserted by `check-bundle` |
+| the document arrives first | `<body>` starts 343 KiB into a 1421 KiB file, asserted by `check-bundle` |
+| it arrives compressed | `Content-Encoding: br`, 443 029 bytes on the wire, byte-identical after decompression |
+| a thumb can hit the buttons | every title control ≥44 px in every breakpoint, asserted by `test/touch-targets.test.js` |
 | the app boots | real `src/main.js` in a stub DOM, no throw, renderer alive |
 | a run plays | 600 frames, `run.suggestion()` + `run.dash()`, score 15 180 |
 | it ends | `run.retire()` → phase `over`, debrief written; an idle player is killed unprompted at tick 701 |
 | the score is kept | `progress.v1` gains `runs` / `best` / `top` (top-5 with dates) |
 | the debrief reads | `#result-top` renders ≥1 row; star apparatus asserted ABSENT |
 | retry works | `retry-btn.onclick` builds a NEW run at score 0 |
-| a first-timer is told how to play | `data-first-run="true"` shows the aim/release cue |
+| a first-timer is told how to play | `data-first-run="true"` shows the aim/release cue on the title **and on the field** for the first 260 ticks |
 
 ## THE RULES OF THIS PLAN
 
