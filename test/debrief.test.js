@@ -14,7 +14,7 @@ import {
   T, FLASH_MAX_ALPHA, INPUT_GUARD_MS,
   flashAlpha, cardSlide, countProgress, stateAt,
   createSequence,
-} from '../src/level-complete.js';
+} from '../src/debrief.js';
 
 // ── LC1: THE BEATS ────────────────────────────────────────────────────────
 

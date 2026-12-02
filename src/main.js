@@ -3,7 +3,7 @@ import {reactiveShellReadout} from './needle-phase.js';
 import {installIconSprite,prependIcon} from './ui-icons.js';
 import {isDevMode,modeURL,createProfileStorage,refillForTesting} from './dev-mode.js';
 import { createProgressStore, PROGRESS_KEY, PROGRESS_SCHEMA } from './progression.js';
-import { createSequence } from './level-complete.js';
+import { createSequence } from './debrief.js';
 import {createCombatTrace} from './combat-trace.js';
 import {frameReport,createConsoleRing,captureConsole,CONSOLE_LINES} from './frame-report.js';
 import {createVisualTutorial,tutorialObjective,tutorialAnnouncement,tutorialWhy,TUTORIAL_LINES} from './visual-tutorial.js';

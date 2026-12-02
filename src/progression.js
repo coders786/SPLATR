@@ -1,5 +1,5 @@
 /**
- * PROGRESSION (P4 a, spec §14) — the record the Atlas and the level-complete
+ * PROGRESSION (P4 a, spec §14) — the record the (deleted) Atlas and the level-complete
  * card both read.
  *
  * ── PROTECTED SYSTEM, SO THIS IS ADDITIVE ──────────────────────────────────

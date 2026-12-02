@@ -1,5 +1,13 @@
 /**
- * §16 LEVEL COMPLETE — the timeline, as a pure function of elapsed time.
+ * THE DEBRIEF — the timeline that runs when a run ends, as a pure function of
+ * elapsed time.
+ *
+ * This file was `level-complete.js`, and it earned that name when finishing a
+ * run meant finishing a LEVEL: the card stamped three stars, showed a par row
+ * against bot ghosts, and named the next unlocked course. All of that is gone
+ * with the level system (see the star/par removal in this file's history). What
+ * survived is the part the ship bar actually needs -- die, then read a score --
+ * so the name follows the surviving job, not the deleted one.
  *
  * ── WHY THIS IS NOT A PILE OF setTimeout ────────────────────────────────────
  *
