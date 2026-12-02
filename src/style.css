@@ -2324,9 +2324,6 @@ body:has(#panel[open]) #hud {
 /* §14: the course record, beside the wave number. Deliberately quieter than
    the score: a star count is a fact about the save, not the run in front of
    you. The total is quieter still — it is context, not a headline. */
-.result-stars{background:#191d2e;border:1px solid #b2c76a44;border-radius:6px;padding:2px 10px}
-.result-stars dt{color:#c8dba0;letter-spacing:1px}
-.result-stars dd{color:#eaffab;text-shadow:0 0 10px #d8f19c44}
 .result-total{background:#151827;border:1px solid #ffffff14;border-radius:6px;padding:2px 10px}
 .result-total dt{color:#8b93ad;letter-spacing:1px}
 .result-total dd{color:#aab3c9}
@@ -3349,26 +3346,17 @@ body:has(#panel[open]) #hud {
 
 /* LC1 T+900-1700: star rows stamp in sequence; UNEARNED STAY DIM, never absent,
    so the card does not reshape while it is being read (LC2). */
-.result-star-rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px}
-.result-star-row{display:grid;grid-template-columns:64px 1fr;align-items:baseline;gap:8px;font-size:10px;letter-spacing:.06em}
-.result-star-row b{color:var(--dim);font-weight:400}
-.result-star-row span{color:#cfc6d8}
-.result-star-row[data-earned=false]{opacity:.38}
-.result-star-row[data-pending=true] span{font-style:italic;color:#8f98ab}
-/* Rows reveal against the stamp count, in order. */
-#result-page[data-stars-stamped='0'] .result-star-row:nth-child(2),
-#result-page[data-stars-stamped='0'] .result-star-row:nth-child(3),
-#result-page[data-stars-stamped='1'] .result-star-row:nth-child(3){opacity:.12}
-
-/* LC1 T+1200: NEXT is not pressable before the objective sequence is done.
-   A disabled button is skipped by Tab, which is what LC3's guard wants. */
-#next-course[disabled]{opacity:.35;cursor:not-allowed}
-#next-course{order:2}
-#retry-btn{order:1}
-#home-btn{order:3}
-
-/* LC5: the share line is a selectable string, hidden from AT (the same result
-   is announced by the live region). */
+.result-top{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:3px}
+.result-top-row{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:8px;font-size:10px;letter-spacing:.06em;color:#cfc6d8}
+.result-top-row b{color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
+.result-top-row[data-best=true] b{color:#eaffab;text-shadow:0 0 10px #d8f19c44}
+.result-top-row[data-mine=true] span{color:#c8dba0}
+/*
+   The five rows land one at a time on the debrief's own beat, so the card reads
+   as a ladder being filled rather than a list appearing. Reduced motion opts out
+   via the same `--lc-*` variables the rest of the card uses.
+*/
+#result-page[data-count='0'] .result-top-row{opacity:.25}
 .result-share{font-family:var(--mono);font-size:9px;color:var(--dim);word-break:break-all;margin:6px 0 0;user-select:all}
 
 /* LC6: reduced motion. The timeline already collapses to opacity ≤150 ms; this

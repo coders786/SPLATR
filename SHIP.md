@@ -245,16 +245,65 @@ reports only deliberate survivors (list them in the note).
 
 ---
 
-### [ ] C2 · ONE RUN SHAPE, ONE HIGH SCORE
+### [~] C2 · ONE RUN SHAPE, ONE HIGH SCORE
+
+> **BLOCKED ON A DECISION — do not re-attempt the "delete the dual path" step
+> blind.** Tried and measured it, 2026-12-01. Removing the non-wave path from
+> `run.js` (the `solo`/`waiting`/`leaveLane` lane, 8 references, ~40 lines)
+> takes the suite from **0 fail to 56 fail**. Every failure is the plain
+> `createRun(seed)` world that 104 test call sites build:
+>
+> - the solo lane is what pulled enemies toward the player. Without it they
+>   drift away, so `frame.test.js` sees hostiles that never appear on screen;
+> - 40 of the 56 are `combat-source-simulation.test.js` **golden-master
+>   receipts** — recorded hashes of exact physics. Re-recording them to make the
+>   suite pass is blessing new behaviour, not fixing a test, and it must be a
+>   deliberate choice rather than a green build;
+> - the remaining ~16 are genuine behavioural assertions that the lane was
+>   satisfying.
+>
+> The cut itself works — a plain run ticks, kills (46 in 400), scores (50,020)
+> and never throws. It is *gameplay* that changed, not plumbing. **So the
+> question is not "does the flag go", it is "what should a run with no director
+> do"** — and that is a design decision the plan never made.
+>
+> Also learned, and worth keeping either way:
+> - `waveMode` is **not** vestigial. `createWaveDirector` is the only thing that
+>   fills `state.wave.*` and places a scripted room's enemies; the shop's test
+>   range and all 11 teaching/practice tests depend on it. Deleting it breaks
+>   them. The two live shapes are "continuous ladder" and "single scripted room";
+>   only the third — a non-wave open world — is dead.
+> - Teaching runs must NOT get a director (`chunk6b`: "the door stays a door").
 
 - [ ] exactly one mode: procedural endless ladder
-- [ ] score + `riot.best` + **new top-5 table** (additive key, §3-safe)
+- [x] score + `riot.best` + **new top-5 table** (additive key, §3-safe)
 - [ ] delete `arcade` remnants (13 files reference it)
-- [ ] delete the dual `ladder` / `practice` paths
+- [ ] delete the dual `ladder` / `practice` paths — **see the blocker note above.**
+      Measured: the non-wave path is 8 references and ~40 lines, but removing it
+      changes how the 104 plain-run test worlds behave.
 - [ ] delete `waves.js`'s `choose` phase — it is a real dead end (hit it in P4(e):
-      the run parks forever when `postRewards` is false)
+      the run parks forever when `postRewards` is false). **Note:** `choose` is
+      reached only by the single-wave director, which is the scripted-room/drill
+      director — so this is not dead, it is reached whenever a drill uses it.
+      Verify before cutting.
 
 **PROOF:** probe: boot → play → die → score persisted → reload shows best.
+
+**PARTIAL — top-5 table shipped 2026-12-01.** `progression.js` gained `top`:
+five entries of `{ score, at }`, sorted on write, capped at 5, with the
+invariant re-checked on load so a hand-edited save cannot put a `null` where the
+menu expects a number. A run that scored **0 does not take a slot** — the table
+is a record of achievement, and a run that scored nothing would evict a real
+one; it still counts toward `runs`.
+
+Four tests cover it, including "a damaged table is repaired on load" and "an old
+save has an empty table rather than no table". The probe asserts the table has
+at least one row after a scoring run — an empty table after a 15 180-point run
+would otherwise look perfectly healthy.
+
+The debrief now shows it: `#result-top`, five rows of score + date, the best
+highlighted and the run you just played marked. The star CSS was deleted with
+the stars.
 **Note:** *filled in when done.*
 
 ---

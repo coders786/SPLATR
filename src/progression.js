@@ -46,6 +46,8 @@ export const PROGRESS_SCHEMA = 1;
 export const STARS_PER_COURSE = 3;
 export const COURSE_COUNT = 72;
 export const MAX_STARS = STARS_PER_COURSE * COURSE_COUNT;
+/** How many runs the high-score table holds. Five fits a debrief card. */
+export const TOP_RUNS = 5;
 
 /**
  * This module STORES; it does not decide what is unlocked.
@@ -96,6 +98,10 @@ export function emptyProgress() {
     // replacement of it.
     runs: 0,
     best: 0,
+    // The five best runs, newest-first among equals. Each entry is
+    // `{ score, at }` where `at` is an ISO timestamp. Additive like the two
+    // fields above: an older save simply has no table.
+    top: [],
   };
 }
 
@@ -163,6 +169,17 @@ export function parseProgress(raw) {
   // first run after an upgrade and the count restarts at 1 forever.
   out.runs = Math.max(0, n(doc.runs));
   out.best = Math.max(0, n(doc.best));
+  // A hand-edited or half-written save must not put a `null` in the table and
+  // make the menu renderer throw. Only well-formed entries survive, and the
+  // table is re-sorted and re-trimmed so its invariant holds on load as well as
+  // on write.
+  out.top = Array.isArray(doc.top)
+    ? doc.top
+      .filter((e) => e && typeof e === 'object' && Number.isFinite(Number(e.score)))
+      .map((e) => ({ score: Math.max(0, Math.floor(Number(e.score))), at: typeof e.at === 'string' ? e.at : '' }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, TOP_RUNS)
+    : [];
   if (out.notice === null && doc.notice) out.notice = String(doc.notice);
   return out;
 }
@@ -317,8 +334,19 @@ export function createProgressStore(backend, { now = () => Date.now(), debounceM
       const score = Math.max(0, Math.floor(Number(result.score) || 0));
       doc.runs = Math.max(0, Math.floor(Number(doc.runs) || 0)) + 1;
       if (score > (Number(doc.best) || 0)) doc.best = score;
+      // ── THE TABLE IS KEPT SORTED, NOT SORTED ON READ ────────────────────
+      //
+      // A placeholder run (score 0) is not a personal best and does not deserve
+      // a slot: the table is a record of achievement, and a run that scored
+      // nothing would evict a real one. `at` is recorded here rather than passed
+      // in, so the table describes when the game actually banked the run.
+      if (score > 0) {
+        doc.top = [...(doc.top || []), { score, at: result.at || new Date(now()).toISOString() }]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, TOP_RUNS);
+      }
       schedule();
-      return { runs: doc.runs, best: doc.best };
+      return { runs: doc.runs, best: doc.best, top: doc.top };
     },
     /** Debounced save. */
     save() { schedule(); },

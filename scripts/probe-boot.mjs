@@ -677,7 +677,13 @@ const play = (() => {
     const stars = byId.get('result-stars');
     const share = byId.get('result-share-line');
     const rows = byId.get('result-star-rows');
+    const top = byId.get('result-top');
     debrief = {
+      // The high-score table C2 added: it must exist and hold the run just
+      // played. An empty table after a scoring run means the writer or the
+      // renderer is broken, and the debrief would look fine.
+      topRows: top ? top.children.length : null,
+      topFirst: top?.children?.[0]?._text ?? null,
       phase: run.state?.phase ?? null,
       pageCleared: page?.attrs?.['data-cleared'] ?? null,
       total: total?._text ?? null,
@@ -737,6 +743,7 @@ if (play.debrief) {
   if (d.starsPresent) failures.push('debrief still has a result-stars row');
   if (d.sharePresent) failures.push('debrief still has a result-share-line');
   if (d.rowsPresent) failures.push('debrief still has a result-star-rows mount');
+  if (!(d.topRows >= 1)) failures.push(`high-score table is empty after a ${play.score}-point run`);
 }
 for (const e of result.errors) failures.push(`runtime error during boot: ${e}`);
 
@@ -757,7 +764,7 @@ if (result.errors.length) {
   for (const e of result.errors) console.log(`  ${e}`);
 }
 if (play.ok) console.log(`played            ${play.frames} frames, score ${play.score}, phase ${play.phaseBefore}→${play.phase}`);
-if (play.debrief) console.log(`debrief           runs ${play.debrief.total ?? '?'}, cleared=${play.debrief.pageCleared ?? '?'}, star-apparatus=${play.debrief.starsPresent || play.debrief.rowsPresent || play.debrief.sharePresent ? 'PRESENT' : 'gone'}`);
+if (play.debrief) console.log(`debrief           runs ${play.debrief.total ?? '?'}, top-5 rows ${play.debrief.topRows ?? '?'}, star-apparatus=${play.debrief.starsPresent || play.debrief.rowsPresent || play.debrief.sharePresent ? 'PRESENT' : 'gone'}`);
 console.log(`written           ${out.replace(root + '/', '')}`);
 
 if (failures.length) {

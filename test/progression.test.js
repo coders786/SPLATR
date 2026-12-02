@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   PROGRESS_KEY, PROGRESS_SCHEMA, STARS_PER_COURSE, MAX_STARS,
   emptyProgress, emptyCourseRecord, parseProgress, totalStarsOf, courseRecord,
-  recordCourse, createProgressStore,
+  recordCourse, createProgressStore, TOP_RUNS,
 } from '../src/progression.js';
 
 const fakeBackend = (initial = {}) => {
@@ -284,12 +284,57 @@ test('recordRun counts a run, keeps the high score, and never throws', () => {
   const s = createProgressStore(backend);
   s.load();
 
-  assert.deepEqual(s.recordRun({ score: 500 }), { runs: 1, best: 500 });
+  const first = s.recordRun({ score: 500 });
+  assert.equal(first.runs, 1);
+  assert.equal(first.best, 500);
   // A WORSE run counts, and must not lower the best.
-  assert.deepEqual(s.recordRun({ score: 200 }), { runs: 2, best: 500 });
+  const second = s.recordRun({ score: 200 });
+  assert.equal(second.runs, 2);
+  assert.equal(second.best, 500);
   // Garbage in the run-end path is a zero, not an exception: a throw here would
   // take the debrief with it.
   assert.equal(s.recordRun(null).runs, 3);
   assert.equal(s.recordRun({ score: -40 }).best, 500, 'a negative score cannot set a best');
   assert.equal(s.recordRun({}).runs, 5);
+});
+
+// ── THE HIGH-SCORE TABLE (C2) ──────────────────────────────────────────────
+//
+// Five best runs with dates, kept sorted on write and re-validated on load so a
+// hand-edited save cannot put a null where the menu expects a number.
+
+test('the top-5 table keeps the five best, sorted, with dates', () => {
+  const { backend } = fakeBackend({});
+  const s = createProgressStore(backend);
+  s.load();
+  for (const [score, at] of [[100, 'a'], [900, 'b'], [500, 'c'], [700, 'd'], [300, 'e'], [800, 'f']]) {
+    s.recordRun({ score, at });
+  }
+  const top = s.get().top;
+  assert.deepEqual(top.map((e) => e.score), [900, 800, 700, 500, 300]);
+  assert.equal(top.length, TOP_RUNS, 'the table is capped at five');
+  assert.ok(top.every((e) => typeof e.at === 'string'), 'every entry carries a date');
+  assert.equal(s.get().best, 900);
+});
+
+test('a run that scored nothing does not evict a real one', () => {
+  const { backend } = fakeBackend({});
+  const s = createProgressStore(backend);
+  s.load();
+  for (const score of [10, 20, 30, 40, 50]) s.recordRun({ score });
+  s.recordRun({ score: 0 });
+  assert.deepEqual(s.get().top.map((e) => e.score), [50, 40, 30, 20, 10]);
+  assert.equal(s.get().runs, 6, 'it still counts as a run');
+});
+
+test('a damaged table is repaired on load, not trusted', () => {
+  const doc = parseProgress(JSON.stringify({
+    schema: 1, courses: {}, top: [null, 7, { score: 'nope' }, { score: 42, at: 'x' }, { score: 99 }],
+  }));
+  assert.deepEqual(doc.top, [{ score: 99, at: '' }, { score: 42, at: 'x' }]);
+});
+
+test('an old save has an empty table rather than no table', () => {
+  const doc = parseProgress(JSON.stringify({ schema: 1, courses: {}, totalStars: 0, act: 1 }));
+  assert.deepEqual(doc.top, []);
 });

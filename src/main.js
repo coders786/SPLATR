@@ -280,6 +280,34 @@ function record() {
     });
     const total = progression.get().runs;
     setText('result-total', String(total));
+    // ── THE HIGH-SCORE TABLE ────────────────────────────────────────────────
+    //
+    // Five best runs, with the date each was set. Built from the store rather
+    // than from this run, so a player who just had their worst run still sees
+    // the shape of what they are chasing. Rendered from real numbers only: an
+    // entry with no date shows the score alone.
+    const top = progression.get().top || [];
+    const mount = $('result-top');
+    if (mount) {
+      mount.replaceChildren();
+      top.forEach((entry, i) => {
+        const li = document.createElement('li');
+        li.className = 'result-top-row';
+        if (i === 0) li.dataset.best = 'true';
+        // A run that just made the table is named as such — the one piece of
+        // feedback that turns a number into a target.
+        if (entry.score === Math.floor(Number(s.score) || 0)) li.dataset.mine = 'true';
+        const when = entry.at ? new Date(entry.at) : null;
+        const stamp = when && !Number.isNaN(when.getTime())
+          ? when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          : '';
+        li.append(
+          Object.assign(document.createElement('b'), { textContent: score(entry.score) }),
+          Object.assign(document.createElement('span'), { textContent: stamp }),
+        );
+        mount.append(li);
+      });
+    }
     debrief = createSequence({
       reduced: !opts.motion,
       onBeat: (name, info) => {
