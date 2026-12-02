@@ -19,7 +19,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SCENES, SECTORS_PER_SCENE, threatAt, sceneAt, shapeAt, isBossSector,
+  threatAt, sceneAt, shapeAt, isBossSector,
 } from '../src/endless.js';
 import { planEncounter } from '../src/encounters.js';
 
@@ -38,27 +38,28 @@ test('the fight opens harder at every scene, and never resets at a boundary', ()
   }
 });
 
-test('a scene boundary changes the place, not the pressure', () => {
-  // Compare the last sector of a scene with the first of the next. The palette
-  // changes; the threat must keep climbing straight through it.
-  for (let i = 0; i < SCENES.length; i += 1) {
-    const last = (i + 1) * SECTORS_PER_SCENE;
-    const first = last + 1;
-    assert.notEqual(sceneAt(last).id, sceneAt(first).id, `scene ${i + 1} should end`);
-    assert.ok(threatAt(first) > threatAt(last),
-      `crossing into ${sceneAt(first).id} must not reset the fight`);
+// A SCENE BOUNDARY NO LONGER EXISTS, so the thing this test guarded against --
+// a palette change wiping the difficulty back to the tutorial value -- cannot
+// happen at all. What still matters is that the ONE place a run is played
+// stays one place while the pressure keeps climbing through it, and that the
+// crossing points that used to exist are not silently reintroduced as resets.
+test('the place never changes, and the pressure never drops', () => {
+  for (let n = 1; n < DEEP; n += 1) {
+    assert.equal(sceneAt(n).id, sceneAt(n + 1).id, `sector ${n} -> ${n + 1} changed the place`);
+    assert.ok(threatAt(n + 1) > threatAt(n), `sector ${n + 1} must outrank ${n}`);
   }
 });
 
-test('the same sector of a later lap is harder than the first lap', () => {
-  // In the old table, level 13 repeated level 1 exactly. This is the assertion
-  // that it cannot: the same position in the cycle, one lap deeper, is a
-  // heavier fight and a bigger course.
-  const cycle = SECTORS_PER_SCENE * SCENES.length;
+test('depth never repeats itself: no sector is a copy of an earlier one', () => {
+  // In the old table, level 13 repeated level 1 exactly, because a "lap" wrapped
+  // the palette cycle. With the cycle deleted there is nothing to wrap, so the
+  // assertion becomes the stronger one: a much deeper sector is always a
+  // heavier fight, and its course is never smaller than an early one.
   for (const n of [1, 5, 13, 40]) {
-    assert.ok(threatAt(n + cycle) > threatAt(n),
-      `lap 2 sector ${n + cycle} must outrank lap 1 sector ${n}`);
-    assert.ok(shapeAt(n + cycle).climb >= shapeAt(n).climb,
+    const deeper = n + 60;
+    assert.ok(threatAt(deeper) > threatAt(n),
+      `sector ${deeper} must outrank sector ${n}`);
+    assert.ok(shapeAt(deeper).climb >= shapeAt(n).climb,
       `and its course must not shrink`);
   }
 });

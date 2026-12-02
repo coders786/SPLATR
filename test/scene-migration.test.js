@@ -234,22 +234,25 @@ test('the garage announces the refund at boot, once, with human names', () => {
   assert.ok(at < main.indexOf('rewardUI = createRoundRewardUI'));
 });
 
-test('the scene used for backdrop and music is derived, and defined at module scope', () => {
+test('the arena used for backdrop and music is defined once at module scope', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   // One declaration, at top level (column 0), so BOTH start() and safeStep()
   // can call it. A helper declared inside start() threw when the music beat ran.
-  const decl = [...main.matchAll(/^function sceneOf\(/gm)];
+  //
+  // The SHAPE changed with the scenes: this used to DERIVE a palette per sector
+  // (`state.scene || sceneIdAt(sector)`), because a run travelled through six.
+  // There is one arena now, so it is a constant -- and the test that matters is
+  // that it is still declared once, still at module scope, and still the single
+  // source both call sites read, rather than two string literals drifting apart.
+  const decl = [...main.matchAll(/^const sceneOf = /gm)];
   assert.equal(decl.length, 1, 'sceneOf is declared exactly once, at module scope');
   const uses = [...main.matchAll(/sceneOf\(run\.state\)/g)];
   assert.equal(uses.length, 2, 'start() paints the backdrop and safeStep() voices the beat');
-  const declAt = main.indexOf('function sceneOf(');
+  const declAt = main.indexOf('const sceneOf = ');
   for (const m of uses) assert.ok(m.index > declAt, 'declared before use');
-  // It must derive from the run, never fall back to a fixed scene. `sceneFor`
-  // was a lookup in the deleted level table; the scene is now `sceneIdAt(sector)`
-  // off the endless field, which is still derived and still total.
-  const body = main.slice(declAt, declAt + 160);
-  assert.match(body, /state\.scene/);
-  assert.match(body, /sceneIdAt\(/, 'derived from the endless field');
+  // It must be the arena id, imported rather than spelled out twice.
+  const body = main.slice(declAt, declAt + 80);
+  assert.match(body, /ARENA_ID/, 'names the one arena, not a literal');
 });
 
 test('no live surface still sells, equips, saves or lists the retired slot', async () => {

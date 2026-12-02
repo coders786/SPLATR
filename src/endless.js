@@ -43,18 +43,21 @@
 
 import { ELEMENTS } from './course.js';
 
-/** The six palettes, in the order a run travels them. */
-export const SCENES = Object.freeze([
-  Object.freeze({ id: 'twilight', name: 'TWILIGHT', blurb: 'The masters. Floor, rail, ceiling, brake.' }),
-  Object.freeze({ id: 'tokyo', name: 'NEON', blurb: 'Moving rails. The bank vector goes relative.' }),
-  Object.freeze({ id: 'foundry', name: 'FOUNDRY', blurb: 'The floor travels. The kick still gives 640.' }),
-  Object.freeze({ id: 'manga', name: 'MANGA', blurb: 'Speed lines. The level pushes a legal line.' }),
-  Object.freeze({ id: 'synth', name: 'SYNTH', blurb: 'Rails that blink out on a period.' }),
-  Object.freeze({ id: 'void', name: 'VOID', blurb: 'No floor. Survive without the universal escape.' }),
-]);
+/* ── THERE IS ONE ARENA, NOT SIX SCENES ──────────────────────────────────
+   This table held six palettes a run travelled through, four sectors each:
+   twilight, tokyo, foundry, manga, synth, void. Each one also selected its own
+   set of level furniture, so "scene" was doing double duty as a difficulty
+   theme and a background colour for a level system that no longer exists.
 
-/** Sectors per scene, and sectors per element. Design constants, not a ladder. */
-export const SECTORS_PER_SCENE = 4;
+   A run is now one arena for its whole length. There is no scene to rotate,
+   no palette to earn, and no backdrop to progress toward -- which is what the
+   instruction to delete levels and scenes actually means at the root. The id
+   stays a single exported constant because the art engine, the HUD and the
+   save-repair path all key off an id; they simply never see a second one. */
+export const ARENA_ID = 'twilight';
+export const ARENA_NAME = 'THE LOCKWORKS';
+
+/** Sectors per element. A design constant, not a ladder. */
 export const SECTORS_PER_ELEMENT = 2;
 
 const atLeastOne = (n) => Math.max(1, Math.floor(Number(n) || 1));
@@ -62,16 +65,14 @@ const atLeastOne = (n) => Math.max(1, Math.floor(Number(n) || 1));
 /** How deep the run is: 1 for the first sector, unbounded. */
 export const depthOf = (sector) => atLeastOne(sector);
 
-/** Which palette this sector is played in. Cycles through all six. */
-export function sceneAt(sector) {
-  const i = Math.floor((atLeastOne(sector) - 1) / SECTORS_PER_SCENE);
-  return SCENES[i % SCENES.length];
-}
-
-export const sceneIdAt = (sector) => sceneAt(sector).id;
-
-/** How many full passes through the six palettes this sector represents. */
-export const lapAt = (sector) => 1 + Math.floor((atLeastOne(sector) - 1) / (SECTORS_PER_SCENE * SCENES.length));
+/* Kept as functions because callers legitimately ask "what does this sector
+   look like"; they now always get the same answer, and `lapAt` is always 1.
+   Removing them entirely would mean touching every call site to prove the same
+   thing, and a caller that asks a total question of a total function is not a
+   bug. */
+export const sceneAt = () => Object.freeze({ id: ARENA_ID, name: ARENA_NAME });
+export const sceneIdAt = () => ARENA_ID;
+export const lapAt = () => 1;
 
 /**
  * The element this sector is built around.

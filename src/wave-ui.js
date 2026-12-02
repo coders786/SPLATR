@@ -6,7 +6,14 @@ import {rushReadout,arcadeRushReadout} from './hud-copy.js';
 import {postVisible} from './post.js';
 import {SPEED_PACE} from './speed-pace.js';
 import {drawSwordWeapon,drawEncounterRoster,drawWaveUpgradePreview} from './art/splatr-art-engine.js';
-import {sceneAt,elementAt,bossAt,lapAt,depthLabel,SECTORS_PER_SCENE} from './endless.js';
+import {sceneAt,elementAt,bossAt,lapAt,depthLabel} from './endless.js';
+// ── THE LADDER IS A SECTOR WINDOW, NOT A SCENE LADDER ────────────────────
+// It used to show the four sectors of the CURRENT SCENE, because the run
+// cycled six palettes four sectors at a time and the last cell was the
+// palette change. There is one arena now and no palette changes, so the row
+// is simply the four sectors you are inside -- a position readout, which is
+// the only thing it was ever honestly telling the player.
+const SECTOR_WINDOW = 4;
 function luckyStamp(copy){const stamp=document.createElement('small');stamp.className='buff-lucky';stamp.textContent='LUCKY';stamp.setAttribute('aria-hidden','true');stamp.title='Boosted roll · Normally '+copy.usualStat;return stamp;}
 function comparisonBars(copy){
  const wrap=document.createElement('div');wrap.className='upgrade-comparison';wrap.setAttribute('aria-hidden','true');
@@ -80,7 +87,7 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
  // the ladder shows where you are within the CURRENT scene and nothing else:
  // four cells, rebuilt once because the count is fixed.
  const groups=[];
- for(let i=0;i<SECTORS_PER_SCENE;i++){const marker=document.createElement('i');cycle.append(marker);groups.push(marker);}
+ for(let i=0;i<SECTOR_WINDOW;i++){const marker=document.createElement('i');cycle.append(marker);groups.push(marker);}
  // CHUNK 1: a slim pip row showing how many shapes are left in the wave.
  // Built fresh only when the count changes; purely visual (the aria-live
  // text already announces the count to screen readers).
@@ -114,14 +121,14 @@ const paceAction=pace.querySelector('.pace-action'),paceSpeed=pace.querySelector
   // The cells: one per sector of the current scene, in order. `passed` is
   // behind the player, `current` is where they stand, `break` is the sector the
   // scene ends on (the palette change), `boss` is any sector that raises one.
-  const first=Math.floor((n-1)/SECTORS_PER_SCENE)*SECTORS_PER_SCENE+1;
-  const cells=Array.from({length:SECTORS_PER_SCENE},(_,i)=>{
+  const first=Math.floor((n-1)/SECTOR_WINDOW)*SECTOR_WINDOW+1;
+  const cells=Array.from({length:SECTOR_WINDOW},(_,i)=>{
     const sector=first+i;
     return Object.freeze({sector,passed:sector<n,current:sector===n,
-      break:sector===first+SECTORS_PER_SCENE-1,boss:!!bossAt(sector)});
+      break:sector===first+SECTOR_WINDOW-1,boss:!!bossAt(sector)});
   });
   return {total:null,local:n,scene:scene.id,sceneName:scene.name,lap,
-    element:el.id,elementName:el.name,boss,label,cells,cellsInScene:SECTORS_PER_SCENE};
+    element:el.id,elementName:el.name,boss,label,cells,cellsInScene:SECTOR_WINDOW};
  }
 
  function update(){

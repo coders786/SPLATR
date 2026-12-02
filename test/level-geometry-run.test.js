@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun } from '../src/run.js';
-import { SCENE_KIT } from '../src/level-geometry.js';
+import { ARENA_KIT } from '../src/level-geometry.js';
 import { courseProblems, COURSE_W } from '../src/course.js';
 import { HOP } from '../src/level-kit.js';
-import { sceneIdAt, elementAt, SECTORS_PER_SCENE } from '../src/endless.js';
+import { sceneIdAt, elementAt } from '../src/endless.js';
 
 /** Remove every live body and tick once, which is how a level is cleared here. */
 const clearLevel = (run) => {
@@ -66,8 +66,8 @@ test('a continuous run furnishes every sector of a scene as a legal COURSE', () 
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level} body count`);
     // Every piece is a real kit tag, never a label the kit cannot make.
     for (const piece of geometry.pieces) {
-      assert.ok(SCENE_KIT[geometry.scene].includes(piece.tag),
-        `sector ${level} uses ${piece.tag}, which is not in ${geometry.scene}'s kit`);
+      assert.ok(ARENA_KIT.includes(piece.tag),
+        `sector ${level} uses ${piece.tag}, which is not in the arena kit`);
     }
     // The route must be a line with a direction.
     assert.ok(geometry.goal.x > geometry.start.x, `sector ${level} does not run left to right`);
@@ -103,35 +103,39 @@ test('crossing a scene boundary swaps the room and its kit', () => {
     // previous room cannot survive into the next fight.
     assert.equal(run.world.geometry.length, geometry.pieces.length, `level ${level}`);
   });
-  // Sectors 1–4 are twilight; sector 5 is the first NEON sector. (The boundary
-  // used to be twelve levels deep, because a scene was twelve authored rooms.)
-  for (let level = 1; level <= SECTORS_PER_SCENE; level++) {
-    assert.equal(byScene.get(level).scene, 'twilight', `S${level}`);
+  // ── ONE ARENA: NO SCENE BOUNDARY TO CROSS ─────────────────────────────
+  //
+  // This checked that sectors 1-4 were `twilight` and sector 5 flipped to
+  // `tokyo`, with a fresh kit. There is one arena now, so the flip is gone --
+  // but the invariants it was really protecting still hold and are worth
+  // asserting: every sector reports the same arena, the ELEMENT still advances
+  // on its own cadence independently of any place, and every piece in every
+  // sector comes from the one kit.
+  for (let level = 1; level <= 8; level++) {
+    assert.equal(byScene.get(level).scene, 'twilight', `S${level} reports the arena`);
   }
-  assert.equal(byScene.get(5).scene, 'tokyo');
-  assert.equal(byScene.get(5).local, 5);
-  // A COURSE names the element it is about; it has no architectural archetype.
-  // The element does NOT restart with the scene — it advances on its own
-  // cadence (every two sectors), so the fifth sector is LAUNCH while the fifth
-  // sector's SCENE is brand new. That decoupling is the point of an endless run:
-  // a new place does not re-teach the verbs.
+  assert.equal(byScene.get(5).local, 5, 'depth keeps climbing through the arena');
+  // The element does NOT restart per place -- it advances every two sectors.
   assert.equal(byScene.get(5).element.id, elementAt(5).id);
-  assert.notEqual(byScene.get(5).scene, byScene.get(4).scene, 'the place did change');
-  const tokyoBits = new Set(byScene.get(5).pieces.map((p) => p.tag));
-  for (const tag of tokyoBits) {
-    assert.ok(SCENE_KIT.tokyo.includes(tag), `tokyo sector 5 built ${tag}, not in tokyo's kit`);
+  assert.notEqual(byScene.get(4).element.id, byScene.get(5).element.id,
+    'the verb still changes between sectors');
+  for (let level = 1; level <= 8; level += 1) {
+    for (const piece of byScene.get(level).pieces) {
+      assert.ok(ARENA_KIT.includes(piece.tag),
+        `S${level} built ${piece.tag}, not in the arena kit`);
+    }
   }
 });
 
 test('the same seed always rebuilds the same course, and a different seed moves it', () => {
-  // ONE SCENE'S WORTH. The room used to be a fixed archetype chosen per level, so
+  // ONE ARENA'S WORTH. The room used to be a fixed archetype chosen per level, so
   // two seeds could be compared across twelve levels and the KIT would match
-  // exactly while only the placements moved. A course is not that: its pieces
-  // come from `SCENE_KIT[scene]`, and the scene changes every four sectors, so
-  // past the scene boundary a comparison is measuring the kit, not the seed.
+  // exactly while only the placements moved. A course's pieces come from
+  // `ARENA_KIT`, which no longer varies by sector, so four sectors is exactly
+  // enough: past that a comparison would only be measuring depth, not the seed.
   const roomsOf = (seed) => {
     const out = [];
-    walk(seed, SECTORS_PER_SCENE, ({ state }) => out.push(JSON.stringify(state.geometry.pieces.map((p) => [p.tag, p.x, p.y]))));
+    walk(seed, 4, ({ state }) => out.push(JSON.stringify(state.geometry.pieces.map((p) => [p.tag, p.x, p.y]))));
     return out;
   };
   const a = roomsOf(3);

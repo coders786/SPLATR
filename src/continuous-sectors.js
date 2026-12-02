@@ -18,8 +18,8 @@ import {postDue,choosePost,postLine} from './post.js';
 // formula that used to be open-coded as `/5` lives in level-plan.js; this
 // director imports it so the HUD, the fracture economy and the boss cadence
 // cannot drift apart.
-import {shapeAt,sceneAt,sceneIdAt,elementAt,vocabularyAt,threatAt,isBossSector,bossAt,nameAt,SECTORS_PER_SCENE,lapAt} from './endless.js';
-import {laneFor,GEOMETRY_ARENA,SCENE_KIT} from './level-geometry.js';
+import {shapeAt,sceneAt,sceneIdAt,elementAt,vocabularyAt,threatAt,isBossSector,bossAt,nameAt} from './endless.js';
+import {laneFor,GEOMETRY_ARENA,ARENA_KIT} from './level-geometry.js';
 import {courseSpanOf} from './course.js';
 import {buildCourse,courseProblems} from './course.js';
 // CHUNK 18 A18.6: room to room. The route is derived from the level number, so
@@ -96,8 +96,11 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // `wave.level` is kept as the SHAPE of this sector, because the HUD and the
   // fight both read it — but there is no level number in it any more, and
   // nothing downstream may compare it to a table.
+  // `lap` used to count passes through the six palettes. With one arena there is
+  // no lap to be on, and nothing in the codebase read the field, so it is gone
+  // rather than pinned at a constant 1.
   wave.level={number:wave.number,sector:wave.number,local:wave.local,scene:sceneIdAt(wave.number),element:sheet.element.id,
-    climb:sheet.climb,run:sheet.run,lap:lapAt(wave.number),boss:bossAt(wave.number)};
+    climb:sheet.climb,run:sheet.run,boss:bossAt(wave.number)};
   // CHUNK 4: from a scene's fifth level the roster fights with its FULL
   // rotation. Before that the base verbs are taught; after it the second verbs
   // (FEINT, DRUM, SHED, BRACE, REVERSE…) come in, which is the plan's "the
@@ -136,7 +139,7 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   // The lane is the arena minus its edge band, which is exactly the space the
   // course is authored against.
   const lane = laneFor(arena || GEOMETRY_ARENA);
-  const furniture = buildCourse(seed, lane, level.local, { kit: SCENE_KIT[level.scene] });
+  const furniture = buildCourse(seed, lane, level.local, { kit: ARENA_KIT });
   const problems = courseProblems(furniture);
   if (problems.length) {
     // Never ship a broken room: fall back to the bare floor and say so once,
@@ -405,18 +408,14 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   state.edge=state.edgeMax;state.focus=1;state.invul=Math.max(state.invul,45);
   emit('waveClear',{number:finished,sector:finished,continuous:true,shattered:false});
 
-  // ── THE SCENE CHANGES ON A CADENCE, NOT AT A BREAK LEVEL ────────────────
+  // ── THE PALETTE NO LONGER CHANGES, SO NOTHING BREAKS ────────────────────
   //
-  // `breakFor` read `BREAK_LEVEL` (12) out of a table: every twelfth level you
-  // travelled. There is no twelfth level now — the run is endless — so the
-  // palette changes every `SECTORS_PER_SCENE` sectors and the "break" is simply
-  // that the place changed. Same event, same payload shape, one less table.
-  const nextScene=sceneIdAt(finished+1);
-  const endedScene=nextScene!==sceneIdAt(finished);
-  const ended={due:endedScene,from:sceneIdAt(finished),to:nextScene};
-  const breachBefore=state.breach|0;
-  state.breach=ended.due?0:Math.min(SECTORS_PER_SCENE,breachBefore+1);
-  if(ended.due)state.sceneBreak=Object.freeze({...ended,at:state.elapsed||0,breach:breachBefore});
+  // This block used to detect that the run had crossed into the next palette
+  // (`sceneIdAt(finished+1) !== sceneIdAt(finished)`), reset a breach counter,
+  // and emit `sceneBreak` + `scene`. With ONE arena the comparison is a
+  // tautology -- both sides return 'twilight' forever -- so `due` was
+  // permanently false and every emission below it was unreachable code. It is
+  // removed rather than left gated on a constant that can never change.
 
   state.band=++wave.number;arcade.sector=wave.number;
   // ── `local` IS DEPTH, NOT A CYCLE ────────────────────────────────────────
@@ -431,12 +430,6 @@ export function createContinuousDirector({seed,world,combat,state,emit=()=>{},ca
   state.scene=sceneIdAt(wave.number);
   emit('sector',{band:wave.number,name:nameAt(wave.number),scene:state.scene,sector:wave.number});
 
-  if(ended.due){
-   // Chunk 1: announce + travel. Chunk 6 inserts the 240-tick ritual here and
-   // the arrival becomes its B4 beat; the payload is already the one it needs.
-   emit('sceneBreak',{...state.sceneBreak,breach:breachBefore,strainBonus:SECTORS_PER_SCENE});
-   emit('scene',{scene:state.scene,from:ended.from,to:ended.to,lap:lapAt(wave.number),sector:wave.number});
-  }
 
   // The mid-scene challenge lives at levels 5 and 9 (the two plateaus). The old
   // rule fired only at wave 5 and therefore once per five-wave dimension; the

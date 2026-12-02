@@ -30,7 +30,7 @@ import { overlapsHUD } from './radar.js';
 import { createShopWallet } from './shop-wallet.js';
 import { createRoundRewardUI } from './round-reward-ui.js';
 import { createRun, CHAIN_TIME, HYPER } from './run.js';
-import { sceneIdAt, nameAt } from './endless.js';
+import { ARENA_ID } from './endless.js';
 import { readForm, formLabel, GRADE_AT, GRADE_MARK, nextRank } from './form.js';
 import { createClock } from './clock.js';
 import { createResumeGrace } from './resume-grace.js';
@@ -1305,7 +1305,9 @@ function restoreField({resume = true} = {}) {
 // undefined. Derive the scene from the level number instead of defaulting to
 // twilight, which would paint the wrong backdrop for the first twelve levels.
 // Module scope: both start() and the music beat in safeStep() need it.
-function sceneOf(state) { return state.scene || sceneIdAt(state.wave?.number || 1); }
+// One arena now, so this is total by construction. Kept as a function because
+// two call sites read it and a bare constant in their arguments reads worse.
+const sceneOf = () => ARENA_ID;
 function start({learningGround:learn=false,startSector=1}={}) {
   if(customize?.isOpen||controlPractice?.isOpen||teaching?.isOpen) return;
   delete game.dataset.frameFault;

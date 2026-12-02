@@ -17,7 +17,7 @@ import {
 } from '../src/interactables.js';
 import { createPhysics } from '../src/physics.js';
 import { buildCourse, courseProblems } from '../src/course.js';
-import { laneFor, GEOMETRY_ARENA, SCENE_KIT } from '../src/level-geometry.js';
+import { laneFor, GEOMETRY_ARENA, ARENA_KIT } from '../src/level-geometry.js';
 
 const LANE = laneFor(GEOMETRY_ARENA);
 const piece = (tag, over = {}) => ({ tag, x: 0, y: 0, w: 48, h: 48, solid: true, ...over });
@@ -161,42 +161,40 @@ test('§10: a node grants once, then recharges on its own cooldown', () => {
 
 // ── THE COURSES THEMSELVES (§10 VV2) ──────────────────────────────────────
 
+// ONE ARENA, ONE KIT. These two tests used to sweep all six scene kits; the
+// scenes are deleted, so they sweep the single arena kit instead. The
+// assertions are unchanged -- a course still has to carry three distinct
+// families and still may not name an unimplemented interactable.
 test('§10 VV2: every course carries at least three DISTINCT families', () => {
-  for (const scene of Object.keys(SCENE_KIT)) {
-    for (let local = 1; local <= 12; local += 1) {
-      const c = buildCourse(7, LANE, local, { kit: SCENE_KIT[scene] });
-      const families = new Set(c.pieces.map((p) => p.tag).filter((t) => t !== 'plinth'));
-      assert.ok(families.size >= 3,
-        `${scene} L${local} has only ${families.size} families (${[...families].join(',')})`);
-    }
+  for (let local = 1; local <= 12; local += 1) {
+    const c = buildCourse(7, LANE, local, { kit: ARENA_KIT });
+    const families = new Set(c.pieces.map((p) => p.tag).filter((t) => t !== 'plinth'));
+    assert.ok(families.size >= 3,
+      `L${local} has only ${families.size} families (${[...families].join(',')})`);
   }
 });
 
 test('§10: every interactable in every course is a family the engine implements', () => {
-  for (const scene of Object.keys(SCENE_KIT)) {
-    for (let local = 1; local <= 12; local += 3) {
-      const c = buildCourse(7, LANE, local, { kit: SCENE_KIT[scene] });
-      for (const p of c.pieces) {
-        if (p.tag === 'plinth' || p.tag === 'spring' || p.tag === 'anchor') continue;
-        if (p.tag === 'column' || p.tag === 'roof' || p.tag === 'ramp') continue;
-        assert.ok(isInteractable(p.tag), `${scene} L${local}: "${p.tag}" is not implemented`);
-      }
+  for (let local = 1; local <= 12; local += 3) {
+    const c = buildCourse(7, LANE, local, { kit: ARENA_KIT });
+    for (const p of c.pieces) {
+      if (p.tag === 'plinth' || p.tag === 'spring' || p.tag === 'anchor') continue;
+      if (p.tag === 'column' || p.tag === 'roof' || p.tag === 'ramp') continue;
+      assert.ok(isInteractable(p.tag), `L${local}: "${p.tag}" is not implemented`);
     }
   }
 });
 
 test('§11: the interaction layer never breaks the course it is added to', () => {
-  for (const scene of Object.keys(SCENE_KIT)) {
-    for (let local = 1; local <= 12; local += 1) {
-      const c = buildCourse(7, LANE, local, { kit: SCENE_KIT[scene] });
-      assert.deepEqual(courseProblems(c), [],
-        `${scene} L${local} was rejected by its own validator`);
-    }
+  for (let local = 1; local <= 12; local += 1) {
+    const c = buildCourse(7, LANE, local, { kit: ARENA_KIT });
+    assert.deepEqual(courseProblems(c), [],
+      `L${local} was rejected by its own validator`);
   }
 });
 
 test('§10: placement is deterministic per seed but moves between seeds', () => {
-  const build = (seed) => buildCourse(seed, LANE, 9, { kit: SCENE_KIT.void });
+  const build = (seed) => buildCourse(seed, LANE, 9, { kit: ARENA_KIT });
   const a = build(7), b = build(7), c = build(99);
   assert.deepEqual(a.pieces, b.pieces, 'a replay must rebuild the same course');
   // The VOCABULARY is the design; the seed only moves it.

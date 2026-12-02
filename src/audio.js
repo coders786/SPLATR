@@ -299,17 +299,24 @@ export function createAudio({ muteKey = 'splatr.muted' } = {}) {
     menu() {
       tone(345, 516, 0.07, 'triangle', 0.055);
     },
+    // ── ONE ARENA MEANS ONE BATTLE LOOP ─────────────────────────────────
+    //
+    // This used to switch on `world` and play six different loops: 'void' was a
+    // bare 55 Hz pulse every eighth step, 'manga' was rush-only, 'synth' an
+    // arpeggio, and 'foundry' transposed the bass down an octave. The six
+    // palettes are gone, so every one of those branches was unreachable and the
+    // only loop a player could ever hear was this eight-step one. The dead
+    // branches are deleted; `world` is kept in the signature because callers
+    // still pass it and a game that later wants a second arena should not have
+    // to change them.
     beat(step, drive, world = 'twilight') {
       // Tick-scheduled, gesture-unlocked original eight-step battle loop. No
       // interval survives pause or hidden tabs. Music can be muted separately.
-      if(world==='void'){if(step%8===0)tone(55,54,.12,'sine',.025);return;}
-      if(world==='manga'){if(step%4===0)rush(.035,1100,.025);return;}
-      if(world==='synth' && step%2===0)tone([220,277.18,329.63,440][Math.floor(step/2)%4],220,.13,'triangle',.025);
       const i = step % 8,
         bass = [55, 0, 65.4, 0, 55, 82.4, 0, 73.4][i];
       if (i % 2 === 0) tone(108, 39, 0.13, 'sine', 0.095);
       if (i === 2 || i === 6) rush(0.08, 2100, 0.08);
-      if (bass) tone(bass*(world==='foundry'?.5:1), bass*(world==='foundry'?.495:.99), world==='foundry'?.22:.16, 'triangle', 0.065);
+      if (bass) tone(bass, bass * 0.99, 0.16, 'triangle', 0.065);
       if (drive || i % 2) rush(0.04, 5800, 0.035);
     },
   };

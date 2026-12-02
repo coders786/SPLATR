@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SCENES, SECTORS_PER_SCENE, SECTORS_PER_ELEMENT,
+  SECTORS_PER_ELEMENT,
   depthOf, sceneAt, sceneIdAt, lapAt,
   elementAt, vocabularyAt, shapeAt, threatAt,
   isBossSector, bossAt, nameAt, depthLabel,
@@ -77,16 +77,17 @@ test('the element laps, and a lap is an emphasis change not a wipe', () => {
   assert.equal(vocabularyAt(13).length, ELEMENTS.length);
 });
 
-test('the scene cycles through all six and comes back', () => {
-  const ids = [];
-  for (let n = 1; n <= SECTORS_PER_SCENE * SCENES.length; n += 1) {
-    const id = sceneIdAt(n);
-    if (ids[ids.length - 1] !== id) ids.push(id);
+// The scene ROTATION is deleted with the scenes: there is one arena, so there
+// is no cycle to visit and no lap to reach. What replaced it is the opposite
+// assertion -- the query is still total and still answers, it simply always
+// gives the same arena, which is what callers now rely on.
+test('there is one arena, and every sector reports it', () => {
+  for (const n of [1, 2, 4, 5, 25, 1000]) {
+    assert.equal(sceneIdAt(n), 'twilight', `sector ${n} must report the arena`);
   }
-  assert.deepEqual(ids, SCENES.map((s) => s.id), 'every palette is visited, in order');
-  assert.equal(sceneIdAt(1), sceneIdAt(1 + SECTORS_PER_SCENE * SCENES.length), 'and the cycle repeats');
   assert.equal(lapAt(1), 1);
-  assert.equal(lapAt(SECTORS_PER_SCENE * SCENES.length + 1), 2);
+  assert.equal(lapAt(999), 1, 'with one arena there is no lap to climb');
+  assert.equal(sceneAt(1).id, sceneAt(500).id);
 });
 
 test('the course shape climbs then saturates inside what the box can carry', () => {
@@ -130,11 +131,12 @@ test('a boss is a cadence, not a slot in a table', () => {
 test('the name is composed from the sector, not looked up in a table', () => {
   const name = nameAt(14);
   assert.match(name, /^SECTOR 14/);
-  // Sector 14 is the `spine` lap played in manga — the name says both.
+  // Sector 14 is the `spine` lap played in the one arena -- the name says both.
   assert.match(name, /SPINE/, 'it names the verb');
-  assert.match(name, /MANGA/, 'it names the place');
+  assert.match(name, /THE LOCKWORKS/, 'it names the place');
   assert.ok(!/^LEVEL 14$/.test(name), 'and it is not a level number');
-  // Two sectors in different scenes read differently even at the same element.
+  // With one arena, two sectors still read differently because the VERB
+  // changes even though the place does not.
   assert.notEqual(nameAt(1), nameAt(5));
 });
 

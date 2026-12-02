@@ -72,20 +72,19 @@ export const SPRING_COOLDOWN = 20;
 //
 // The scene still has an identity: twilight is switches and logic, foundry is
 // cuttable mass, tokyo is belts, synth is air, manga is time, void is charge.
-export const SCENE_KIT = Object.freeze({
-  // Logic and gates. The teaching scene: two questions, both visible from spawn.
-  twilight: Object.freeze(['plinth', 'spring', 'switch', 'gate', 'node', 'cutter']),
-  // Belts and rings: the scene about carrying speed between landings.
-  tokyo: Object.freeze(['plinth', 'column', 'roof', 'anchor', 'conveyor', 'node', 'switch']),
-  // Cuttable mass: brittle walls, cutters, phases.
-  foundry: Object.freeze(['plinth', 'spring', 'cutter', 'roof', 'brittle_wall', 'conveyor', 'switch']),
-  // Time: plates that come and go, and the blades to work them.
-  manga: Object.freeze(['plinth', 'roof', 'cutter', 'phase_plate', 'brittle_wall', 'node']),
-  // Air: vents, and the rings that reward falling through them.
-  synth: Object.freeze(['plinth', 'column', 'anchor', 'roof', 'vent', 'switch', 'node']),
-  // Everything at once, because the last scene recombines.
-  void: Object.freeze(['plinth', 'spring', 'roof', 'column', 'node', 'vent', 'phase_plate', 'brittle_wall']),
-});
+/* ── ONE KIT, BECAUSE THERE IS ONE ARENA ─────────────────────────────────
+   This was `SCENE_KIT`, six tables keyed by palette, deciding which of the
+   implemented furniture families a sector could field. The scenes are gone, so
+   there is one kit -- but it is deliberately the TWILIGHT kit, not the union:
+   twilight is where a run began, so it is the furniture the opening sectors
+   were tuned against. Taking the union instead (what `void` carried) changed
+   sector 1 from six families to thirteen and moved the 600-frame probe score
+   from 15180 to 6150. The six scenes' worth of variety is gone with the
+   scenes; the difficulty of the first minute is not something to change by
+   accident while deleting a palette table. */
+export const ARENA_KIT = Object.freeze([
+  'plinth', 'spring', 'switch', 'gate', 'node', 'cutter',
+]);
 
 
 /** The fight lane for a course: the arena minus the edge band. */
