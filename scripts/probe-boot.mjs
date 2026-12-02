@@ -411,8 +411,10 @@ const document = {
 
 globalThis.document = document;
 globalThis.window = globalThis;
-// `?debug` makes main.js publish `window.__riot` (main.js:1377), which is how
-// the probe drives the real simulation instead of reaching into module scope.
+// `?debug` used to be required for `main.js` to publish `window.__riot`. It is
+// now always published (see the note there), because the post-boot journey —
+// die, read the debrief, retry — is otherwise unverifiable. The query string is
+// kept so the URL stays honest about what the page is being used for.
 globalThis.location = {
   href: 'http://localhost/?debug',
   hash: '',
@@ -591,8 +593,35 @@ const sizes = (() => {
 const srcFiles = (await import('node:fs')).readdirSync(resolve(root, 'src')).filter((f) => f.endsWith('.js'));
 const srcLines = srcFiles.reduce((n, f) => n + readFileSync(resolve(root, 'src', f), 'utf8').split('\n').length, 0);
 
+// ── THE FIRST-RUN CUE ─────────────────────────────────────────────────────
+//
+// A player who has never pressed Start must be told how to play. The game does
+// this with one element whose visibility is pure CSS off `data-first-run`; if
+// the attribute is missing or wrong, the instruction silently never appears and
+// nothing else in the app notices.
+const firstRun = (() => {
+  const game = byId.get('game');
+  // `dataset` is the live view of `data-*`; `setAttribute` mirrors into it, but a
+  // plain `el.dataset.x = ...` write only lands here. Read the dataset, not attrs.
+  const flag = game?.dataset?.firstRun ?? null;
+  const cue = byId.get('main-nav')?.querySelector('.first-run-cue') ?? null;
+  const css = readFileSync(resolve(root, 'src/style.css'), 'utf8');
+  // The rule that HIDES the cue. Its absence is what lets the cue show.
+  // Strip comments first: a note explaining the rule must not be mistaken for it.
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const hidden = /#game\[data-first-run=false\]\s+\.first-run-cue\s*\{\s*display:\s*none/.test(bare);
+  // A rule whose selector is exactly `.first-run-cue` (not a descendant selector
+  // that merely ENDS in it) and whose body hides the cue.
+  const alwaysHidden = [...bare.matchAll(/(^|\})\s*([^{}]*)\{([^}]*)\}/g)].some(([, , sel, body]) => {
+    const last = sel.split(',').pop().trim();
+    return last === '.first-run-cue' && /display:\s*none\s*!important/.test(body);
+  });
+  return { flag, cuePresent: !!cue, hideRulesFirstRunOnly: hidden, alwaysHidden };
+})();
+
 const result = {
   at: new Date().toISOString(),
+  firstRun,
   probe: 'C0',
   documentIds: ids.length,
   booted: !bootError,
@@ -696,8 +725,36 @@ const play = (() => {
     thrown = thrown ?? e;
   }
 
+  // ── AND THE BUTTON THAT MATTERS ─────────────────────────────────────────
+  //
+  // Dying is not the end of a session: RETRY is. If the retry handler throws or
+  // leaves the game on the result card, the player is trapped on the debrief
+  // with a button that lies. Nothing in the suite exercises this, because every
+  // test builds a run directly and never touches the app's own wiring.
+  let retried = null;
+  if (debrief) {
+    try {
+      const retry = byId.get('retry-btn');
+      if (!retry?.onclick) retried = { ok: false, reason: 'retry-btn has no handler' };
+      else {
+        retry.onclick();
+        const next = globalThis.__riot;
+        retried = {
+          ok: !!next && next !== run,
+          reason: null,
+          phase: next?.state?.phase ?? null,
+          freshScore: next?.state?.score ?? null,
+          isNewRun: next !== run,
+        };
+      }
+    } catch (e) {
+      retried = { ok: false, reason: `retry threw: ${e.message} | ${String(e.stack || '').split('\n')[1]?.trim() || ''}` };
+    }
+  }
+
   return {
     ok: !thrown,
+    retried,
     reason: thrown ? `${thrown.message} | ${String(thrown.stack || '').split('\n')[1]?.trim() || ''}` : null,
     frames: 600,
     startScore: start,
@@ -744,6 +801,13 @@ if (play.debrief) {
   if (d.sharePresent) failures.push('debrief still has a result-share-line');
   if (d.rowsPresent) failures.push('debrief still has a result-star-rows mount');
   if (!(d.topRows >= 1)) failures.push(`high-score table is empty after a ${play.score}-point run`);
+  // The loop has to close. RETRY is the only button a dead player has.
+  if (firstRun.alwaysHidden) failures.push('the how-to-play cue is hidden with !important again — a first-timer is told nothing');
+  if (!firstRun.hideRulesFirstRunOnly) failures.push('no CSS rule scopes the how-to-play cue to returning players');
+  if (firstRun.flag !== 'true') failures.push(`first boot reports data-first-run="${firstRun.flag}", expected "true"`);
+  if (!play.retried?.ok) failures.push(`retry failed: ${play.retried?.reason ?? 'no handler ran'}`);
+  else if (!play.retried.isNewRun) failures.push('retry did not build a new run');
+  else if (play.retried.freshScore !== 0) failures.push(`retry carried a score over: ${play.retried.freshScore}`);
 }
 for (const e of result.errors) failures.push(`runtime error during boot: ${e}`);
 
@@ -765,6 +829,8 @@ if (result.errors.length) {
 }
 if (play.ok) console.log(`played            ${play.frames} frames, score ${play.score}, phase ${play.phaseBefore}→${play.phase}`);
 if (play.debrief) console.log(`debrief           runs ${play.debrief.total ?? '?'}, top-5 rows ${play.debrief.topRows ?? '?'}, star-apparatus=${play.debrief.starsPresent || play.debrief.rowsPresent || play.debrief.sharePresent ? 'PRESENT' : 'gone'}`);
+if (play.retried) console.log(`retry             ${play.retried.ok ? 'new run at ' + play.retried.phase : 'FAILED: ' + play.retried.reason}`);
+console.log(`first run         data-first-run="${firstRun.flag}", cue ${firstRun.cuePresent ? 'present' : 'MISSING'}`);
 console.log(`written           ${out.replace(root + '/', '')}`);
 
 if (failures.length) {

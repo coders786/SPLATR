@@ -2131,7 +2131,14 @@ body:has(#panel[open]) #hud {
 @media(max-height:500px){.control-practice{padding:8px 12px}.control-practice[open]{gap:5px}.control-practice h2{font-size:22px;margin:2px 0}.control-practice header small{font-size:7px}.control-practice button,.control-practice select{min-height:28px;font-size:9px;padding:4px 9px}.control-readout{padding:5px 9px}.control-readout p{font-size:10px}.control-readout b{font-size:12px}.control-help{font-size:7px}.control-setup{font-size:10px}}
 /* Play first. Learning is a wordless canvas, not another menu. */
 #game[data-learning=true] :is(#hud,.wave-hud,.wave-announcement,.quest-toast,#callout,#imprint,#title-screen){display:none!important}
-.wave-announcement,.first-run-cue{display:none!important}
+/* ── THE CUE IS FOR THE PLAYER WHO HAS NEVER PLAYED ────────────────────────
+   `.first-run-cue` is the only place the game says "aim, release to slash". It
+   was hidden with `display:none!important` and nothing else ever showed it, so
+   a first-time player on the web got a title screen, a Start button, and no
+   idea that the cube is aimed rather than moved. It is shown exactly once —
+   until `storage.started` is set by the first run (main.js). */
+#game[data-first-run=false] .first-run-cue{display:none!important}
+.wave-announcement{display:none!important}
 .wave-hud .bank-feedback:not([data-active=true]){display:none}
 .wave-hud>span{display:none}
 .wave-upgrades>.wave-next-brief,.wave-upgrades>.wave-expiry,.wave-upgrades>.wave-fit-reason{display:none}

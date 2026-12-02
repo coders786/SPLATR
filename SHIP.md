@@ -8,6 +8,26 @@ Last updated: 2026-12-01 · Branch: `arena/61896ff6-splatr`
 
 ---
 
+## WHAT "SHIPPABLE" MEANS (the bar this work is measured against)
+
+A stranger opens the link on a phone and can, without instructions:
+**see the title → start → play → die → read a score → retry.**
+Everything here is in service of that sentence.
+
+Verified end to end by `npm run probe`, which is the only thing that loads the
+real game:
+
+| step | how it is proven |
+|---|---|
+| the document arrives first | `<body>` starts 344 KiB into a 1421 KiB file, asserted by `check-bundle` |
+| the app boots | real `src/main.js` in a stub DOM, no throw, renderer alive |
+| a run plays | 600 frames, `run.suggestion()` + `run.dash()`, score 15 180 |
+| it ends | `run.retire()` → phase `over`, debrief written |
+| the score is kept | `progress.v1` gains `runs` / `best` / `top` (top-5 with dates) |
+| the debrief reads | `#result-top` renders ≥1 row; star apparatus asserted ABSENT |
+| retry works | `retry-btn.onclick` builds a NEW run at score 0 |
+| a first-timer is told how to play | `data-first-run="true"` shows the aim/release cue |
+
 ## THE RULES OF THIS PLAN
 
 1. **A chunk is DONE only when its checkbox says so AND its proof command passes.**
@@ -349,16 +369,31 @@ the same kill rate ±20% on 20 seeds.
 
 ---
 
-### [ ] C7 · DELIVERY + COMPRESSION
+### [~] C7 · DELIVERY + COMPRESSION
 
+- [x] **the document reaches the player before the game does.** `viteSingleFile`
+  was putting the 1045 KiB inlined module in `<head>`, ahead of the title
+  screen's own markup: `<body>` began **1388 KiB into a 1421 KiB file**. A
+  `scriptAfterDocument()` plugin now moves it to the end of `<body>`; `<body>`
+  starts at **344 KiB** and the game stays deferred. `check-bundle.mjs` asserts
+  the body starts within 35% of the file and that the module loads after it —
+  verified by removing the plugin and watching the build fail with
+  *"body starts 98% into the file"*.
+- [x] **fonts: already `font-display: swap`** on all four faces, so text paints
+  immediately in a fallback and the woff2 swaps in. They are still inlined
+  (87 KiB) because `assetsInlineLimit: Infinity` is what makes the single-file
+  build possible; moving them back out costs a second request on a 344 KiB
+  document, which is the wrong trade for this game.
 - [ ] verify whether the host serves `Content-Encoding: br` (437 vs 516 KiB free)
-- [ ] inline the critical path only; defer the rest
+- [x] inline the critical path only; defer the rest — *the document is the
+  critical path and it now arrives first*
 - [ ] fonts: 87 KiB of base64 woff2 inside CSS → separate cached files with
       `font-display: swap`, so first paint never waits for them
 - [ ] lower the `check-bundle` ceiling to the new target
 
 **PROOF:** `npm run build` prints the ceiling next to the actual, and passes.
-**Note:** *filled in when done.*
+
+**PARTIAL — document order shipped 2026-12-02.** See the checked items above.
 
 ---
 

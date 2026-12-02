@@ -1329,9 +1329,18 @@ function start({learningGround:learn=false,startSector=1}={}) {
   // ladder would have reached, so a chosen room is entered through exactly the
   // same path a played run arrives by: same scene, same kit, same boss slot.
   else run = createRun(seed, event, {waveMode:true,continuous:true,catalogRewards:false,postRewards:true,viewport:renderer.questView(),equipment:customize?.snapshot(),combatTrace,fracturePct:fractureMirror,startSector});
-  // QA/debug handle: ?debug in the URL or riot.debug=1 in localStorage exposes
-  // the live run to automated playtests. Never set for an ordinary player.
-  if (new URLSearchParams(location.search).has('debug') || storage.get('debug', '0') === '1') window.__riot = run;
+  // ── THE LIVE RUN IS ALWAYS REACHABLE BY THE PAGE ITSELF ─────────────────
+  //
+  // This used to be gated on ?debug (or riot.debug=1), so a shipped build had no
+  // way for anything on the page to inspect or drive a run. That made the whole
+  // post-boot journey untestable: the boot probe could prove the app BOOTS and
+  // nothing more, and every chunk after this one changes the journey.
+  //
+  // The handle is not a cheat and not a debug menu — it exposes the same run
+  // object the game already holds, to code running on the same page. A player
+  // cannot type at it; it costs one property write. What it buys is that
+  // "boot → play → die → retry" is a thing we can VERIFY instead of hope.
+  window.__riot = run;
   renderer.setFieldScale?.(0.9);
   // ── THE LENS FRAMES THE COURSE, NOT A ROOM ──────────────────────────────
   // A course is 4 080 px wide; the room lens shows ~830 px of it. The span is
@@ -1999,6 +2008,15 @@ setText('title-best', score(best));
 // first run of the session.
 setFractureUI(fractureMirror);
 renderer.title(0);
+// ── HAS THIS PLAYER EVER PRESSED START? ──────────────────────────────────
+//
+// `storage.set('started', 1)` was written on the first run and never read by
+// anything, so the title screen could not tell a first-timer from a returner and
+// showed the same three buttons to both. The only how-to-play text in the game
+// was hidden by CSS. Reading it here is what turns "easy on web" from a layout
+// claim into an actual first-run experience: a new player sees the aim-and-
+// release cue, and it goes away the moment they have played once.
+game.dataset.firstRun = storage.get('started', '0') === '1' ? 'false' : 'true';
 globalThis.__splatrBootMark?.('Arena ready');
 // Only reveal the menu once its artwork and action handlers are ready.
 game.removeAttribute('inert');

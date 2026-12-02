@@ -45,6 +45,29 @@ for (const credit of [
   'SIL Open Font License',
 ])
   assert.ok(notices.includes(credit), `Missing bundled notice: ${credit}`);
+// ── THE DOCUMENT MUST BE REACHABLE EARLY ──────────────────────────────────
+//
+// Everything the player looks at is markup. `viteSingleFile` inlines the game
+// into that markup, and its default position put `<body>` 1388 KiB into a
+// 1421 KiB file — so the title screen's own HTML arrived after the entire game
+// had downloaded. `vite.config.js` now moves the module script to the end of
+// `<body>`; this holds that position, because it is one plugin-order accident
+// away from silently coming back.
+const bodyAt = html.indexOf('<body');
+const total = Buffer.byteLength(html);
+assert.ok(bodyAt > 0, 'The document has no <body>');
+const bodyRatio = bodyAt / total;
+assert.ok(
+  bodyRatio < 0.35,
+  `The document body starts ${(bodyRatio * 100).toFixed(0)}% into the file ` +
+  `(${(bodyAt / 1024).toFixed(0)} of ${(total / 1024).toFixed(0)} KiB). The game script is ` +
+  `ahead of the markup again — see scriptAfterDocument() in vite.config.js.`,
+);
+assert.ok(
+  html.lastIndexOf('<script type="module"') > bodyAt,
+  'The game module must load after the document body, not in <head>',
+);
+
 // ── SIZE CEILINGS ─────────────────────────────────────────────────────────
 //
 // The ship plan measures the download on three numbers and this guard is what
@@ -87,5 +110,6 @@ for (const [kind, limit] of Object.entries(CEILINGS)) {
 console.log(
   `Verified dist/index.html: one file, vector art, embedded fonts/scripts, ` +
   `${(raw / KiB).toFixed(1)} KiB raw (/${(gz / KiB).toFixed(0)} gzip /${(br / KiB).toFixed(0)} brotli); ` +
-  `ceilings ${(CEILINGS.raw / KiB).toFixed(0)}/${(CEILINGS.gzip / KiB).toFixed(0)}/${(CEILINGS.brotli / KiB).toFixed(0)}.`,
+  `ceilings ${(CEILINGS.raw / KiB).toFixed(0)}/${(CEILINGS.gzip / KiB).toFixed(0)}/${(CEILINGS.brotli / KiB).toFixed(0)}; ` +
+  `body at ${(bodyAt / KiB).toFixed(0)} KiB.`,
 );
